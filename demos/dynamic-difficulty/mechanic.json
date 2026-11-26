@@ -1,0 +1,93 @@
+{
+  "format": "0.1",
+  "id": "gm:dynamic-difficulty",
+  "slug": "dynamic-difficulty",
+  "version": "0.1.0",
+  "name": "Dynamic Difficulty",
+  "aliases": ["Adaptive difficulty", "Rubber banding", "Difficulty scaling", "Auto difficulty"],
+  "category": "progression",
+  "summary": "Dynamic difficulty watches how the player is doing and moves the game one small step easier or harder, aiming for a steady win rate. It judges only after enough results, waits after every change, stays inside a floor and a ceiling, and leaves a gap where a player who is doing fine is left alone.",
+  "spec": {
+    "purpose": "Players struggle and coast at different times. Nudging the challenge toward what each player can handle keeps a stuck player in the game and a strong player interested, without asking them to pick a setting.",
+    "state": [
+      { "name": "level", "type": "number", "description": "Steps from normal. Below zero is easier, above zero is harder." },
+      { "name": "average", "type": "number", "description": "A running average of recent results, from 0 for all losses to 1 for all wins. Old results count less each time." },
+      { "name": "samples", "type": "number", "description": "Results seen since the last change, since the start, or since the player came back." }
+    ],
+    "parameters": [
+      { "name": "target", "unit": "", "default": 0.7, "min": 0.3, "max": 0.75, "why": "The share of encounters the player should win. Seven in ten feels like a challenge that can be beaten. Much above three quarters leaves too little room for the high band." },
+      { "name": "tolerance", "unit": "", "default": 0.2, "min": 0.05, "max": 0.2, "why": "How far the average may stray from the target before the game reacts. The gap on both sides is the quiet zone where it leaves the player alone, and a narrow one makes the game twitchy." },
+      { "name": "alpha", "unit": "", "default": 0.2, "min": 0.05, "max": 0.5, "why": "How much each new result counts. At 0.2 the last five or so results matter most. A higher number reacts faster and also to luck." },
+      { "name": "minResults", "unit": "results", "default": 6, "min": 1, "max": 30, "why": "Results needed after a change before the game judges again. Too few and a lucky or unlucky streak moves the game back and forth." },
+      { "name": "maxEase", "unit": "steps", "default": 3, "min": 0, "max": 6, "why": "How far the game may ease off. The floor keeps a player who is truly stuck from getting an empty game." },
+      { "name": "maxToughen", "unit": "steps", "default": 2, "min": 0, "max": 6, "why": "How far the game may push back. Smaller than the way down, because a skilled player is better served by a harder fixed setting they choose." },
+      { "name": "stepSize", "unit": "x", "default": 0.1, "min": 0.01, "max": 0.3, "why": "How much stronger the enemies get with each step up. Ten in a hundred is small enough that one step is not noticed on its own." }
+    ],
+    "algorithm": "result(won):\n  average = average + alpha * ((1 if won else 0) - average)\n  samples += 1\n  if samples >= minResults:\n    if average < target - tolerance and level > -maxEase:\n      level -= 1, average = target, samples = 0\n    else if average > target + tolerance and level < maxToughen:\n      level += 1, average = target, samples = 0\n\nresume (the player returns): average = target, samples = 0     # the level stays\n\nstrength(level) = (1 + stepSize) ^ level",
+    "invariants": [
+      { "id": "level-stays-in-range", "statement": "The difficulty level never goes below the floor or above the ceiling." },
+      { "id": "one-step-at-a-time", "statement": "A single result never moves the difficulty by more than one step." },
+      { "id": "waits-after-a-change", "statement": "The difficulty does not change again until at least the set number of results have come in after the last change." },
+      { "id": "average-stays-in-range", "statement": "The average of results always stays between 0 and 1." }
+    ],
+    "edgeCases": [
+      { "title": "The game swings up and down", "problem": "If the game judges after every result and the average is not reset, a bad fight makes it easier, the next easy fight makes it harder, and the player feels the difficulty jump around.", "fix": "Tell your AI: after a change, set the average back to the target and wait for several new results before judging again." },
+      { "title": "Easing off with no floor", "problem": "Some games ease off without limit, so a player who keeps failing ends up in an empty game that no longer feels like a game.", "fix": "Tell your AI: set an easiest level that still has some danger, and stop easing there." },
+      { "title": "One bad night remembered forever", "problem": "A player who had a terrible evening comes back a week later to a game still on the easiest setting, or still counting that streak against them.", "fix": "Tell your AI: when the player returns, keep the level but wipe the recent results, so the game starts watching afresh." },
+      { "title": "Unfair deaths count as lost fights", "problem": "A death from a crash, a bug or a scripted trap is counted as a lost fight, and the game eases off for a player who did nothing wrong.", "fix": "Tell your AI: only report a result for fights that were fair, and leave out ones that ended for outside reasons." },
+      { "title": "A quiet zone is missing", "problem": "If the game reacts to any move away from the target, a player who is doing fine still sees the difficulty changing, because no player hits exactly seven in ten.", "fix": "Tell your AI: only react beyond a band on each side of the target, and do nothing inside it." },
+      { "title": "The change hits in the middle of a fight", "problem": "An enemy that suddenly gets tougher while the player is fighting it feels like a cheat.", "fix": "Tell your AI: read the strength once when an encounter starts and keep it until the encounter ends." }
+    ],
+    "conformance": [
+      { "id": "few-results-change-nothing", "given": "A new game with the starting values", "when": "The player loses 5 fights in a row", "then": "The difficulty has not changed yet" },
+      { "id": "a-losing-streak-eases-the-game", "given": "A new game with the starting values", "when": "The player loses 6 fights in a row", "then": "The difficulty goes one step down" },
+      { "id": "a-winning-streak-toughens-the-game", "given": "A new game with the starting values", "when": "The player wins 6 fights in a row", "then": "The difficulty goes one step up" },
+      { "id": "after-a-change-the-game-waits", "given": "The difficulty has just gone one step down", "when": "The player loses 5 more fights, then a sixth", "then": "It holds for the first five and goes another step down on the sixth" },
+      { "id": "steady-play-changes-nothing", "given": "A player who wins seven fights in ten, over 300 fights", "when": "You follow the difficulty", "then": "It never leaves normal, and the average stays between 0.5 and 0.9" },
+      { "id": "stops-at-the-easiest", "given": "A player who loses every fight", "when": "200 fights have passed", "then": "The difficulty sits at the easiest level and goes no lower" },
+      { "id": "stops-at-the-hardest", "given": "A player who wins every fight", "when": "200 fights have passed", "then": "The difficulty sits at the hardest level and goes no higher" },
+      { "id": "the-easiest-level-still-rises-after-a-winning-streak", "given": "A game that has eased down to the easiest level", "when": "The player then wins 30 fights", "then": "The difficulty comes back up from the floor" },
+      { "id": "returning-keeps-the-level-and-forgets-the-streak", "given": "A game one step down and 4 losses into the next stretch", "when": "The player comes back to the game", "then": "The level is still one step down and the streak is wiped" },
+      { "id": "enemy-strength-follows-the-level", "given": "A step size of 0.1", "when": "You ask for the enemy strength at levels 0, 1, -1 and 2", "then": "It is 1, 1.1, a little over 0.909 and 1.21" }
+    ]
+  },
+  "model": {
+    "states": [
+      { "id": "settling", "name": "Gathering results", "start": true },
+      { "id": "watching", "name": "Watching" },
+      { "id": "easiest", "name": "At the easiest" },
+      { "id": "hardest", "name": "At the hardest" }
+    ],
+    "moves": [
+      { "from": "settling", "to": "watching", "on": "enough results" },
+      { "from": "settling", "to": "easiest", "on": "enough, at the floor" },
+      { "from": "settling", "to": "hardest", "on": "enough, at the ceiling" },
+      { "from": "watching", "to": "settling", "on": "changes, or returns" },
+      { "from": "easiest", "to": "settling", "on": "toughens, or returns" },
+      { "from": "hardest", "to": "settling", "on": "eases, or returns" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "health-and-damage", "order": "", "note": "Scale the enemies' damage and health by the strength, read once when the encounter starts." },
+      { "with": "bad-luck-protection", "order": "", "note": "Both smooth out what the player feels. Keep them on different things, the fights for one and the drops for the other." }
+    ],
+    "conflictsWith": [
+      { "with": "difficulty-settings", "issue": "A player who chose hard may find the game quietly easing off, and a player who chose relaxed may find it toughening up.", "resolution": "Let the adaptive part work only inside the chosen setting, and tell the player when it is on." },
+      { "with": "meta-progression", "issue": "Upgrades earned over many runs make the player stronger, and an adaptive game answers by making the game harder, so the upgrades seem to do nothing.", "resolution": "Pick one to lead. Base the adaptive steps on a level that already includes the upgrades, or keep the steps small." }
+    ],
+    "variants": []
+  },
+  "history": { "earliestDocumented": null, "timeline": [], "notes": "Where this mechanic comes from has not been researched yet." },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "what do i tell my ai to add dynamic difficulty", "a": "Paste this: Add dynamic difficulty: keep a running average of wins and losses, judge only after at least 6 results since the last change, move one step easier below a win rate of 50 percent and one step harder above 90 percent, reset the average after every change, and stay between a floor and a ceiling." },
+    { "q": "does dynamic difficulty annoy players", "a": "It can, when it is obvious. Small steps, a quiet zone where nothing changes and a pause after every change keep it unnoticed. Some players dislike it on principle, so let them switch it off." },
+    { "q": "what should dynamic difficulty measure", "a": "Fair encounter results are the simplest: won or lost. Hits taken and time to finish also work, but each extra number is one more thing to tune and to get wrong." },
+    { "q": "how is dynamic difficulty different from difficulty settings", "a": "Difficulty settings are a choice the player makes once and can see. Dynamic difficulty is decided by the game from how the player plays. The two can live together if the adaptive steps stay inside the chosen setting." }
+  ],
+  "provenance": { "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.", "noExtractedData": true, "sources": [] },
+  "demo": "dynamic-difficulty"
+}

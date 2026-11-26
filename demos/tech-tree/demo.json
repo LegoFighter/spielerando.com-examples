@@ -1,0 +1,53 @@
+{
+  "slug": "tech-tree",
+  "name": "Tech Tree",
+  "model": {
+    "states": [
+      {
+        "id": "idle",
+        "name": "Nothing queued",
+        "start": true
+      },
+      {
+        "id": "researching",
+        "name": "Researching"
+      },
+      {
+        "id": "stalled",
+        "name": "Waiting for money"
+      }
+    ],
+    "moves": [
+      {
+        "from": "idle",
+        "to": "researching",
+        "on": "queues, can pay"
+      },
+      {
+        "from": "idle",
+        "to": "stalled",
+        "on": "queues, cannot pay"
+      },
+      {
+        "from": "stalled",
+        "to": "researching",
+        "on": "income covers the price"
+      },
+      {
+        "from": "stalled",
+        "to": "idle",
+        "on": "queue cancelled"
+      },
+      {
+        "from": "researching",
+        "to": "idle",
+        "on": "last one ends or goes"
+      },
+      {
+        "from": "researching",
+        "to": "stalled",
+        "on": "ends, next unaffordable"
+      }
+    ]
+  }
+}

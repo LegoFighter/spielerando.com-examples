@@ -1,0 +1,464 @@
+{
+  "format": "0.1",
+  "id": "gm:turn-based-combat",
+  "slug": "turn-based-combat",
+  "version": "0.1.0",
+  "name": "Turn-Based Combat",
+  "aliases": [
+    "Round-based combat",
+    "Initiative order",
+    "Turn order system",
+    "Turn-based battle"
+  ],
+  "category": "combat",
+  "summary": "Turn-based combat lets characters act one at a time in a fixed order, each once per round, until one side has nobody left standing. It usually goes wrong around death and order: a fallen character loses their turn, the round still moves on, and a minimum damage and a round limit make sure every battle ends.",
+  "spec": {
+    "purpose": "Turn-based combat gives the player time to think. Every action is a decision, made in full view of what it will do.",
+    "state": [
+      {
+        "name": "units",
+        "type": "Unit[]",
+        "description": "Every unit with its side, health, attack, defence, speed and guard."
+      },
+      {
+        "name": "order",
+        "type": "string[]",
+        "description": "The ids in acting order: fastest first, ties by position, fixed for the battle."
+      },
+      {
+        "name": "round",
+        "type": "number",
+        "description": "The current round, counted from 1."
+      },
+      {
+        "name": "acted",
+        "type": "string[]",
+        "description": "Ids that have acted this round."
+      },
+      {
+        "name": "current",
+        "type": "string | null",
+        "description": "Whose turn it is, or null once the battle is over."
+      },
+      {
+        "name": "winner",
+        "type": "0 | 1 | \"draw\" | null",
+        "description": "The result, or null while the battle runs."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "minDamage",
+        "unit": "",
+        "default": 1,
+        "min": 1,
+        "max": 20,
+        "why": "The least a hit does. Keep it above zero, so two sides can always hurt each other and a fight keeps moving."
+      },
+      {
+        "name": "guardPercent",
+        "unit": "%",
+        "default": 50,
+        "min": 0,
+        "max": 100,
+        "why": "How much of a hit gets through a block. Lower makes blocking stronger."
+      },
+      {
+        "name": "maxRounds",
+        "unit": "",
+        "default": 30,
+        "min": 1,
+        "max": 500,
+        "why": "After this many rounds the battle is a draw, so it always ends. Lower means shorter fights."
+      }
+    ],
+    "algorithm": "start:\n  order = units by speed, fastest first, ties by position\n  current = first living unit in the order\n\nact(action), for the current unit:\n  if the battle is over: do nothing\n  attack(target): target must be a living enemy, else do nothing\n    damage = max(minDamage, attack - defence)\n    if target guards: damage = max(minDamage, damage * guardPercent / 100)\n    target.hp = max(0, target.hp - damage)\n  guard: this unit guards until its next turn begins\n  wait: nothing\n\n  acted += this unit\n  next = first unit in the order that is alive and has not acted\n  if there is none: round += 1\n\n  if a side has fallen: that is the result; stop\n  if round > maxRounds: draw; stop\n  if the round turned: acted = empty, next = first living unit\n  current = next, and its guard ends",
+    "invariants": [
+      {
+        "id": "only-the-living-act",
+        "statement": "While a battle runs, it is always a living character's turn."
+      },
+      {
+        "id": "each-acts-once-per-round",
+        "statement": "Nobody acts twice in one round."
+      },
+      {
+        "id": "every-living-unit-gets-its-turn",
+        "statement": "A new round never starts with a living character left out."
+      },
+      {
+        "id": "nothing-after-the-end",
+        "statement": "Once the battle is over it is nobody's turn, and no action changes anything."
+      },
+      {
+        "id": "the-result-is-right",
+        "statement": "A win means the other side has fallen. A draw with both sides standing comes only from the round limit."
+      },
+      {
+        "id": "battle-always-ends",
+        "statement": "Every battle ends, whatever the players do."
+      },
+      {
+        "id": "health-stays-in-range",
+        "statement": "Health stays between zero and its maximum and never goes up."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A character falls before their turn",
+        "problem": "The game moves on to the fallen character, who then acts, or the round hangs waiting for them.",
+        "fix": "Tell your AI to skip fallen characters when it moves to the next turn."
+      },
+      {
+        "title": "The last character of a round falls",
+        "problem": "If a new round starts only after the last character has acted, losing that character means the round never moves on.",
+        "fix": "Tell your AI to start a new round whenever nobody is left to act, however that came about."
+      },
+      {
+        "title": "Two tough sides never finish",
+        "problem": "If defence can cut damage to zero, or both sides only block, the battle never ends.",
+        "fix": "Tell your AI to keep a minimum damage above zero and add a round limit."
+      },
+      {
+        "title": "A block that lasts too long",
+        "problem": "A block that ends with the round does not hold against a faster enemy, and one that never ends lasts the whole battle.",
+        "fix": "Tell your AI to end a character's block when their own next turn begins."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "faster-units-act-first",
+        "given": "A slow character listed before a fast one",
+        "when": "you start the battle",
+        "then": "the fast one acts first"
+      },
+      {
+        "id": "ties-keep-their-listed-order",
+        "given": "Characters of equal speed",
+        "when": "you start the battle",
+        "then": "they act in the order they are listed"
+      },
+      {
+        "id": "each-unit-acts-once-then-the-round-turns",
+        "given": "Two characters",
+        "when": "both have acted",
+        "then": "the round count goes up by one and the first character acts again"
+      },
+      {
+        "id": "a-unit-killed-before-its-turn-loses-it",
+        "given": "A character who falls before acting",
+        "when": "the turn moves on",
+        "then": "it goes to the next living character"
+      },
+      {
+        "id": "the-last-unit-of-a-round-dying-still-turns-the-round",
+        "given": "A round where only one character is left to act",
+        "when": "that character acts",
+        "then": "a new round starts with the first living character"
+      },
+      {
+        "id": "cannot-attack-the-fallen-or-your-own-side",
+        "given": "A fallen enemy, an ally and a target that does not exist",
+        "when": "you try to attack each of them",
+        "then": "nothing changes"
+      },
+      {
+        "id": "the-battle-ends-when-a-side-falls",
+        "given": "One enemy left",
+        "when": "you defeat it",
+        "then": "your side has won and it is nobody's turn"
+      },
+      {
+        "id": "nothing-happens-after-the-end",
+        "given": "A finished battle",
+        "when": "you try any action",
+        "then": "nothing changes"
+      },
+      {
+        "id": "a-hit-always-does-the-minimum",
+        "given": "A weak attacker against a high defence, with or without a block",
+        "when": "the attacker hits",
+        "then": "the hit does the minimum damage"
+      },
+      {
+        "id": "guarding-halves-a-hit-until-the-next-turn",
+        "given": "A character who is blocking",
+        "when": "they are hit and then their turn comes",
+        "then": "the hit was halved and the block has ended"
+      },
+      {
+        "id": "two-walls-draw-at-the-round-limit",
+        "given": "Two characters who only block",
+        "when": "the round limit passes",
+        "then": "the battle is a draw"
+      },
+      {
+        "id": "a-side-that-starts-empty-has-lost",
+        "given": "A side with no living character at the start",
+        "when": "the battle starts",
+        "then": "the other side has won"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "setup",
+        "name": "Line-up",
+        "start": true
+      },
+      {
+        "id": "first",
+        "name": "First turn"
+      },
+      {
+        "id": "turn",
+        "name": "Later turn"
+      },
+      {
+        "id": "won",
+        "name": "One side wins",
+        "end": true
+      },
+      {
+        "id": "draw",
+        "name": "Draw",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "setup",
+        "to": "first",
+        "on": "both sides stand"
+      },
+      {
+        "from": "setup",
+        "to": "won",
+        "on": "one side is empty"
+      },
+      {
+        "from": "setup",
+        "to": "draw",
+        "on": "nobody is standing"
+      },
+      {
+        "from": "first",
+        "to": "turn",
+        "on": "attack, guard or wait"
+      },
+      {
+        "from": "first",
+        "to": "won",
+        "on": "last enemy falls"
+      },
+      {
+        "from": "turn",
+        "to": "turn",
+        "on": "next character acts"
+      },
+      {
+        "from": "turn",
+        "to": "first",
+        "on": "round is over"
+      },
+      {
+        "from": "turn",
+        "to": "won",
+        "on": "last enemy falls"
+      },
+      {
+        "from": "turn",
+        "to": "draw",
+        "on": "round limit reached"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 1780,
+      "work": "Versuch eines aufs Schachspiel gebaueten taktischen Spiels (Johann Christian Ludwig Hellwig)",
+      "note": "Hellwig's chess-derived war game let a player move one piece, or one rectangular block of pieces, per turn. Capture worked as in chess, and infantry and artillery could also shoot. This is the oldest rule set located here that models fighting between military arms in discrete turns. The turn rule comes from a Wikipedia summary, not from the rulebook.",
+      "sources": [
+        {
+          "title": "Recreational wargaming (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Recreational_wargaming",
+          "accessed": "2026-11-02"
+        },
+        {
+          "title": "Johann Christian Ludwig Hellwig (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Johann_Christian_Ludwig_Hellwig",
+          "accessed": "2026-11-02"
+        },
+        {
+          "title": "The Brunswick Wargame (Megan Anderson, Leiden Security and Global Affairs, 2014)",
+          "url": "https://leidensecurityandglobalaffairs.nl/articles/the-brunswick-wargame",
+          "accessed": "2026-11-02"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 1780,
+        "work": "Versuch eines aufs Schachspiel gebaueten taktischen Spiels (Johann Christian Ludwig Hellwig)",
+        "note": "Hellwig's chess-derived war game let a player move one piece, or one rectangular block of pieces, per turn. Capture worked as in chess, and infantry and artillery could also shoot. This is the oldest rule set located here that models fighting between military arms in discrete turns. The turn rule comes from a Wikipedia summary, not from the rulebook.",
+        "sources": [
+          {
+            "title": "Recreational wargaming (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Recreational_wargaming",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Johann Christian Ludwig Hellwig (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Johann_Christian_Ludwig_Hellwig",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "The Brunswick Wargame (Megan Anderson, Leiden Security and Global Affairs, 2014)",
+            "url": "https://leidensecurityandglobalaffairs.nl/articles/the-brunswick-wargame",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1824,
+        "work": "Kriegsspiel rules (Georg Heinrich Rudolf Johann von Reisswitz)",
+        "note": "Players wrote orders instead of moving pieces, and an umpire carried them out and settled fights with dice and tables. Play was split into turns of a fixed span of battle time. Wikipedia's summary of the English translation says both sides' turns ran at once; another source says alternate moves (see notes).",
+        "sources": [
+          {
+            "title": "Shall We Play a Game? Interview with Jon Peterson (Asterisk, issue 14, 2026)",
+            "url": "https://asteriskmag.com/issues/14/shall-we-play-a-game",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Kriegsspiel (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Kriegsspiel",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Brief History Of Wargaming (wargaming.info)",
+            "url": "https://wargaming.info/1998/brief-history-of-wargaming/",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1913,
+        "work": "Little Wars (H. G. Wells)",
+        "note": "Wells's printed rules for toy soldiers have the players toss for the opening move. In his account of how the game began, one side moved its whole force and then the other did. Firing guns is part of a player's move and comes before moving men.",
+        "sources": [
+          {
+            "title": "Little Wars, full text (Project Gutenberg eBook 3691)",
+            "url": "https://www.gutenberg.org/cache/epub/3691/pg3691.txt",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Little Wars, catalogue record (Project Gutenberg)",
+            "url": "https://www.gutenberg.org/ebooks/3691",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1971,
+        "work": "Chainmail (Gary Gygax and Jeff Perren, Guidon Games)",
+        "note": "Miniatures rules for medieval battles with a fantasy supplement. They offered two turn structures: a die roll that decides who moves first, followed by move and counter-move, or written orders that both sides carry out at the same time. The rulebook was not read directly; the turn rules come from two blogs.",
+        "sources": [
+          {
+            "title": "Chainmail (game) (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Chainmail_(game)",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "'Chainmail' vs 5th Edition 'D&D': Miniature Combat Compared (James Floyd Kelly, GeekDad, 2015)",
+            "url": "https://geekdad.com/2015/03/chainmail-vs-5th-edition",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "The Original Game Part 2 - Chainmail #1 (Diegetic Advancement Blog)",
+            "url": "https://diegetic-advancement.github.io/posts/the-original-game-part-2---chainmail-1.html",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1981,
+        "work": "Wizardry: Proving Grounds of the Mad Overlord (Andrew Greenberg and Robert Woodhead, Sir-tech)",
+        "note": "The manual splits combat into rounds. The computer settles what the monsters will do, the player picks one activity for each character, and the game then resolves the round and reports actions as messages. It is the oldest computer RPG in this timeline whose round structure is confirmed from a rules text.",
+        "sources": [
+          {
+            "title": "Wizardry rules, text copy of the manual (textfiles.com mirror)",
+            "url": "https://mirror.cyberbits.eu/textfiles.com/apple/DOCUMENTATION/wizardry.i.rule",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "The History of Computer Role-Playing Games Part 1: The Early Years (Matt Barton, Gamasutra/Game Developer, 2007)",
+            "url": "https://www.gamedeveloper.com/design/the-history-of-computer-role-playing-games-part-1-the-early-years-1980-1983-",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1991,
+        "work": "Active Time Battle, Final Fantasy IV (US patent 5390937, Square)",
+        "note": "Square's patent, naming Hironobu Sakaguchi and Hiroyuki Itou as inventors, describes conventional RPG battles as proceeding in turns, then covers a variant in which an enemy can attack while the player is still entering a command. The year is the patent's priority date. The patent text does not name Final Fantasy; the link to Final Fantasy IV comes from Den of Geek and Wikipedia.",
+        "sources": [
+          {
+            "title": "US5390937A, Video game apparatus, method and device for controlling same (Google Patents)",
+            "url": "https://patents.google.com/patent/US5390937A/en",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Final Fantasy Creators Reveal the Secret Origins of the ATB Combat System (Aaron Greenbaum, Den of Geek, 2023)",
+            "url": "https://www.denofgeek.com/games/final-fantasy-creators-secret-origins-atb-system-explained",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Active Time Battle (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Active_Time_Battle",
+            "accessed": "2026-11-02"
+          }
+        ]
+      }
+    ],
+    "notes": "SCOPE: Older alternate-move board games are not counted. Hellwig's game is included because it reworked chess to model battlefield arms. No source opened here documents an earlier rule set as a turn-based combat simulation, but the search was not exhaustive.\n\nSOURCE STRENGTH: Primary texts were read for Little Wars, the Wizardry manual and the Square patent. Strong secondary: the Jon Peterson interview and Matt Barton's article. Weak: Hellwig's turn rule rests on Wikipedia alone (the paragraph cites Peterson 2012 and Nohr and Boehme 2009, neither read), and Chainmail's turn rules rest on two blogs. Wikipedia is used because nothing better could be opened. Little Wars' year comes from an automatically generated summary on the Project Gutenberg record, because the text itself states none. The Wizardry manual copy is undated, so its year comes from Barton.\n\nDISPUTES: (1) Reisswitz: Wikipedia's summary of the Leeson translation says turns ran simultaneously; wargaming.info says the game began with alternate moves. Neither the 1824 text nor the translation was read, and Peterson does not address turns in the interview. Unresolved. (2) OpAnalytics says Helwig's game was the 'King's Game' or Koenigspiel, while the Leiden article says Hellwig borrowed from Christoph Weickmann's Chess Game of 1644. That earlier game is not documented here as turn-based combat. (3) Spelling varies between Hellwig and Helwig, and sources disagree on the board size; the figures are left out under the no-constants rule. (4) The Wikipedia summary states a fixed time per Reisswitz turn; the figure is left out for the same reason.\n\nCLAIMS OF 'FIRST', RECORDED AS THE SOURCES' OWN: wargaming.info calls Helwig the first to see that markers need not stand for individual soldiers. Barton says of the mainframe CRPGs, 'The first of these appears to be Rusty Rutherford's pedit5'. CRPG Addict says the earliest surviving CRPG seems to be a 1975 game called The Dungeon, which is pedit5. Wikipedia says Active Time Battle was first used in Final Fantasy IV (1991), citing PC Gamer and Eurogamer, neither opened.\n\nPOINTER DROPPED: pedit5 is not a turn-based combat example. CRPG Addict's play report says choosing to fight simulates the whole battle at once, and that round-based combat was a planned upgrade that was never built. Wikipedia agrees that the fight is settled without further player input. The other PLATO game, dnd, is not covered: its combat was not documented, and the one dating analysis found could not be opened. CRPG Addict's 2011 post also carries a later update about m199h and the order of the PLATO RPGs, which was not followed up.\n\nGAP: Dungeons & Dragons (1974) is left out of the timeline because neither its rulebook nor a strong source on its round structure could be read, though it is the likely bridge from wargames to CRPGs. What is documented: the Museum of Play dates it to 1974, Evan Torner (MIT Press, excerpted by Rascal News) says it moved combat space into the imagination and turned to individuals, and Barton says CRPGs were deeply inspired by it. A blog quotes the rulebook on rounds inside a turn; the quote contains a game constant and is not reproduced."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do you code turn based combat",
+      "a": "Keep a fixed list of who goes next and a note of who has acted this round. After each action, move to the next living character who has not acted, and start a new round when there is none."
+    },
+    {
+      "q": "what do i tell my ai to add turn based combat",
+      "a": "Paste this: Add turn-based combat where characters act in a fixed order by speed, each once per round, fallen characters are skipped, every hit does a minimum damage, and the battle is a draw after a round limit."
+    },
+    {
+      "q": "how is turn order decided",
+      "a": "Usually by speed, with a fixed tie-break such as the listed order, so the same battle can be replayed. Sorting once per battle keeps it easy to follow; sorting again each round lets speed changes matter."
+    },
+    {
+      "q": "how do i stop a turn based battle from never ending",
+      "a": "Keep a minimum damage above zero, so a hit always counts, and a round limit, so two sides that only block still finish."
+    }
+  ],
+  "provenance": {
+    "method": "Written from the public design writing listed under history and from our own code and tests. The example characters and their values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "turn-based-combat"
+}

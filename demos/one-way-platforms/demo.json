@@ -1,0 +1,67 @@
+{
+  "slug": "one-way-platforms",
+  "name": "One-Way Platforms",
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "platform",
+        "name": "On the platform"
+      },
+      {
+        "id": "air",
+        "name": "In the air"
+      },
+      {
+        "id": "dropping",
+        "name": "Dropping through"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "air",
+        "on": "jumps"
+      },
+      {
+        "from": "platform",
+        "to": "air",
+        "on": "jumps or steps off"
+      },
+      {
+        "from": "platform",
+        "to": "dropping",
+        "on": "down plus jump"
+      },
+      {
+        "from": "platform",
+        "to": "ground",
+        "on": "drops onto the floor"
+      },
+      {
+        "from": "dropping",
+        "to": "air",
+        "on": "feet clear the top"
+      },
+      {
+        "from": "dropping",
+        "to": "ground",
+        "on": "lands on the ground"
+      },
+      {
+        "from": "air",
+        "to": "platform",
+        "on": "lands on top"
+      },
+      {
+        "from": "air",
+        "to": "ground",
+        "on": "lands on the ground"
+      }
+    ]
+  }
+}

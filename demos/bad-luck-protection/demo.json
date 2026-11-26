@@ -1,0 +1,58 @@
+{
+  "slug": "bad-luck-protection",
+  "name": "Bad Luck Protection",
+  "model": {
+    "states": [
+      {
+        "id": "normal",
+        "name": "Base chance",
+        "start": true
+      },
+      {
+        "id": "rising",
+        "name": "Chance rising"
+      },
+      {
+        "id": "guaranteed",
+        "name": "Next try sure"
+      }
+    ],
+    "moves": [
+      {
+        "from": "normal",
+        "to": "normal",
+        "on": "hit or miss"
+      },
+      {
+        "from": "normal",
+        "to": "rising",
+        "on": "misses pile up"
+      },
+      {
+        "from": "normal",
+        "to": "guaranteed",
+        "on": "cap comes close"
+      },
+      {
+        "from": "rising",
+        "to": "rising",
+        "on": "another miss"
+      },
+      {
+        "from": "rising",
+        "to": "normal",
+        "on": "a hit"
+      },
+      {
+        "from": "rising",
+        "to": "guaranteed",
+        "on": "cap comes close"
+      },
+      {
+        "from": "guaranteed",
+        "to": "normal",
+        "on": "the sure hit"
+      }
+    ]
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "slug": "grappling-hook",
+  "name": "Grappling Hook",
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Hook ready",
+        "start": true
+      },
+      {
+        "id": "flying",
+        "name": "Hook flying"
+      },
+      {
+        "id": "pulling",
+        "name": "Pulling in"
+      },
+      {
+        "id": "retracting",
+        "name": "Hook returning"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "flying",
+        "on": "button pressed"
+      },
+      {
+        "from": "flying",
+        "to": "pulling",
+        "on": "hook catches"
+      },
+      {
+        "from": "flying",
+        "to": "retracting",
+        "on": "misses or let go"
+      },
+      {
+        "from": "pulling",
+        "to": "retracting",
+        "on": "arrives or lets go"
+      },
+      {
+        "from": "retracting",
+        "to": "ready",
+        "on": "hook is back"
+      }
+    ]
+  }
+}

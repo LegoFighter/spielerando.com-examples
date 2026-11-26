@@ -1,0 +1,44 @@
+{
+  "slug": "mastery-by-use",
+  "name": "Mastery by Use",
+  "model": {
+    "states": [
+      {
+        "id": "fresh",
+        "name": "Learning well",
+        "start": true
+      },
+      {
+        "id": "worn",
+        "name": "Worn down"
+      },
+      {
+        "id": "mastered",
+        "name": "Mastered",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "fresh",
+        "to": "worn",
+        "on": "repeats wear it down"
+      },
+      {
+        "from": "worn",
+        "to": "fresh",
+        "on": "rest brings it back"
+      },
+      {
+        "from": "fresh",
+        "to": "mastered",
+        "on": "reaches the top level"
+      },
+      {
+        "from": "worn",
+        "to": "mastered",
+        "on": "tired, reaches the top"
+      }
+    ]
+  }
+}

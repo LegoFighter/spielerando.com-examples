@@ -1,0 +1,245 @@
+{
+  "format": "0.1",
+  "id": "gm:hotbar",
+  "slug": "hotbar",
+  "version": "0.1.0",
+  "name": "Hotbar",
+  "aliases": [
+    "Quick slots",
+    "Action bar",
+    "Item bar",
+    "Shortcut bar"
+  ],
+  "category": "inventory",
+  "summary": "A hotbar is a short row of quick slots with one selected. Number keys jump to a slot and the scroll wheel steps along the row, round the ends or stopping there. A slot holds a shortcut, not the item, so using the last one spends it but leaves the shortcut ready for the next pickup.",
+  "spec": {
+    "purpose": "A hotbar gives the player instant access to a handful of things without opening the bag. It must feel the same every time: the same key always picks the same slot, and the wheel never lands somewhere surprising.",
+    "state": [
+      {
+        "name": "slots",
+        "type": "(string | null)[]",
+        "description": "The shortcut in each slot: an item name or empty. An item is on the bar at most once."
+      },
+      {
+        "name": "selected",
+        "type": "number",
+        "description": "The selected slot, counted from zero. It is always a slot that exists."
+      },
+      {
+        "name": "held",
+        "type": "Record<string, number>",
+        "description": "How many of each item the bag holds. The bar reads it and spends one at a time."
+      },
+      {
+        "name": "outcome",
+        "type": "string",
+        "description": "What the last action did: it worked, an item was used, the item had run out, or the action was ignored."
+      },
+      {
+        "name": "used",
+        "type": "string | null",
+        "description": "The item the last use spent, or nothing."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "slots",
+        "unit": "",
+        "default": 9,
+        "min": 1,
+        "max": 10,
+        "why": "How many slots the bar has. Nine fit on the number keys one to nine and still leave a free hand for zero or for other keys. More than ten no longer map onto the number row."
+      },
+      {
+        "name": "wrap",
+        "unit": "0 or 1",
+        "default": 1,
+        "min": 0,
+        "max": 1,
+        "why": "With 1, scrolling past the last slot continues at the first, so the wheel is never stuck. With 0 it stops at the end, which suits a bar whose order means something."
+      },
+      {
+        "name": "skipEmpty",
+        "unit": "0 or 1",
+        "default": 1,
+        "min": 0,
+        "max": 1,
+        "why": "With 1, the wheel passes over slots with no shortcut, so a bar with three things takes three clicks and not nine. With 0 it lands on every slot, which lets the player select an empty one on purpose."
+      }
+    ],
+    "algorithm": "select(slot): ignore unless slot is a whole number from 0 to slots - 1; else selected = slot\n\nscroll(delta): ignore unless delta is a whole number other than 0\n  direction = +1 if delta is above 0, else -1; do |delta| single steps (at most 1000)\n  one step: try the next slot in that direction, up to `slots` tries\n    with wrap, the position goes round: ((at mod n) + n) mod n, which also works backwards\n    without wrap, stop and stay where you are when the end is reached\n    with skipEmpty, a slot with no shortcut is passed over; if none is left, stay\n  if a step goes nowhere, stop\n\nassign(slot, item): ignore unless slot exists and item is not an empty name\n  if the item is already in another slot, that slot gets the old content of this one (the two trade places)\n  slot = item (or empty, if item is nothing)\n\nuse: ignore if the selected slot is empty\n  if held of that item is 0: report none-left and keep the shortcut\n  else held = held - 1 and report used",
+    "invariants": [
+      {
+        "id": "selection-always-exists",
+        "statement": "The selected slot is always a slot that exists, whatever keys and wheel clicks arrive."
+      },
+      {
+        "id": "item-on-bar-once",
+        "statement": "An item is on the bar at most once. Putting it in a second slot moves it, or swaps it with what was there."
+      },
+      {
+        "id": "never-below-none",
+        "statement": "Using an item never takes the amount held below zero."
+      },
+      {
+        "id": "shortcut-outlives-stock",
+        "statement": "Using up the last item leaves the shortcut where it is."
+      },
+      {
+        "id": "empty-skipped-when-asked",
+        "statement": "With skipping on, the wheel never lands on an empty slot unless it was already on one and had nowhere to go."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Scrolling back from the first slot",
+        "problem": "The player is on slot one and scrolls backwards. Many programming languages give a negative number when you take the remainder of minus one, so the selection becomes minus one and the bar shows nothing selected.",
+        "fix": "Tell your AI: when going round the ends, add the slot count before taking the remainder, so the result is never negative."
+      },
+      {
+        "title": "Several clicks in one moment",
+        "problem": "A fast wheel or a touchpad sends five clicks in one frame. A game that moves one step per frame feels laggy, and one that jumps by five with no care for empty slots lands in the wrong place.",
+        "fix": "Tell your AI: treat the clicks as that many single steps, applying the same rules to each, so five clicks always end where five single clicks would."
+      },
+      {
+        "title": "The same item in two slots",
+        "problem": "The player drags a potion into a second slot. Now the bar shows it twice, and using one makes the other seem to lose its count, or the potion is counted two times.",
+        "fix": "Tell your AI: when an item is placed, remove it from where it was. If the target was full, put that content in the old slot instead."
+      },
+      {
+        "title": "The last potion is used up",
+        "problem": "The slot clears itself when the count reaches zero. The player picks up more potions later and has to set up the bar again, and the other slots may have moved.",
+        "fix": "Tell your AI: keep the shortcut and show it greyed out. Only the player removes a shortcut."
+      },
+      {
+        "title": "An empty bar",
+        "problem": "With skipping on and no shortcuts, the wheel looks for a filled slot forever, or lands on a slot that does not exist.",
+        "fix": "Tell your AI: look at each slot at most once per step, and stay where you are if none is found."
+      },
+      {
+        "title": "A key for a slot that is not there",
+        "problem": "The bar has six slots and the player presses seven. The selection becomes slot seven, the game finds nothing there, and everything after misbehaves.",
+        "fix": "Tell your AI: ignore any key that does not match a slot."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "number-key-selects-that-slot",
+        "given": "A bar of nine slots with the first selected",
+        "when": "you press the key for the fifth slot",
+        "then": "the fifth slot is selected"
+      },
+      {
+        "id": "number-key-out-of-range-ignored",
+        "given": "A bar of three slots with the second selected",
+        "when": "you press a key for a slot number that does not exist, such as a fourth one, a minus one or a fraction",
+        "then": "the second slot stays selected and the key is ignored"
+      },
+      {
+        "id": "scroll-wraps-around-both-ways",
+        "given": "A bar of nine slots with wrapping on and skipping off",
+        "when": "you scroll one step forward from the last slot, one back from the first, or ten back from the first",
+        "then": "you land on the first, the last, and the last again"
+      },
+      {
+        "id": "scroll-stops-at-the-end-without-wrap",
+        "given": "A bar of nine slots with wrapping off",
+        "when": "you scroll five steps forward from the eighth slot, or five back from the second",
+        "then": "you stop on the ninth slot, and on the first"
+      },
+      {
+        "id": "scroll-skips-empty-slots",
+        "given": "A bar with items in the first and fourth slots and the others empty, with skipping on",
+        "when": "you scroll forward from the first, forward from the fourth, or back from the first",
+        "then": "you land on the fourth, then the first, then the fourth. From an empty slot, forward still finds the next filled one, and on a bar with no items you stay where you are"
+      },
+      {
+        "id": "scroll-by-several-steps",
+        "given": "A bar with three items followed by an empty slot",
+        "when": "you scroll two steps and then four steps from the first",
+        "then": "two steps reach the third slot, and four steps reach the second, because the empty slot is skipped"
+      },
+      {
+        "id": "assign-moves-item-never-copies",
+        "given": "A bar with a sword in the first slot and a bow in the second",
+        "when": "you put the sword into the empty third slot, or onto the bow's slot",
+        "then": "the sword moves to the third slot; onto the bow's slot the two trade places. Putting it where it already is changes nothing"
+      },
+      {
+        "id": "use-spends-one-from-held",
+        "given": "A potion in the selected slot and two potions in the bag",
+        "when": "you use it",
+        "then": "one potion is spent, one is left, and the game says a potion was used"
+      },
+      {
+        "id": "shortcut-stays-when-none-left",
+        "given": "A potion in the selected slot and one in the bag",
+        "when": "you use it twice, and then pick up three more",
+        "then": "the second use finds none left and spends nothing, the shortcut stays on the bar, and after the pickup it can be used again"
+      }
+    ]
+  },
+  "related": {
+    "requires": [
+      "inventory-system"
+    ],
+    "combinesWith": [
+      {
+        "with": "item-stacking",
+        "order": "The bar reads the total across all stacks. Using an item takes from the stack the inventory chooses.",
+        "note": "Do not keep a second count on the bar, or the two will drift apart."
+      },
+      {
+        "with": "ability-cooldowns",
+        "order": "Check the cooldown first, and spend the item only if the use goes ahead.",
+        "note": "Otherwise a potion on cooldown is used up and does nothing."
+      },
+      {
+        "with": "ammo-and-reload",
+        "order": "Selecting a weapon on the bar is separate from reloading it. Switching away should not throw away the loaded rounds.",
+        "note": "Decide on purpose whether a switch cancels a reload in progress."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": [
+      "equipment-slots"
+    ]
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add a hotbar",
+      "a": "Paste this: Add a hotbar with nine slots. Number keys select a slot and ignore keys with no slot. The scroll wheel steps along the bar, wraps round the ends and skips empty slots. An item can be on the bar only once, and using the last one keeps the shortcut."
+    },
+    {
+      "q": "how many slots should a hotbar have",
+      "a": "Nine or ten is the usual choice, because they map to the number row. Fewer suits a simple game. If you need more, add a second page and switch between pages instead of adding a tenth slot."
+    },
+    {
+      "q": "should the hotbar hold items or shortcuts",
+      "a": "Shortcuts. The bag owns the items and their counts, and the bar points at them. That way there is one count to keep right, and a shortcut for something that ran out can simply wait."
+    },
+    {
+      "q": "why does scrolling backwards break at the first slot",
+      "a": "Taking the remainder of a negative number can give a negative result in many languages, so the selection lands on minus one. Add the number of slots before taking the remainder."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "hotbar"
+}

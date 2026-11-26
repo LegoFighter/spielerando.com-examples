@@ -1,0 +1,43 @@
+{
+  "slug": "meta-progression",
+  "name": "Meta-Progression",
+  "model": {
+    "states": [
+      {
+        "id": "hub",
+        "name": "Between runs",
+        "start": true
+      },
+      {
+        "id": "run",
+        "name": "Run going"
+      },
+      {
+        "id": "summary",
+        "name": "Run summary"
+      }
+    ],
+    "moves": [
+      {
+        "from": "hub",
+        "to": "run",
+        "on": "starts a run"
+      },
+      {
+        "from": "run",
+        "to": "summary",
+        "on": "run ends and pays"
+      },
+      {
+        "from": "summary",
+        "to": "hub",
+        "on": "leaves the summary"
+      },
+      {
+        "from": "summary",
+        "to": "run",
+        "on": "starts another run"
+      }
+    ]
+  }
+}

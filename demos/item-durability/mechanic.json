@@ -1,0 +1,344 @@
+{
+  "format": "0.1",
+  "id": "gm:item-durability",
+  "slug": "item-durability",
+  "version": "0.1.0",
+  "name": "Item Durability",
+  "aliases": [
+    "Weapon wear",
+    "Breakable items",
+    "Condition",
+    "Item repair"
+  ],
+  "category": "inventory",
+  "summary": "Item durability makes a tool or weapon wear down with use until it breaks. The last hit still lands and the item stops at exactly zero. A broken item does nothing until it is repaired, and every repair lowers the most it can hold, down to a floor, so mending is never free and never endless.",
+  "spec": {
+    "purpose": "Durability gives items a life. The player has to decide when to use a favourite tool, when to save it, and when to pay for a repair.",
+    "state": [
+      {
+        "name": "durability",
+        "type": "number",
+        "description": "What is left, from zero up to the ceiling."
+      },
+      {
+        "name": "ceiling",
+        "type": "number",
+        "description": "The most the item can hold now. It starts at the full value and shrinks a little with every repair."
+      },
+      {
+        "name": "worn",
+        "type": "boolean",
+        "description": "The item has something left but is below the warning level, so the game can show it."
+      },
+      {
+        "name": "outcome",
+        "type": "string",
+        "description": "How the last action went: it did its job, a broken item refused it, or it changed nothing and was ignored."
+      },
+      {
+        "name": "change",
+        "type": "number",
+        "description": "What the last action did to the durability, positive or negative."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "maxDurability",
+        "unit": "units",
+        "default": 100,
+        "min": 10,
+        "max": 1000,
+        "why": "How much a new item holds. A bigger number makes the item last longer between repairs."
+      },
+      {
+        "name": "wornBelow",
+        "unit": "units",
+        "default": 25,
+        "min": 0,
+        "max": 500,
+        "why": "The warning level, a quarter of a new item by default. Below it the game shows that the item is nearly spent, so a break never comes as a surprise. It is held back to the item's own ceiling, so a fresh item is never marked as worn."
+      },
+      {
+        "name": "repairLoss",
+        "unit": "units",
+        "default": 8,
+        "min": 0,
+        "max": 50,
+        "why": "How much the ceiling drops with each repair. It gives every repair a price beyond coins. Zero means repairs are free of wear."
+      },
+      {
+        "name": "lowestMax",
+        "unit": "units",
+        "default": 30,
+        "min": 1,
+        "max": 1000,
+        "why": "The floor for the ceiling. The item always stays usable for a short while after many repairs. It is held back to the full value, so the floor cannot sit above where the item starts."
+      }
+    ],
+    "algorithm": "use(cost):\n  if cost is not a number above zero: ignore\n  if durability = 0: refuse, the item is broken\n  durability = max(0, durability - cost)\n  anything left under a tiny dust level counts as 0\n\nrepair(amount or full):\n  if the amount is not above zero: ignore\n  newCeiling = max(floor, ceiling - repairLoss), never above the old ceiling\n  if durability >= newCeiling: ignore, nothing to mend, nothing charged\n  ceiling = newCeiling\n  durability = min(ceiling, durability + amount)\n\nworn = durability > 0 and durability < min(wornBelow, ceiling)",
+    "invariants": [
+      {
+        "id": "within-range",
+        "statement": "Durability is never below zero and never above the ceiling."
+      },
+      {
+        "id": "ceiling-only-shrinks",
+        "statement": "The ceiling never grows, never drops below the floor, and never goes above the full value of a new item."
+      },
+      {
+        "id": "use-never-adds",
+        "statement": "A use never adds durability and a repair never takes it away."
+      },
+      {
+        "id": "broken-stays-broken",
+        "statement": "A broken item stays broken until it is repaired, and every use of it is refused."
+      },
+      {
+        "id": "ignored-changes-nothing",
+        "statement": "A refused or ignored action changes nothing, and a repair that has nothing to mend costs no ceiling."
+      },
+      {
+        "id": "repair-never-hurts",
+        "statement": "A repair that goes through always leaves the item with more than it had. If it could not, the repair is skipped and costs nothing."
+      },
+      {
+        "id": "worn-matches-durability",
+        "statement": "The item is shown as worn exactly when it has something left and is below the warning level."
+      },
+      {
+        "id": "every-item-breaks",
+        "statement": "Without repairs, any item breaks after enough uses, however small each use is."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The last hit is refused",
+        "problem": "The item has 5 left and the hit costs 12. The game says the item is too worn and refuses, so the player is stuck with an item that has a little left but cannot be used.",
+        "fix": "Tell your AI: let the hit that finishes the item go through, stop at exactly zero, and only then call it broken."
+      },
+      {
+        "title": "Durability goes below zero",
+        "problem": "The hit takes more than what is left and the item ends at minus 7. A later repair of 10 then leaves it at 3, which is less than the player paid for.",
+        "fix": "Tell your AI: never let durability go below zero."
+      },
+      {
+        "title": "A broken item still works",
+        "problem": "A check for broken is missing on one of the ways to use the item, such as a charged attack or a thrown item. The player keeps using a broken sword through the side door.",
+        "fix": "Tell your AI: check for broken in the one place every use goes through, not in each attack."
+      },
+      {
+        "title": "Repairs make the item immortal",
+        "problem": "Every repair brings the item back to full, so a single sword can be used for ever for a few coins, and wear stops mattering.",
+        "fix": "Tell your AI: lower the ceiling with each repair, down to a floor, so repairs always cost something."
+      },
+      {
+        "title": "A repair of a sound item costs wear",
+        "problem": "The player clicks repair on a full item by mistake, or repairs one with a tiny scratch, and the ceiling drops for nothing.",
+        "fix": "Tell your AI: if there is nothing to mend, do nothing and take nothing."
+      },
+      {
+        "title": "A repair makes a nearly new item worse",
+        "problem": "The ceiling drops by 8 with each repair. An item with 95 of 100 left is repaired, the ceiling falls to 92, and the item is cut down to 92. The player paid for a repair and lost 3.",
+        "fix": "Tell your AI: work out the new ceiling first, and skip the repair if the item already has that much or more."
+      },
+      {
+        "title": "A sliver keeps an item alive",
+        "problem": "Many small uses leave a tiny rest like 0.0000000000000001. The item looks broken but still counts as working, or the other way round.",
+        "fix": "Tell your AI: treat anything below a tiny level as zero, or count durability in whole units."
+      },
+      {
+        "title": "The warning never shows",
+        "problem": "The item goes from fine to broken in one hit with no warning, or the warning level is above the full value and the new item shows as worn.",
+        "fix": "Tell your AI: show a warning below a set level, and never above the item's own ceiling."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "using-wears-the-item-down",
+        "given": "A new item with 100 durability",
+        "when": "you use it for 10",
+        "then": "it has 90 left and the game reports a change of minus 10"
+      },
+      {
+        "id": "the-last-use-still-works",
+        "given": "An item with 5 left",
+        "when": "you use it for 12",
+        "then": "the use goes through, the item ends at exactly 0, and it counts as broken"
+      },
+      {
+        "id": "a-broken-item-does-nothing",
+        "given": "A broken item",
+        "when": "you try to use it",
+        "then": "the use is refused and nothing changes"
+      },
+      {
+        "id": "the-item-is-worn-only-below-the-warning-level",
+        "given": "An item with 30 left and a warning level of 25",
+        "when": "you use it for 5, then for 1 more",
+        "then": "at 25 it is still fine, and at 24 it is shown as worn"
+      },
+      {
+        "id": "repair-adds-durability-and-lowers-the-ceiling",
+        "given": "An item with 40 of 100 left, and a repair that loses 8 from the ceiling",
+        "when": "you repair it by 30",
+        "then": "the ceiling is 92 and the item has 70"
+      },
+      {
+        "id": "repair-never-goes-above-the-ceiling",
+        "given": "An item with 85 of 100 left",
+        "when": "you repair it by 50, and an item with 10 left by a full repair",
+        "then": "both end at the new ceiling of 92 and no higher"
+      },
+      {
+        "id": "each-repair-lowers-the-ceiling",
+        "given": "A new item",
+        "when": "you wear it down and fully repair it three times",
+        "then": "the ceiling is 92, then 84, then 76"
+      },
+      {
+        "id": "the-ceiling-stops-at-the-floor",
+        "given": "An item that is worn down and fully repaired again and again, with a floor of 30",
+        "when": "you keep going for thirty rounds",
+        "then": "the ceiling stops at 30 and a further repair costs no more"
+      },
+      {
+        "id": "repairing-an-item-that-is-not-hurt-costs-nothing",
+        "given": "An item that is at its ceiling",
+        "when": "you try to repair it",
+        "then": "nothing happens and the ceiling stays where it is"
+      },
+      {
+        "id": "a-repair-that-would-not-help-is-skipped",
+        "given": "An item with 95 of 100 left, and a repair that loses 8 from the ceiling",
+        "when": "you try to repair it, and then try again with an item that has 91 left",
+        "then": "the first is skipped and nothing changes, and the second ends at 92 with a ceiling of 92"
+      },
+      {
+        "id": "a-broken-item-can-be-repaired",
+        "given": "A broken item",
+        "when": "you repair it by 20",
+        "then": "it has 20, shows as worn, and can be used again"
+      },
+      {
+        "id": "a-bad-cost-or-amount-is-ignored",
+        "given": "An item with 50 left",
+        "when": "you try to use it or repair it by 0, minus 5, a number that is not a number, or without end",
+        "then": "nothing happens"
+      },
+      {
+        "id": "dust-does-not-keep-an-item-alive",
+        "given": "An item with 1 left",
+        "when": "you use it ten times for a tenth each",
+        "then": "it has exactly 0 and is broken"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "sound",
+        "name": "Sound",
+        "start": true
+      },
+      {
+        "id": "worn",
+        "name": "Worn"
+      },
+      {
+        "id": "broken",
+        "name": "Broken"
+      }
+    ],
+    "moves": [
+      {
+        "from": "sound",
+        "to": "worn",
+        "on": "wears below the warning"
+      },
+      {
+        "from": "sound",
+        "to": "broken",
+        "on": "one big hit"
+      },
+      {
+        "from": "worn",
+        "to": "broken",
+        "on": "last bit used up"
+      },
+      {
+        "from": "worn",
+        "to": "sound",
+        "on": "repaired above warning"
+      },
+      {
+        "from": "broken",
+        "to": "worn",
+        "on": "small repair"
+      },
+      {
+        "from": "broken",
+        "to": "sound",
+        "on": "big repair"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "currency-wallet",
+        "order": "Check the repair price against the wallet first, then pay and repair in one step.",
+        "note": "A repair that is paid for but not done, or done but not paid for, is a bug players find fast."
+      },
+      {
+        "with": "item-upgrades",
+        "order": "Decide whether an upgrade also restores durability, and say so on the screen.",
+        "note": "If an upgrade fully repairs the item, players will upgrade only to get a free repair."
+      },
+      {
+        "with": "inventory-system",
+        "order": "Keep durability with each single item, not with the stack, and do not merge items with different durability.",
+        "note": "Merging a worn sword into a new one would either lose wear or create it."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how does item durability work in games",
+      "a": "Each item holds a number that goes down with use. At zero it breaks and does nothing until it is repaired. A warning level below the full value shows the player that it is nearly spent."
+    },
+    {
+      "q": "what do i tell my ai to add durability to a weapon",
+      "a": "Paste this: Add durability to weapons. Each use lowers it, the hit that takes it to zero still counts, and a broken weapon cannot be used until repaired. Each repair lowers the weapon's maximum a little, down to a floor, and a repair on an undamaged weapon does nothing."
+    },
+    {
+      "q": "should repairs restore an item completely",
+      "a": "A repair that restores everything makes wear a small cost. Many games lower the maximum a little with every repair, so an item slowly ages and the player eventually replaces it."
+    },
+    {
+      "q": "why do some players hate durability",
+      "a": "Items that break at a bad moment, with no warning, feel unfair. Show a warning level, let the last use still work, and make repairs easy to reach."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "item-durability"
+}

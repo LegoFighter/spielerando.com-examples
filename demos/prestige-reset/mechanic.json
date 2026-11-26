@@ -1,0 +1,348 @@
+{
+  "format": "0.1",
+  "id": "gm:prestige-reset",
+  "slug": "prestige-reset",
+  "version": "0.1.0",
+  "name": "Prestige Reset",
+  "aliases": [
+    "Rebirth",
+    "Ascension",
+    "Soft reset",
+    "Reset for a bonus"
+  ],
+  "category": "progression",
+  "summary": "A prestige reset lets the player give up the current run, with its coins and upgrades, and get permanent points back. The points come from everything ever earned, grow with the square root, and are paid only once. They stay for good and raise earnings in every later run. A reset that pays too little is refused.",
+  "spec": {
+    "purpose": "A prestige reset turns a run that has slowed down into a fresh start that is faster than the last one. The player gives up a lot, gets something lasting, and the game can go on for much longer without running out of numbers.",
+    "state": [
+      {
+        "name": "coins",
+        "type": "number",
+        "description": "Coins to spend in this run."
+      },
+      {
+        "name": "runEarned",
+        "type": "number",
+        "description": "Coins earned in this run, spent or not."
+      },
+      {
+        "name": "upgrades",
+        "type": "number",
+        "description": "Upgrades bought in this run. Each one adds a whole earning to every gain."
+      },
+      {
+        "name": "lifetime",
+        "type": "number",
+        "description": "Everything ever earned, over all runs. A reset does not touch it."
+      },
+      {
+        "name": "points",
+        "type": "number",
+        "description": "Prestige points paid out so far. A reset does not touch them."
+      },
+      {
+        "name": "resets",
+        "type": "number",
+        "description": "How many resets happened."
+      },
+      {
+        "name": "lastGain",
+        "type": "number",
+        "description": "What the last reset paid, in points, for the screen to show."
+      },
+      {
+        "name": "outcome",
+        "type": "'ok' | 'ignored' | 'refused'",
+        "description": "What the last action did, so the screen can answer a click that did nothing."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "threshold",
+        "unit": "coins",
+        "default": 1000,
+        "min": 10,
+        "max": 1000000,
+        "why": "How much must be earned in all for the first point. The second point needs four times as much and the third nine times, so each point is harder to get than the last."
+      },
+      {
+        "name": "bonusPerPoint",
+        "unit": "%",
+        "default": 10,
+        "min": 1,
+        "max": 100,
+        "why": "How much each point adds to all earnings. The points add up and do not multiply each other. At 10, ten points double the earnings."
+      },
+      {
+        "name": "minGain",
+        "unit": "points",
+        "default": 1,
+        "min": 1,
+        "max": 10,
+        "why": "The fewest points a reset must pay. A reset that pays less is refused, so a player does not throw a run away for almost nothing."
+      },
+      {
+        "name": "upgradeCost",
+        "unit": "coins",
+        "default": 10,
+        "min": 1,
+        "max": 1000,
+        "why": "What the first upgrade costs in a fresh run."
+      },
+      {
+        "name": "costGrowth",
+        "unit": "",
+        "default": 1.5,
+        "min": 1.1,
+        "max": 3,
+        "why": "How much dearer each next upgrade gets. At 1.5 the price goes up by half each time. Without growth, one upgrade after another would make the run explode."
+      }
+    ],
+    "algorithm": "earn(amount):\n  if amount is not a real number above 0: ignored\n  got = amount * (1 + upgrades) * (100 + bonusPerPoint * points) / 100\n  if got or the new lifetime is too big to hold: ignored\n  coins, runEarned and lifetime all go up by got\n\nbuy:\n  price = round up (upgradeCost * costGrowth ^ upgrades)\n  if coins < price: refused, else coins = coins - price; upgrades = upgrades + 1\n\nworth(lifetime) = round down (square root of lifetime / threshold)\npending = worth(lifetime) - points\n\nprestige:\n  if pending < minGain: refused\n  else points = points + pending\n       coins, runEarned, upgrades = 0\n       lifetime stays; resets = resets + 1",
+    "invariants": [
+      {
+        "id": "points-never-run-ahead",
+        "statement": "The points paid out never exceed what everything earned is worth, so nothing is paid twice."
+      },
+      {
+        "id": "points-and-lifetime-only-grow",
+        "statement": "Points, the total earned and the number of resets only go up, and a reset never takes them away."
+      },
+      {
+        "id": "reset-empties-the-run",
+        "statement": "A reset sets coins, run earnings and upgrades to zero, and nothing else."
+      },
+      {
+        "id": "reset-pays-what-was-shown",
+        "statement": "A reset pays exactly the points the screen showed before it, and a second reset right away pays none."
+      },
+      {
+        "id": "small-reset-is-refused",
+        "statement": "A reset that would pay fewer points than the minimum is refused and changes nothing."
+      },
+      {
+        "id": "spending-is-not-losing",
+        "statement": "Buying upgrades never lowers the payout, because the payout counts what was earned and not what is left."
+      },
+      {
+        "id": "coins-stay-whole-and-small",
+        "statement": "Coins are never negative and never more than the run has earned."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The same coins pay twice",
+        "problem": "The game works out the points from everything earned, but forgets what it has already paid. Pressing reset again and again pays the same points every time.",
+        "fix": "Tell your AI: pay only the difference between what everything earned is worth and the points already paid."
+      },
+      {
+        "title": "A reset wipes the permanent bonus",
+        "problem": "The reset clears everything in one go, including the points and the total earned. The player spent hours for a bonus that is gone the moment they get it.",
+        "fix": "Tell your AI: a reset clears only the coins, the run earnings and the upgrades. Points, the total earned and the count of resets are kept."
+      },
+      {
+        "title": "A reset for almost nothing",
+        "problem": "The player resets after two minutes, gets nothing, and loses the run. Or the game pays one point so often that resetting becomes the whole game.",
+        "fix": "Tell your AI: set a minimum payout, refuse a reset below it, and show the player what the reset would pay before they confirm."
+      },
+      {
+        "title": "The reward grows in step with the effort",
+        "problem": "Points are paid in a straight line: twice the coins, twice the points. Each reset makes the next run faster, and the game reaches the end of its numbers within a day.",
+        "fix": "Tell your AI: use the square root, so four times the effort gives twice the points."
+      },
+      {
+        "title": "Bonuses multiply each other",
+        "problem": "Each point multiplies the earnings by 1.1 again. Ten points give 2.6 times, thirty give 17 times, and the numbers soon explode.",
+        "fix": "Tell your AI: add the bonuses up, so each point adds the same amount: ten points at 10 percent each double the earnings."
+      },
+      {
+        "title": "A number too big to hold",
+        "problem": "Earnings grow until the computer can no longer hold the number. The total becomes 'infinity', the points become 'not a number', and the save file is ruined.",
+        "fix": "Tell your AI: ignore any gain that is not a real number or would push the total past what can be held."
+      },
+      {
+        "title": "The leftover progress is thrown away",
+        "problem": "The player is at 3000 of the 4000 needed for the next point and resets. The game forgets the 3000 and starts counting from zero.",
+        "fix": "Tell your AI: keep the total earned across resets and work out the points from that total."
+      },
+      {
+        "title": "An accidental click wipes a good run",
+        "problem": "The reset button sits next to the shop buttons. One slip and hours of progress are gone, with no way to see what was lost or gained.",
+        "fix": "Tell your AI: before the reset, show what it pays, what is lost and what is kept, and make the player confirm."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "earning-adds-to-the-run",
+        "given": "A fresh game",
+        "when": "the player earns 100",
+        "then": "the coins, the run earnings and the total earned all read 100"
+      },
+      {
+        "id": "upgrades-multiply-earnings",
+        "given": "A player with 10 coins and an upgrade that costs 10",
+        "when": "the player buys it and then earns 100",
+        "then": "the coins read 200, since each upgrade adds a whole earning"
+      },
+      {
+        "id": "upgrade-cost-grows",
+        "given": "A fresh run with a first price of 10 and growth of 1.5",
+        "when": "you look at the prices of the first four upgrades",
+        "then": "they are 10, 15, 23 and 34, rounded up"
+      },
+      {
+        "id": "a-buy-without-enough-coins-is-refused",
+        "given": "A player with 9 coins and an upgrade that costs 10",
+        "when": "the player tries to buy it",
+        "then": "the buy is refused and nothing changes"
+      },
+      {
+        "id": "points-follow-the-square-root",
+        "given": "The first point needs 1000 coins earned in all",
+        "when": "you look at the points for 999, 1000, 3999, 4000, 9000 and 16000 coins",
+        "then": "they are 0, 1, 1, 2, 3 and 4"
+      },
+      {
+        "id": "prestige-is-refused-when-the-gain-is-too-small",
+        "given": "A player who has earned 999 coins in all",
+        "when": "the player asks for a reset",
+        "then": "the reset is refused and the run stays as it was"
+      },
+      {
+        "id": "prestige-resets-the-run-and-keeps-the-rest",
+        "given": "A player who has earned 4000 coins in all and bought an upgrade",
+        "when": "the player resets",
+        "then": "the coins, run earnings and upgrades are zero, the player has 2 points, the total earned is still 4000 and one reset is counted"
+      },
+      {
+        "id": "prestige-twice-pays-once",
+        "given": "A player who has just reset for 2 points",
+        "when": "the player resets again straight away",
+        "then": "the second reset is refused and the player still has 2 points"
+      },
+      {
+        "id": "points-raise-earnings",
+        "given": "A player with 2 points and a bonus of 10 percent per point",
+        "when": "the player earns 1000",
+        "then": "the coins read 1200"
+      },
+      {
+        "id": "leftover-progress-carries-over",
+        "given": "A player who earned 1500, reset for 1 point, and then earns 2500 with a bonus of 10 percent",
+        "when": "the screen is drawn",
+        "then": "the total earned is 4250, one more point is ready, and 4750 more are needed for the point after"
+      },
+      {
+        "id": "the-preview-matches-the-payout",
+        "given": "A player who has earned 9500 coins",
+        "when": "the screen shows the points a reset would pay and the player resets",
+        "then": "the reset pays exactly the points that were shown, which is 3"
+      },
+      {
+        "id": "spending-does-not-lower-the-payout",
+        "given": "A player who has earned 1000 coins",
+        "when": "the player buys an upgrade",
+        "then": "the coins drop to 990 but the reset still pays 1 point"
+      },
+      {
+        "id": "bad-amounts-are-ignored",
+        "given": "A player with 50 coins",
+        "when": "the game earns minus 5, zero, or a number that is not a number or is infinite",
+        "then": "the coins stay at 50 and the game notes that nothing changed"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "fresh",
+        "name": "Fresh run",
+        "start": true
+      },
+      {
+        "id": "building",
+        "name": "Building up"
+      },
+      {
+        "id": "ready",
+        "name": "Worth a reset"
+      }
+    ],
+    "moves": [
+      {
+        "from": "fresh",
+        "to": "building",
+        "on": "first coins earned"
+      },
+      {
+        "from": "fresh",
+        "to": "ready",
+        "on": "one huge haul"
+      },
+      {
+        "from": "building",
+        "to": "ready",
+        "on": "a point is within reach"
+      },
+      {
+        "from": "ready",
+        "to": "fresh",
+        "on": "player resets"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "currency-wallet",
+        "order": "Keep run coins and permanent points in two separate balances from the start.",
+        "note": "A reset clears one and keeps the other, so they must never share a number. Points are not spent, they only count."
+      },
+      {
+        "with": "achievements",
+        "order": "Count resets and total earned as counters that only go up, outside the run.",
+        "note": "Goals such as a number of resets must survive the reset, so they read the permanent values, never the run values."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i add a prestige or rebirth system to my game",
+      "a": "Let the player reset the run and pay out permanent points based on everything ever earned. Keep the points and the total earned across resets, and clear only the coins and upgrades. Tell your AI to pay only the points not paid yet."
+    },
+    {
+      "q": "how many prestige points should a reset give",
+      "a": "Use the square root of the total earned divided by the first threshold, rounded down. With a threshold of 1000, you need 1000 for the first point, 4000 for the second and 9000 for the third. Four times the effort gives only twice the points."
+    },
+    {
+      "q": "when should the game let the player prestige",
+      "a": "Only when it pays at least one point, or whatever minimum you set. Show the player what the reset would pay, what is lost and what is kept, and ask them to confirm. Below the minimum, refuse and change nothing."
+    },
+    {
+      "q": "what do i tell my ai to add a prestige reset",
+      "a": "Paste this: Add a prestige reset. Points are the square root of the total ever earned divided by 1000, rounded down, minus the points already paid. A reset clears coins and upgrades but keeps points, the total earned and the reset count. Each point adds 10 percent to all earnings, added up and not multiplied. Refuse a reset that pays no points, and show the payout first."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "prestige-reset"
+}

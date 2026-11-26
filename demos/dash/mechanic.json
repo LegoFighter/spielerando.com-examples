@@ -1,0 +1,377 @@
+{
+  "format": "0.1",
+  "id": "gm:dash",
+  "slug": "dash",
+  "version": "0.1.0",
+  "name": "Dash",
+  "aliases": [
+    "Air dash",
+    "Burst of speed",
+    "Quick dash"
+  ],
+  "category": "movement",
+  "summary": "A dash is a short burst of fast movement in the direction the player pushed, with gravity off while it lasts. It covers the same distance at any frame rate, waits out a cooldown that starts when it ends, and in the air only works as often as the character has dashes left.",
+  "spec": {
+    "purpose": "A short, fast burst in one direction that the player triggers at will. It gives a quick escape, a gap crossing or a burst of speed, and the cooldown and the air limit stop it from replacing ordinary movement.",
+    "state": [
+      {
+        "name": "x, y",
+        "type": "number",
+        "description": "The character's place. y is the height of the feet."
+      },
+      {
+        "name": "vy",
+        "type": "number",
+        "description": "Vertical speed outside the dash, up is positive."
+      },
+      {
+        "name": "grounded",
+        "type": "boolean",
+        "description": "Standing on the ground at the end of the last tick."
+      },
+      {
+        "name": "facing",
+        "type": "number",
+        "description": "The way the character looks: 1 right, -1 left."
+      },
+      {
+        "name": "dashing, dashDir, dashLeft",
+        "type": "mixed",
+        "description": "Whether a dash is running, which way it goes, and how much of its time is left."
+      },
+      {
+        "name": "cooldownLeft",
+        "type": "number",
+        "description": "Time left before the next dash may start, counted from the end of the last dash."
+      },
+      {
+        "name": "dashesLeft",
+        "type": "number",
+        "description": "Dashes still available before the next stand on the ground."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "dashSpeed",
+        "unit": "units/s",
+        "default": 18,
+        "min": 6,
+        "max": 40,
+        "why": "How fast the dash is. About three times the walking speed is clearly a dash and not a run."
+      },
+      {
+        "name": "dashTime",
+        "unit": "s",
+        "default": 0.18,
+        "min": 0.05,
+        "max": 0.6,
+        "why": "How long the dash lasts. With the speed it sets the distance: 18 for 0.18 seconds is a little over three units. Under a tenth of a second the player barely sees it."
+      },
+      {
+        "name": "cooldownTime",
+        "unit": "s",
+        "default": 0.4,
+        "min": 0.05,
+        "max": 2,
+        "why": "The wait after a dash ends before the next one. A bit more than twice the dash keeps it a move and not a way of travelling."
+      },
+      {
+        "name": "dashes",
+        "unit": "",
+        "default": 1,
+        "min": 1,
+        "max": 3,
+        "why": "How many dashes the character has between two stands on the ground. One is clear and fair. Two or three turn the air into a place to steer."
+      },
+      {
+        "name": "runSpeed",
+        "unit": "units/s",
+        "default": 6,
+        "min": 1,
+        "max": 15,
+        "why": "Walking speed outside the dash."
+      },
+      {
+        "name": "gravity",
+        "unit": "units/s²",
+        "default": 32,
+        "min": 5,
+        "max": 120,
+        "why": "How fast a fall speeds up once the dash is over."
+      },
+      {
+        "name": "maxFallSpeed",
+        "unit": "units/s",
+        "default": 20,
+        "min": 5,
+        "max": 60,
+        "why": "The fastest the character can fall."
+      }
+    ],
+    "algorithm": "each tick:\n  facing = the held direction, else the way it was facing\n  starts = pressed and not dashing and the cooldown is over and dashesLeft > 0\n           # decided from how the tick began, not from what happens in it\n  if starts: dashing = true, dashDir = facing, dashLeft = dashTime, dashesLeft -= 1\n\n  if dashing:\n    used = min(dt, dashLeft)                  # never more time than the dash has left\n    x += dashDir * dashSpeed * used\n    dashLeft -= used\n    vy = 0, y stays where it is (lifted if the floor rises)\n    if dashLeft is used up: dashing = false, cooldown = cooldownTime\n  else:\n    walk, count the cooldown down, and fall with gravity as usual\n\n  if standing on the ground and not dashing: dashesLeft = dashes",
+    "invariants": [
+      {
+        "id": "fixed-distance",
+        "statement": "Every dash covers exactly the dash speed times the dash time, however long the ticks are."
+      },
+      {
+        "id": "no-more-than-allowed",
+        "statement": "Between two stands on the ground the character never dashes more often than it has dashes."
+      },
+      {
+        "id": "no-overlap",
+        "statement": "A new dash never starts during a dash or its cooldown."
+      },
+      {
+        "id": "direction-is-fixed",
+        "statement": "A dash keeps the direction it started in until it ends."
+      },
+      {
+        "id": "count-in-range",
+        "statement": "The number of dashes left is never below zero and never above what you set."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The distance changes with the frame rate",
+        "problem": "A dash that lasts a fixed number of ticks, or that runs one whole tick too long, goes farther on a slow machine and shorter on a fast one.",
+        "fix": "Tell your AI: count the dash in seconds, and let the last tick spend only the time that is left."
+      },
+      {
+        "title": "Gravity keeps working during the dash",
+        "problem": "A dash that still falls is no longer level, and a dash that remembers the speed from before slams the character down at the end.",
+        "fix": "Tell your AI: hold the height during the dash, set the fall speed to zero, and let gravity start from nothing when it ends."
+      },
+      {
+        "title": "The direction follows the stick",
+        "problem": "If the dash reads the stick every tick, a player who lets go or flips the stick at the start gets a dash that stops short or turns around.",
+        "fix": "Tell your AI: choose the direction once, at the press, and keep it. With no stick held, use the way the character faces."
+      },
+      {
+        "title": "The cooldown starts too early",
+        "problem": "A cooldown counted from the start of the dash can be over before the dash is, so a long dash can be followed at once by another, and the limit means nothing.",
+        "fix": "Tell your AI: start the cooldown the moment the dash ends."
+      },
+      {
+        "title": "A dash that leaves the ground",
+        "problem": "A ground dash that runs off a ledge refills the dash the moment it starts, or never counts as an air dash, and the player gets an extra one for free.",
+        "fix": "Tell your AI: every dash uses one, and they come back only when the character stands on the ground and is not dashing. Then a dash that ends in the air has already used its one."
+      },
+      {
+        "title": "Presses during the cooldown",
+        "problem": "A press that is remembered through the cooldown fires the moment it ends, and the player dashes when they no longer meant to. A press that is quietly lost feels like a missed input.",
+        "fix": "Tell your AI: decide on purpose. Here a press during a dash or the cooldown is ignored. If you want it remembered, keep it for only a few hundredths of a second."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "dash-covers-dash-speed-times-dash-time",
+        "given": "Your character stands on the ground",
+        "when": "Dash right and wait for it to end",
+        "then": "The character has moved exactly the dash speed times the dash time"
+      },
+      {
+        "id": "dash-goes-the-way-the-player-pushed",
+        "given": "Your character stands on the ground",
+        "when": "Dash once while pushing left and once while pushing right",
+        "then": "Each dash goes the way it was pushed"
+      },
+      {
+        "id": "dash-without-a-direction-goes-the-way-it-faces",
+        "given": "Your character was walking left and now stands still",
+        "when": "Dash without pushing anywhere",
+        "then": "The character dashes left"
+      },
+      {
+        "id": "dash-keeps-its-direction-when-the-stick-changes",
+        "given": "Your character is dashing right",
+        "when": "The player pushes left during the dash",
+        "then": "The dash still goes right for its whole distance"
+      },
+      {
+        "id": "dash-ignores-gravity",
+        "given": "Your character is falling fast",
+        "when": "Dash in the air",
+        "then": "The character moves level and does not drop while dashing"
+      },
+      {
+        "id": "fall-speed-starts-over-after-a-dash",
+        "given": "Your character was falling fast before a dash",
+        "when": "The dash ends",
+        "then": "It falls from nothing again, not at the old speed"
+      },
+      {
+        "id": "cooldown-blocks-a-second-dash",
+        "given": "Your character has just finished a dash",
+        "when": "Press dash again at once",
+        "then": "Nothing happens"
+      },
+      {
+        "id": "press-during-a-dash-does-nothing",
+        "given": "Your character is dashing right",
+        "when": "Press dash while pushing left",
+        "then": "The dash goes on unchanged"
+      },
+      {
+        "id": "dash-works-again-after-the-cooldown",
+        "given": "Your character has finished a dash on the ground",
+        "when": "The cooldown runs out and you press dash",
+        "then": "A new dash starts"
+      },
+      {
+        "id": "cooldown-counts-from-the-end-of-the-dash",
+        "given": "A long dash with a short cooldown",
+        "when": "The dash runs for longer than the cooldown",
+        "then": "The full cooldown still starts when the dash ends"
+      },
+      {
+        "id": "air-dash-is-used-up-until-landing",
+        "given": "Your character has one dash and uses it in the air",
+        "when": "The cooldown runs out and you press dash again, still in the air",
+        "then": "There is no second dash"
+      },
+      {
+        "id": "landing-gives-the-dashes-back",
+        "given": "Your character has no dashes left in the air",
+        "when": "It lands",
+        "then": "All its dashes are back"
+      },
+      {
+        "id": "running-off-a-ledge-in-a-dash-uses-the-air-dash",
+        "given": "Your character dashes on the ground and the ground ends under it",
+        "when": "The dash ends in the air",
+        "then": "The dash it used still counts, so it has one less"
+      },
+      {
+        "id": "dash-distance-does-not-depend-on-frame-rate",
+        "given": "The game runs at 15, 30, 60, 144 and 240 ticks a second in turn",
+        "when": "Dash once at each rate",
+        "then": "Every dash covers the same distance"
+      },
+      {
+        "id": "extra-dashes-allow-more-air-dashes",
+        "given": "Your character has two dashes",
+        "when": "Dash twice in the air, each after its cooldown",
+        "then": "Both work, and no third one"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Ready",
+        "start": true
+      },
+      {
+        "id": "dashing",
+        "name": "Dashing"
+      },
+      {
+        "id": "cooling",
+        "name": "Cooling down"
+      },
+      {
+        "id": "spent",
+        "name": "None left"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "dashing",
+        "on": "presses dash"
+      },
+      {
+        "from": "dashing",
+        "to": "cooling",
+        "on": "dash ends"
+      },
+      {
+        "from": "cooling",
+        "to": "ready",
+        "on": "cooldown is over"
+      },
+      {
+        "from": "cooling",
+        "to": "spent",
+        "on": "over, none left"
+      },
+      {
+        "from": "spent",
+        "to": "ready",
+        "on": "lands"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "double-jump",
+        "order": "Give the air dash and the air jump their own counts.",
+        "note": "Both fill up on the ground and are used up in the air. Keep them apart, so one cannot spend the other."
+      },
+      {
+        "with": "stamina-system",
+        "order": "Check the cost at the press, before the dash starts.",
+        "note": "A dash can cost part of a bar instead of using a cooldown. Refuse the dash if the bar cannot pay."
+      },
+      {
+        "with": "dodge-roll",
+        "order": "",
+        "note": "A game can have both, but they compete for the same button and the same purpose. Give them clearly different jobs, one for covering ground and one for avoiding hits."
+      },
+      {
+        "with": "moving-platforms",
+        "order": "",
+        "note": "A dash on a moving platform should go the way the player pushed. Add the platform's speed on top of the dash."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "jump-buffering",
+        "issue": "A remembered jump fires on landing. If a dash lands on the same tick, the jump and the dash compete for the same moment.",
+        "resolution": "Pick an order and keep it. Here the dash decides first, from how the tick began, and the remembered jump waits for the dash to end."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i add a dash to my game",
+      "a": "Paste this: Add a dash: on a press, move the character at a fixed fast speed for a fixed short time in the direction it was pushed, with gravity off. Then start a cooldown. In the air allow only as many dashes as I set, and refill them on the ground."
+    },
+    {
+      "q": "how long should a dash last",
+      "a": "Start with about 0.18 seconds at about three times the walking speed. That is a little over three units, clear to see and short enough to stay a move."
+    },
+    {
+      "q": "why does my dash go different distances on different computers",
+      "a": "The dash is counted in ticks, so a faster game finishes it sooner. Count the dash in seconds, and let the last tick use only the time that is left."
+    },
+    {
+      "q": "should a dash stop gravity",
+      "a": "Usually yes. A level dash is easier to aim and read. Set the fall speed to zero at the start so it does not slam the character down when it ends."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "dash"
+}

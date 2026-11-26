@@ -1,0 +1,68 @@
+{
+  "slug": "lore-codex",
+  "name": "Lore Codex",
+  "model": {
+    "states": [
+      {
+        "id": "hidden",
+        "name": "Still hidden",
+        "start": true
+      },
+      {
+        "id": "new",
+        "name": "Unread pieces"
+      },
+      {
+        "id": "read",
+        "name": "All read"
+      },
+      {
+        "id": "done",
+        "name": "Complete",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "hidden",
+        "to": "hidden",
+        "on": "nothing found"
+      },
+      {
+        "from": "hidden",
+        "to": "new",
+        "on": "first piece found"
+      },
+      {
+        "from": "new",
+        "to": "new",
+        "on": "more found or no change"
+      },
+      {
+        "from": "new",
+        "to": "read",
+        "on": "pieces read"
+      },
+      {
+        "from": "new",
+        "to": "done",
+        "on": "last pieces read"
+      },
+      {
+        "from": "read",
+        "to": "read",
+        "on": "no change"
+      },
+      {
+        "from": "read",
+        "to": "new",
+        "on": "a new piece found"
+      },
+      {
+        "from": "done",
+        "to": "done",
+        "on": "no change"
+      }
+    ]
+  }
+}

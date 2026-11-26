@@ -1,0 +1,81 @@
+{
+  "slug": "combo-system",
+  "name": "Combo System",
+  "model": {
+    "states": [
+      {
+        "id": "idle",
+        "name": "At rest",
+        "start": true
+      },
+      {
+        "id": "attack",
+        "name": "Attack"
+      },
+      {
+        "id": "link",
+        "name": "Link window"
+      },
+      {
+        "id": "finisher",
+        "name": "Finisher"
+      },
+      {
+        "id": "recovery",
+        "name": "Recovery"
+      }
+    ],
+    "moves": [
+      {
+        "from": "idle",
+        "to": "attack",
+        "on": "press"
+      },
+      {
+        "from": "attack",
+        "to": "attack",
+        "on": "press kept, next hit"
+      },
+      {
+        "from": "attack",
+        "to": "finisher",
+        "on": "press kept, last hit"
+      },
+      {
+        "from": "attack",
+        "to": "link",
+        "on": "over, no press kept"
+      },
+      {
+        "from": "link",
+        "to": "attack",
+        "on": "press in time"
+      },
+      {
+        "from": "link",
+        "to": "finisher",
+        "on": "press, last hit"
+      },
+      {
+        "from": "link",
+        "to": "idle",
+        "on": "window missed"
+      },
+      {
+        "from": "finisher",
+        "to": "recovery",
+        "on": "finisher is over"
+      },
+      {
+        "from": "recovery",
+        "to": "recovery",
+        "on": "press does nothing"
+      },
+      {
+        "from": "recovery",
+        "to": "idle",
+        "on": "recovery is over"
+      }
+    ]
+  }
+}

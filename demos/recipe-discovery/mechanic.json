@@ -1,0 +1,306 @@
+{
+  "format": "0.1",
+  "id": "gm:recipe-discovery",
+  "slug": "recipe-discovery",
+  "version": "0.1.0",
+  "name": "Recipe Discovery",
+  "aliases": [
+    "Experimental crafting",
+    "Discovery by experiment",
+    "Hidden recipes",
+    "Recipe unlocking"
+  ],
+  "category": "inventory",
+  "summary": "Recipe discovery lets players find recipes by trying things out instead of reading a list. Mixing the right ingredients, in any order, reveals a recipe, and the game remembers it for good. After several wrong tries in a row, the game points at one missing ingredient, so a stuck player keeps going.",
+  "spec": {
+    "purpose": "A recipe the player found by experimenting feels like an earned discovery, and a hint after a run of misses keeps a stuck player from giving up or opening a guide.",
+    "state": [
+      {
+        "name": "known",
+        "type": "string[]",
+        "description": "The recipes found so far, in the order they were found."
+      },
+      {
+        "name": "failStreak",
+        "type": "number",
+        "description": "Wrong mixes in a row. Any find sets it back to zero."
+      },
+      {
+        "name": "hint",
+        "type": "string | null",
+        "description": "One ingredient of a recipe that is not found yet, or nothing while no hint shows."
+      },
+      {
+        "name": "outcome",
+        "type": "string",
+        "description": "What the last mix did: found a recipe, repeated a known one, got nothing, or was turned away."
+      },
+      {
+        "name": "found",
+        "type": "string | null",
+        "description": "The recipe the last mix found, if any."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "hintAfter",
+        "unit": "",
+        "default": 5,
+        "min": 1,
+        "max": 50,
+        "why": "How many wrong mixes in a row before the game gives a hint. Too low and the hint replaces experimenting, too high and a stuck player gives up first."
+      },
+      {
+        "name": "maxIngredients",
+        "unit": "",
+        "default": 4,
+        "min": 3,
+        "max": 8,
+        "why": "How many ingredients one mix can hold. It must be at least as many as the biggest recipe needs, or that recipe can never be found."
+      }
+    ],
+    "algorithm": "each mix of ingredients:\n  if the mix is empty or holds more than maxIngredients:\n    turn it away, change nothing, it is not a wrong mix\n  key = the ingredients sorted   # order never matters, amounts always do\n  if a recipe has this key:\n    if it is already known: change nothing\n    else: add it to known, failStreak = 0, hint = none\n  else:\n    failStreak += 1\n    if failStreak >= hintAfter:\n      hint = first ingredient of the first recipe not yet found",
+    "invariants": [
+      {
+        "id": "found-once",
+        "statement": "A recipe is never found twice, and only recipes that really exist are found."
+      },
+      {
+        "id": "order-free",
+        "statement": "The order of the ingredients never changes the result. Their amounts always do."
+      },
+      {
+        "id": "hint-fits",
+        "statement": "A hint always names one ingredient of a recipe that is still missing, never the whole recipe."
+      },
+      {
+        "id": "turned-away-is-free",
+        "statement": "A mix the table turns away changes nothing, and does not count as a wrong mix."
+      },
+      {
+        "id": "repeat-is-free",
+        "statement": "Repeating a recipe that is already found changes nothing, not even the count of wrong mixes."
+      },
+      {
+        "id": "find-resets",
+        "statement": "Every new find clears the hint and sets the count of wrong mixes back to zero."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Water then herb works, herb then water does not",
+        "problem": "The mix is compared as a list, so the same two ingredients in the other order find nothing. The player concludes the recipe is wrong and moves on.",
+        "fix": "Tell your AI: compare a mix as a pile. Sort the ingredients before comparing, so the order is ignored."
+      },
+      {
+        "title": "Two herbs find the one-herb recipe",
+        "problem": "Ingredients are compared as a set, which forgets repeats. Herb, herb and water then finds the tonic that wants a single herb, although the player used more than that.",
+        "fix": "Tell your AI: keep repeated ingredients when comparing. Two herbs and one herb are different mixes."
+      },
+      {
+        "title": "Repeating a found recipe resets the hint",
+        "problem": "The player mixes a known recipe to check something. The game treats it as a find and clears the count of wrong mixes, or as a miss and moves the hint closer. Either way the hint timing is wrong.",
+        "fix": "Tell your AI: a mix that matches a known recipe changes nothing at all."
+      },
+      {
+        "title": "A recipe that can never be found",
+        "problem": "A recipe needs five ingredients but the table takes four. Or two recipes use the same ingredients. The player can mix forever and never find it.",
+        "fix": "Tell your AI: check the recipe book when the game starts. Report any recipe with more ingredients than the table takes, and any two recipes that are the same pile."
+      },
+      {
+        "title": "A hint that gives the game away, or points at nothing",
+        "problem": "The hint shows the whole recipe, so the discovery is gone. Or it keeps pointing at a recipe the player found a minute ago.",
+        "fix": "Tell your AI: a hint is one ingredient of a recipe that is still missing, and every find clears it."
+      },
+      {
+        "title": "Found recipes vanish on loading",
+        "problem": "The list of found recipes is kept only while the game runs. After a restart the player has to find everything again.",
+        "fix": "Tell your AI: save the list of found recipes with the game, and load it back before the first mix."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "right-mix-discovers",
+        "given": "You know no recipes yet",
+        "when": "you mix water and herb",
+        "then": "the tonic is found, and the game says so"
+      },
+      {
+        "id": "order-does-not-matter",
+        "given": "Water and herb find the tonic",
+        "when": "you mix herb first and water second, or the salve as herb, oil, herb",
+        "then": "the same recipe is found, whatever the order"
+      },
+      {
+        "id": "amounts-matter",
+        "given": "The tonic needs one herb and one water",
+        "when": "you mix two herbs and one water",
+        "then": "nothing is found and it counts as one wrong mix"
+      },
+      {
+        "id": "known-recipe-changes-nothing",
+        "given": "You found the tonic and then made three wrong mixes",
+        "when": "you mix the tonic again",
+        "then": "the game says it is known and the count of wrong mixes stays at three"
+      },
+      {
+        "id": "hint-after-misses",
+        "given": "The hint comes after 5 wrong mixes in a row",
+        "when": "you make 4 wrong mixes and then a fifth",
+        "then": "there is no hint after the fourth, and after the fifth the game names one ingredient of the first missing recipe"
+      },
+      {
+        "id": "discovery-clears-hint-and-streak",
+        "given": "A hint is showing after 5 wrong mixes",
+        "when": "you find a recipe",
+        "then": "the hint disappears, the count starts again at zero, and the next hint is about a recipe that is still missing"
+      },
+      {
+        "id": "too-many-ingredients-rejected",
+        "given": "The table takes 4 ingredients and you have made 2 wrong mixes",
+        "when": "you try to mix 5 ingredients",
+        "then": "the mix is turned away and the count of wrong mixes stays at 2"
+      },
+      {
+        "id": "empty-mix-rejected",
+        "given": "The table is empty",
+        "when": "you start a mix with nothing on it",
+        "then": "the mix is turned away and nothing changes"
+      },
+      {
+        "id": "every-recipe-found",
+        "given": "The book has four recipes",
+        "when": "you find all four",
+        "then": "the book is complete, and further wrong mixes give no hint because nothing is missing"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "blank",
+        "name": "Nothing found",
+        "start": true
+      },
+      {
+        "id": "hinted",
+        "name": "Hint showing"
+      },
+      {
+        "id": "growing",
+        "name": "Some found"
+      },
+      {
+        "id": "complete",
+        "name": "All found",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "blank",
+        "to": "blank",
+        "on": "wrong mix"
+      },
+      {
+        "from": "blank",
+        "to": "hinted",
+        "on": "hint appears"
+      },
+      {
+        "from": "blank",
+        "to": "growing",
+        "on": "first find"
+      },
+      {
+        "from": "hinted",
+        "to": "hinted",
+        "on": "still stuck"
+      },
+      {
+        "from": "hinted",
+        "to": "growing",
+        "on": "a find"
+      },
+      {
+        "from": "hinted",
+        "to": "complete",
+        "on": "last find"
+      },
+      {
+        "from": "growing",
+        "to": "growing",
+        "on": "find or wrong mix"
+      },
+      {
+        "from": "growing",
+        "to": "hinted",
+        "on": "hint appears"
+      },
+      {
+        "from": "growing",
+        "to": "complete",
+        "on": "last find"
+      },
+      {
+        "from": "complete",
+        "to": "complete",
+        "on": "nothing left"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "crafting-system",
+        "order": "Discovery decides whether the player knows a recipe. Crafting then checks the materials and builds it.",
+        "note": "Decide on purpose whether a wrong mix uses up ingredients. If it does, keep the cost small, or players stop experimenting."
+      },
+      {
+        "with": "inventory-system",
+        "order": "Take the ingredients from the inventory only when a mix is confirmed, and put them back if the player cancels.",
+        "note": "A turned-away mix must give every ingredient back."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do recipe discovery systems work in games",
+      "a": "The player puts ingredients together and the game checks the pile against its recipes. A match unlocks the recipe for good. Most games add a hint after a run of failures so nobody stays stuck."
+    },
+    {
+      "q": "should crafting recipes be hidden or shown from the start",
+      "a": "Hide them if experimenting is the fun of your game, and show them if players should plan ahead. A middle way is to show the recipe's name and result but hide the ingredients until it is found."
+    },
+    {
+      "q": "how many wrong tries before a hint",
+      "a": "Start with 5 wrong mixes in a row. With few ingredients to choose from, 5 is a lot of guessing, and with many ingredients you can raise it to 10 or more."
+    },
+    {
+      "q": "what do i tell my ai to add recipe discovery",
+      "a": "Paste this: Players find recipes by mixing ingredients on a table. The order does not matter but the amounts do. A found recipe is saved for good. After 5 wrong mixes in a row, show one ingredient of a recipe that is still missing."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "recipe-discovery"
+}

@@ -1,0 +1,377 @@
+{
+  "format": "0.1",
+  "id": "gm:parry",
+  "slug": "parry",
+  "version": "0.1.0",
+  "name": "Parry",
+  "aliases": [
+    "Perfect block",
+    "Timed block",
+    "Deflect",
+    "Counter window"
+  ],
+  "category": "combat",
+  "summary": "A parry is a block with a very short window. Press at the right moment and the blow does no damage, the attacker staggers, and a counter opens. Press too early or too late and the blow lands. Missing costs a pause. Holding the button only guards, and takes part of the damage.",
+  "spec": {
+    "purpose": "A parry rewards close attention. Reading an enemy's attack and answering it at the last moment feels better than running away from it, and it turns defence into the start of an attack.",
+    "state": [
+      {
+        "name": "mode",
+        "type": "ready, parrying, guarding, recovering or riposte",
+        "description": "What the defender is doing right now."
+      },
+      {
+        "name": "timer",
+        "type": "number",
+        "description": "Seconds left in the current mode. Guarding has no timer."
+      },
+      {
+        "name": "held",
+        "type": "boolean",
+        "description": "The button was down at the end of the last tick. It tells a new press from a held button."
+      },
+      {
+        "name": "taken",
+        "type": "number",
+        "description": "The damage the defender took on the last tick."
+      },
+      {
+        "name": "parried",
+        "type": "boolean",
+        "description": "The last tick turned a blow aside completely."
+      },
+      {
+        "name": "stagger",
+        "type": "number",
+        "description": "How long to stagger the attacker, in seconds. It is above zero on the tick of a parry and zero otherwise."
+      },
+      {
+        "name": "counter",
+        "type": "number",
+        "description": "The damage multiplier for the defender's next blow: bigger than 1 only during the counter chance."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "parryWindow",
+        "unit": "s",
+        "default": 0.15,
+        "min": 0.05,
+        "max": 0.5,
+        "why": "How long after the press a blow counts as parried. Nine frames at 60 per second. Under 0.08 seconds only experts will manage it, and over 0.3 the parry stops being a skill."
+      },
+      {
+        "name": "whiffRecovery",
+        "unit": "s",
+        "default": 0.5,
+        "min": 0.1,
+        "max": 2,
+        "why": "The pause after a press that parried nothing. It is the price of guessing. Without it, mashing the button would beat every attack."
+      },
+      {
+        "name": "lowerTime",
+        "unit": "s",
+        "default": 0.2,
+        "min": 0.05,
+        "max": 1,
+        "why": "The short pause after letting go of a held guard. It stops the player from switching the guard on and off to get a fresh window all the time."
+      },
+      {
+        "name": "riposteTime",
+        "unit": "s",
+        "default": 0.8,
+        "min": 0.2,
+        "max": 3,
+        "why": "How long the counter chance lasts after a parry. Long enough to turn around and strike, short enough that the enemy is up again before the player dawdles."
+      },
+      {
+        "name": "guardShare",
+        "unit": "x",
+        "default": 0.3,
+        "min": 0,
+        "max": 1,
+        "why": "The share of a blow that still gets through a held guard. Guarding must help, or nobody holds the button, but it must hurt more than a parry, or nobody learns the parry."
+      },
+      {
+        "name": "staggerTime",
+        "unit": "s",
+        "default": 0.8,
+        "min": 0.1,
+        "max": 3,
+        "why": "How long a parried attacker is thrown off. It should match the counter chance, so the counter always lands on a stunned enemy."
+      },
+      {
+        "name": "riposteMultiplier",
+        "unit": "x",
+        "default": 2,
+        "min": 1,
+        "max": 5,
+        "why": "How much harder the counter hits. The bonus is what makes the risk of a parry worth taking."
+      }
+    ],
+    "algorithm": "each tick, with the button state, an incoming blow (damage and whether it can be parried) and dt:\n  press = button is down and was not down on the last tick\n  if ready and press: mode = parrying, timer = parryWindow\n\n  damage = the blow, or 0 if it is not a finite number above 0\n  if damage > 0:\n    parrying and parryable:       taken = 0, parried, stagger = staggerTime, mode = riposte, timer = riposteTime\n    parrying (not parryable):     taken = damage * guardShare\n    guarding:                     taken = damage * guardShare\n    otherwise:                    taken = damage\n\n  then time passes:\n    parrying:   timer = timer - dt; when it runs out: guarding if the button is down,\n                else recovering for whiffRecovery\n    guarding:   if the button is up: recovering for lowerTime\n    riposte:    timer = timer - dt; when it runs out: ready\n    recovering: timer = timer - dt; when it runs out: ready\n  held = button\n  counter = riposteMultiplier while in riposte, else 1",
+    "invariants": [
+      {
+        "id": "never-more-than-the-blow",
+        "statement": "The defender never takes more than the blow, and never less than nothing."
+      },
+      {
+        "id": "parry-only-in-window",
+        "statement": "Only a blow that lands while the window is open and that can be parried is turned aside completely."
+      },
+      {
+        "id": "needs-a-new-press",
+        "statement": "A window only opens on a new press. A button that was already held never opens one."
+      },
+      {
+        "id": "one-blow-per-parry",
+        "statement": "A parry turns aside one blow. Whatever comes next in the counter chance is taken in full."
+      },
+      {
+        "id": "no-press-while-busy",
+        "statement": "A press during the window, the guard, the pause or the counter chance changes nothing."
+      },
+      {
+        "id": "always-back-to-ready",
+        "statement": "Every mode ends. Let go of the button and the defender is ready again after a short while."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Holding the button always parries",
+        "problem": "The code asks whether the button is down, not whether it was just pressed. A player who holds it is covered every moment and never has to time anything.",
+        "fix": "Tell your AI: a window opens only on the tick where the button goes from up to down, and holding only guards."
+      },
+      {
+        "title": "Mashing beats everything",
+        "problem": "A player taps the button as fast as they can. With no price for missing, a window is open almost the whole time, and the skill is gone.",
+        "fix": "Tell your AI: a press that parried nothing starts a pause in which no new press counts. The same goes for letting go of a guard."
+      },
+      {
+        "title": "The window is counted in frames",
+        "problem": "A window of 9 frames lasts 0.15 seconds at 60 frames per second, but 0.3 on a slow device, so the same game is easier on the worse machine.",
+        "fix": "Tell your AI: measure the window in seconds and count down with the time each frame took. The press frame itself counts."
+      },
+      {
+        "title": "Attacks that cannot be parried",
+        "problem": "Some enemy attacks are marked as unstoppable. If the window turns them aside anyway, the mark means nothing, and if the window swallows the blow without any effect the player is hit in full.",
+        "fix": "Tell your AI: a blow that cannot be parried is treated as a hit against a guard while the window is open, and the window stays open for the next blow."
+      },
+      {
+        "title": "A blow that does no damage",
+        "problem": "A push or a slowing effect with no damage arrives while the window is open. The code reads it as a hit, the parry fires, and the real blow a moment later hits the player in full.",
+        "fix": "Tell your AI: only a blow with damage above zero can be parried, and anything else leaves the window as it was."
+      },
+      {
+        "title": "Two blows at once",
+        "problem": "Two enemies strike in the same moment, or one attack has several hits. One parry cannot answer both, but a game that shields the player from all of them makes the parry far too strong.",
+        "fix": "Tell your AI: decide it on purpose. Here, a parry answers one blow, and the counter chance does not protect the player from the next one."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "parry-in-window-takes-nothing",
+        "given": "The player presses parry and a blow of 20 arrives 5 frames later",
+        "when": "the blow lands",
+        "then": "the player takes 0, the attacker is staggered for 0.8 seconds, and the counter chance opens"
+      },
+      {
+        "id": "hit-on-the-press-tick-counts",
+        "given": "A blow of 20 arrives on the very frame the player presses",
+        "when": "the frame is worked out",
+        "then": "the blow is parried"
+      },
+      {
+        "id": "window-ends-on-time",
+        "given": "The player presses parry once and lets go",
+        "when": "a blow arrives on the 9th frame, and another test on the 10th",
+        "then": "the 9th is parried and the 10th hits in full"
+      },
+      {
+        "id": "held-button-guards-for-part",
+        "given": "The player presses parry and keeps holding it",
+        "when": "a blow of 20 arrives after the window",
+        "then": "the player takes 6, which is 30 percent"
+      },
+      {
+        "id": "missed-tap-costs-a-pause",
+        "given": "The player taps parry and nothing hits",
+        "when": "they press again during the next half second",
+        "then": "the press does nothing, a blow in that time hits in full, and the player is ready after 0.5 seconds"
+      },
+      {
+        "id": "held-from-before-opens-no-window",
+        "given": "The button was already held when the fight started",
+        "when": "a blow of 20 arrives",
+        "then": "the player takes 20 and no window opens"
+      },
+      {
+        "id": "counter-chance-boosts-the-next-blow",
+        "given": "A parry has just worked",
+        "when": "the counter chance runs, and then runs out",
+        "then": "the next blow does 2 times the damage for 0.8 seconds, and 1 times after that"
+      },
+      {
+        "id": "unparryable-blow-is-guarded-not-parried",
+        "given": "The window is open",
+        "when": "a blow of 20 that cannot be parried arrives, and then one that can",
+        "then": "the first costs 6 and the window stays open, and the second is parried"
+      },
+      {
+        "id": "blow-without-damage-changes-nothing",
+        "given": "The window is open",
+        "when": "a blow of 0, of -5 or of a value that is not a number arrives",
+        "then": "nothing is parried, nothing is taken, and the window goes on"
+      },
+      {
+        "id": "one-parry-answers-one-blow",
+        "given": "A parry has just worked",
+        "when": "a second blow of 20 arrives during the counter chance",
+        "then": "the player takes 20"
+      },
+      {
+        "id": "letting-go-of-the-guard-costs-a-pause",
+        "given": "The player is guarding with a held button",
+        "when": "they let go and press again at once",
+        "then": "the press opens no new window for 0.2 seconds"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Ready",
+        "start": true
+      },
+      {
+        "id": "parrying",
+        "name": "Parry window"
+      },
+      {
+        "id": "guarding",
+        "name": "Guarding"
+      },
+      {
+        "id": "recovering",
+        "name": "Recovering"
+      },
+      {
+        "id": "riposte",
+        "name": "Counter chance"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "parrying",
+        "on": "presses parry"
+      },
+      {
+        "from": "ready",
+        "to": "riposte",
+        "on": "blow on the press"
+      },
+      {
+        "from": "parrying",
+        "to": "riposte",
+        "on": "blow inside window"
+      },
+      {
+        "from": "parrying",
+        "to": "guarding",
+        "on": "window ends, held"
+      },
+      {
+        "from": "parrying",
+        "to": "recovering",
+        "on": "window ends, let go"
+      },
+      {
+        "from": "guarding",
+        "to": "recovering",
+        "on": "lets go"
+      },
+      {
+        "from": "riposte",
+        "to": "ready",
+        "on": "counter chance over"
+      },
+      {
+        "from": "recovering",
+        "to": "ready",
+        "on": "pause is over"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "hitbox-and-hurtbox",
+        "order": "Find the hit first, then ask the defender what happens.",
+        "note": "The boxes say that a blow landed. The parry decides how much of it counts. Never change the boxes to make a parry work."
+      },
+      {
+        "with": "knockback",
+        "order": "Stagger the attacker, and push the player only for a guarded blow.",
+        "note": "A parried blow pushes the attacker back or off balance, and a guarded blow slides the defender. A blow in full pushes as usual."
+      },
+      {
+        "with": "stamina-system",
+        "order": "Take the price when the window opens.",
+        "note": "A parry or a guard can cost stamina, and a guarded blow can drain more. Refuse the press when the bar cannot pay, like any other move."
+      },
+      {
+        "with": "health-and-damage",
+        "order": "Pass the damage through the parry, and only then to health.",
+        "note": "Health takes the amount the parry lets through, which is zero, a share or the whole blow."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "dodge-roll",
+        "issue": "Both answer an incoming blow with the same kind of timing, so the player picks one and ignores the other.",
+        "resolution": "Give them different jobs. A roll moves the player out of the way of any blow, and a parry earns a counter from one blow it can answer. Mark some attacks as parryable only and some as rollable only."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how does a parry work in a game",
+      "a": "The player presses a button, and for a very short window a blow that lands is turned aside completely. Outside the window it hits as usual. A good parry also staggers the attacker."
+    },
+    {
+      "q": "how long should a parry window be",
+      "a": "Start with 0.15 seconds, which is nine frames at 60 per second. Much shorter is only for experts, and much longer takes the skill out of it."
+    },
+    {
+      "q": "how do i stop players from spamming parry",
+      "a": "Give a press that parried nothing a pause, and give letting go of a held guard a shorter one. Then guessing costs something and the timing counts."
+    },
+    {
+      "q": "what do i tell my ai to add a parry",
+      "a": "Paste this: Add a parry. A new press opens a window of 0.15 seconds. A blow with damage that lands in it does nothing, staggers the attacker for 0.8 seconds and opens a counter chance of 0.8 seconds at double damage. A missed press causes a pause of 0.5 seconds. Holding the button guards and lets 30 percent through. Holding never opens a window."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "parry"
+}

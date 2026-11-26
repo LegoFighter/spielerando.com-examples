@@ -1,0 +1,68 @@
+{
+  "slug": "grid-building-placement",
+  "name": "Grid Building Placement",
+  "model": {
+    "states": [
+      {
+        "id": "idle",
+        "name": "Nothing picked",
+        "start": true
+      },
+      {
+        "id": "ready",
+        "name": "Preview fits"
+      },
+      {
+        "id": "blocked",
+        "name": "Preview blocked"
+      }
+    ],
+    "moves": [
+      {
+        "from": "idle",
+        "to": "idle",
+        "on": "cursor moves"
+      },
+      {
+        "from": "idle",
+        "to": "ready",
+        "on": "pick, it fits"
+      },
+      {
+        "from": "idle",
+        "to": "blocked",
+        "on": "pick, it does not fit"
+      },
+      {
+        "from": "ready",
+        "to": "ready",
+        "on": "moves, still fits"
+      },
+      {
+        "from": "ready",
+        "to": "blocked",
+        "on": "moves, or just placed"
+      },
+      {
+        "from": "ready",
+        "to": "idle",
+        "on": "put away"
+      },
+      {
+        "from": "blocked",
+        "to": "blocked",
+        "on": "moves, still blocked"
+      },
+      {
+        "from": "blocked",
+        "to": "ready",
+        "on": "moves to a free spot"
+      },
+      {
+        "from": "blocked",
+        "to": "idle",
+        "on": "put away"
+      }
+    ]
+  }
+}

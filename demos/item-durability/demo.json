@@ -1,0 +1,53 @@
+{
+  "slug": "item-durability",
+  "name": "Item Durability",
+  "model": {
+    "states": [
+      {
+        "id": "sound",
+        "name": "Sound",
+        "start": true
+      },
+      {
+        "id": "worn",
+        "name": "Worn"
+      },
+      {
+        "id": "broken",
+        "name": "Broken"
+      }
+    ],
+    "moves": [
+      {
+        "from": "sound",
+        "to": "worn",
+        "on": "wears below the warning"
+      },
+      {
+        "from": "sound",
+        "to": "broken",
+        "on": "one big hit"
+      },
+      {
+        "from": "worn",
+        "to": "broken",
+        "on": "last bit used up"
+      },
+      {
+        "from": "worn",
+        "to": "sound",
+        "on": "repaired above warning"
+      },
+      {
+        "from": "broken",
+        "to": "worn",
+        "on": "small repair"
+      },
+      {
+        "from": "broken",
+        "to": "sound",
+        "on": "big repair"
+      }
+    ]
+  }
+}

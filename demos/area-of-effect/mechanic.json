@@ -1,0 +1,350 @@
+{
+  "format": "0.1",
+  "id": "gm:area-of-effect",
+  "slug": "area-of-effect",
+  "version": "0.1.0",
+  "name": "Area of Effect",
+  "aliases": [
+    "AoE",
+    "Blast radius",
+    "Splash damage",
+    "Damage zone",
+    "Explosion"
+  ],
+  "category": "combat",
+  "summary": "An area of effect hurts everything inside a circle around one spot. It warns first, goes off, and a lingering zone hits again at a fixed beat until its time is up. Damage is highest in the middle and falls toward the edge, the edge of a body counts, and cover and allies take only a share.",
+  "spec": {
+    "purpose": "An area of effect lets one attack hit a crowd, punishes standing together and gives the player a way to answer many enemies. The warning, the falloff and the cover rules are what make it readable and fair instead of a surprise from nowhere.",
+    "state": [
+      {
+        "name": "phase",
+        "type": "text",
+        "description": "Where the zone is: warning, active or over."
+      },
+      {
+        "name": "timeLeft",
+        "type": "number",
+        "description": "Seconds of warning left."
+      },
+      {
+        "name": "activeFor",
+        "type": "number",
+        "description": "Seconds since the zone went off."
+      },
+      {
+        "name": "nextTickAt",
+        "type": "number",
+        "description": "When the next hit is due, in seconds since the zone went off."
+      },
+      {
+        "name": "cx, cy",
+        "type": "number",
+        "description": "Where the middle of the zone is. It stays put."
+      },
+      {
+        "name": "hits",
+        "type": "list",
+        "description": "What the zone did in the last step: the damage for each target, lowest id first."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "radius",
+        "unit": "units",
+        "default": 4,
+        "min": 0.5,
+        "max": 20,
+        "why": "How far the zone reaches from its middle. Four is wide enough to catch a group and small enough that the player can step out of it before the next hit."
+      },
+      {
+        "name": "damage",
+        "unit": "",
+        "default": 30,
+        "min": 1,
+        "max": 200,
+        "why": "Damage in the middle. Pick it against your health numbers: here a target with 100 health survives three hits at the middle and eight at the edge, so a lingering zone punishes standing in it but not one mistake."
+      },
+      {
+        "name": "edgeShare",
+        "unit": "",
+        "default": 0.4,
+        "min": 0,
+        "max": 1,
+        "why": "How much of the damage is left at the very edge. At 0.4 a target at the rim still takes 40 percent, so the edge is a warning and not a free pass. At 1 there is no falloff, at 0 the edge does nothing."
+      },
+      {
+        "name": "coverShare",
+        "unit": "",
+        "default": 0.25,
+        "min": 0,
+        "max": 1,
+        "why": "The share of the damage that gets through cover. A quarter makes cover worth hiding behind without making the zone harmless. At 0 cover blocks everything, which turns every blast into a game of hiding."
+      },
+      {
+        "name": "allyShare",
+        "unit": "",
+        "default": 0,
+        "min": 0,
+        "max": 1,
+        "why": "The share of the damage allies take. Zero is the safe start: the player's own blasts do not hurt friends. Raise it for a game where careless blasts should cost something."
+      },
+      {
+        "name": "warnTime",
+        "unit": "s",
+        "default": 0.8,
+        "min": 0,
+        "max": 5,
+        "why": "How long the zone shows before it goes off. Under half a second the player cannot read it, and over two seconds the blast is too easy to avoid. Zero means no warning at all."
+      },
+      {
+        "name": "duration",
+        "unit": "s",
+        "default": 3,
+        "min": 0.1,
+        "max": 20,
+        "why": "How long the zone lasts after it goes off. A one-time blast uses a time shorter than one beat, so it hits exactly once."
+      },
+      {
+        "name": "tickInterval",
+        "unit": "s",
+        "default": 0.5,
+        "min": 0.05,
+        "max": 5,
+        "why": "The time between two hits of a lingering zone. Half a second gives six hits in three seconds: often enough to feel like fire on the ground, rarely enough to read each hit."
+      }
+    ],
+    "algorithm": "each step of dt:\n  if warning: timeLeft -= dt; if still above zero, stop here\n              else the leftover time carries on, and the zone goes off\n  while a hit is due (nextTickAt <= time since it went off, and nextTickAt < duration):\n    for each target:\n      edge = distance from the middle - the body's own radius, at least 0\n      if edge <= radius:\n        damage = damage * (1 - (1 - edgeShare) * edge / radius)\n        if covered: damage *= coverShare\n        if ally:    damage *= allyShare\n    each id is hit once per tick, by the part that takes the most\n    nextTickAt += tickInterval\n  if time since it went off >= duration: over",
+    "invariants": [
+      {
+        "id": "damage-between-the-edge-share-and-full",
+        "statement": "Every hit does between the edge share of the damage and the full damage, and never more at a greater distance."
+      },
+      {
+        "id": "nothing-outside-the-radius",
+        "statement": "A body whose edge is farther than the radius takes nothing."
+      },
+      {
+        "id": "same-hits-at-any-step-size",
+        "statement": "A zone delivers the same number of hits whether time comes in small steps or in a few long ones."
+      },
+      {
+        "id": "once-per-id-per-hit",
+        "statement": "One character is hit once per beat, however many parts it has."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Measuring to the middle of the body",
+        "problem": "A big enemy whose middle is outside the circle but whose arm is inside it takes nothing, and the player learns that large enemies are immune.",
+        "fix": "Tell your AI: measure to the edge of the body, its distance to the middle minus its own radius."
+      },
+      {
+        "title": "One character with several parts",
+        "problem": "A boss made of a head, two arms and a body is hit four times by one blast, and takes four times the damage you planned.",
+        "fix": "Tell your AI: give all parts of one character the same id, and hit each id once per beat with its nearest part."
+      },
+      {
+        "title": "Hits that depend on the frame rate",
+        "problem": "A zone that hits once per step hurts three times as much on a fast screen. A zone that checks time only once per step loses hits on a slow one.",
+        "fix": "Tell your AI: keep a time for the next hit, and deliver every hit that falls inside the step."
+      },
+      {
+        "title": "The last hit",
+        "problem": "A zone of 3 seconds with a hit every half second hits at 0, 0.5 and so on up to 2.5. A hit at exactly 3 would be a seventh one, after the zone is over.",
+        "fix": "Tell your AI: only hit while the hit time is below the duration, and make the first hit at zero."
+      },
+      {
+        "title": "Friendly fire by accident",
+        "problem": "The player's own blast hurts friends, or the player, because nobody asked whose side a body is on. Or the opposite: a trap hurts only the player and never the enemies that walk in.",
+        "fix": "Tell your AI: mark every target with a side, and give allies their own share of the damage."
+      },
+      {
+        "title": "Warning that arrives too late",
+        "problem": "A blast that appears and hurts in the same moment gives the player no chance to read it. A blast that hurts before the warning is over looks unfair.",
+        "fix": "Tell your AI: do no damage during the warning, and go off in the same step the warning ends."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "center-takes-full-damage",
+        "given": "A zone of 30 damage that has just gone off",
+        "when": "A target stands in the middle",
+        "then": "It takes 30"
+      },
+      {
+        "id": "damage-falls-off-toward-the-edge",
+        "given": "The same zone with a radius of 4",
+        "when": "Targets stand 1, 2 and 4 units from the middle",
+        "then": "They take less and less: 21 at 2 units and 12 at the edge"
+      },
+      {
+        "id": "outside-the-radius-takes-nothing",
+        "given": "The same zone",
+        "when": "A target stands 4.01 units away and another far away",
+        "then": "Neither takes any damage"
+      },
+      {
+        "id": "the-size-of-a-body-counts",
+        "given": "A target with a body of 1 unit, whose middle is 4.8 units away",
+        "when": "The zone goes off",
+        "then": "It is hit, as its edge is 3.8 units away, and a point-sized target there is not"
+      },
+      {
+        "id": "cover-cuts-damage",
+        "given": "A target in the middle with cover in the way",
+        "when": "The zone goes off",
+        "then": "It takes a quarter of the damage: 7.5"
+      },
+      {
+        "id": "allies-take-their-share",
+        "given": "An ally stands in the middle of a zone",
+        "when": "The zone goes off, with the ally share at 0 and then at 0.5",
+        "then": "At first the ally takes nothing, then half the damage: 15"
+      },
+      {
+        "id": "one-body-with-several-parts-is-hit-once",
+        "given": "One enemy with three parts under the same id, 1, 2 and 3 units from the middle",
+        "when": "The zone goes off",
+        "then": "The enemy is hit once, by the nearest part"
+      },
+      {
+        "id": "nothing-happens-during-the-warning",
+        "given": "A zone that is still warning for 0.8 seconds",
+        "when": "0.7 seconds pass with a target in the middle, then 0.2 more",
+        "then": "No damage at first, then the full damage in the same step the warning ends"
+      },
+      {
+        "id": "ticks-repeat-while-it-lasts",
+        "given": "A zone of 3 seconds with a hit every half second",
+        "when": "A target stays in the middle until it is over",
+        "then": "It is hit six times, 180 damage in all, and then nothing more"
+      },
+      {
+        "id": "a-long-step-still-delivers-every-tick",
+        "given": "A zone and a target in the middle",
+        "when": "One very long step of 10 seconds goes by",
+        "then": "All six hits arrive, 180 damage, and the zone is over"
+      },
+      {
+        "id": "the-zone-ends",
+        "given": "A zone that is over",
+        "when": "A target stands in the middle",
+        "then": "It takes no damage"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "warning",
+        "name": "Warning",
+        "start": true
+      },
+      {
+        "id": "active",
+        "name": "Active"
+      },
+      {
+        "id": "over",
+        "name": "Over",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "warning",
+        "to": "warning",
+        "on": "counting down"
+      },
+      {
+        "from": "warning",
+        "to": "active",
+        "on": "goes off"
+      },
+      {
+        "from": "warning",
+        "to": "over",
+        "on": "all within one long step"
+      },
+      {
+        "from": "active",
+        "to": "active",
+        "on": "ticking"
+      },
+      {
+        "from": "active",
+        "to": "over",
+        "on": "time is up"
+      },
+      {
+        "from": "over",
+        "to": "over",
+        "on": "nothing more"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "health-and-damage",
+        "order": "Let this decide who is hit and for how much, and let health and damage take it from there.",
+        "note": "Send every hit as damage to the character, so armor and protection apply to blasts too."
+      },
+      {
+        "with": "knockback",
+        "order": "Push each target away from the middle of the zone, scaled by the same falloff.",
+        "note": "A blast that hurts but does not move anything feels weak."
+      },
+      {
+        "with": "invincibility-frames",
+        "order": "A lingering zone hits through the protection rules like any hazard.",
+        "note": "Without protection a zone with a beat of half a second drains the character at every beat. With it the beat and the protection should be set together."
+      },
+      {
+        "with": "ability-cooldowns",
+        "order": "Let an ability create the zone, and let the cooldown start when it is created.",
+        "note": "Starting it at the blast would let the player stack zones during the warning."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how does area of effect damage work",
+      "a": "Pick a spot and a radius, and hurt everything whose body reaches inside the circle. Damage is highest in the middle and falls toward the edge, and cover and allies can take a share."
+    },
+    {
+      "q": "how do i make a damage zone that hurts over time",
+      "a": "Give the zone a duration and a beat, say 3 seconds and half a second. Keep the time of the next hit and deliver every hit that falls inside a step, so the damage does not depend on the frame rate."
+    },
+    {
+      "q": "why does my boss take too much damage from explosions",
+      "a": "Each part of it is probably hit on its own. Give all parts the same id and hit each id once per beat, with the part that takes the most damage."
+    },
+    {
+      "q": "what do i tell my ai to add area damage",
+      "a": "Paste this: Add a zone with a radius of 4 and 30 damage in the middle, falling in a straight line to 40 percent at the edge. Measure to the edge of the body. Cover lets a quarter through and allies take none. It warns 0.8 seconds, then hits every half second for 3 seconds."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "area-of-effect"
+}

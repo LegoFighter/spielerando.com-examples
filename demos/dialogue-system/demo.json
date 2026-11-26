@@ -1,0 +1,69 @@
+{
+  "slug": "dialogue-system",
+  "name": "Dialogue System",
+  "model": {
+    "states": [
+      {
+        "id": "line",
+        "name": "Says a line",
+        "start": true
+      },
+      {
+        "id": "ended",
+        "name": "Ended",
+        "end": true
+      },
+      {
+        "id": "stuck",
+        "name": "Stuck",
+        "end": true
+      },
+      {
+        "id": "choices",
+        "name": "Waits for answer"
+      }
+    ],
+    "moves": [
+      {
+        "from": "line",
+        "to": "line",
+        "on": "next line"
+      },
+      {
+        "from": "line",
+        "to": "choices",
+        "on": "answers on offer"
+      },
+      {
+        "from": "line",
+        "to": "ended",
+        "on": "nothing follows"
+      },
+      {
+        "from": "line",
+        "to": "stuck",
+        "on": "every answer hidden"
+      },
+      {
+        "from": "choices",
+        "to": "line",
+        "on": "answer leads to a line"
+      },
+      {
+        "from": "choices",
+        "to": "choices",
+        "on": "answer, more answers"
+      },
+      {
+        "from": "choices",
+        "to": "ended",
+        "on": "answer ends the talk"
+      },
+      {
+        "from": "choices",
+        "to": "stuck",
+        "on": "every answer hidden"
+      }
+    ]
+  }
+}

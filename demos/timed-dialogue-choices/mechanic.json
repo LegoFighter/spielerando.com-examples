@@ -1,0 +1,436 @@
+{
+  "format": "0.1",
+  "id": "gm:timed-dialogue-choices",
+  "slug": "timed-dialogue-choices",
+  "version": "0.1.0",
+  "name": "Timed Dialogue Choices",
+  "aliases": [
+    "Timed replies",
+    "Reply timer",
+    "Countdown dialogue",
+    "Quick-time dialogue"
+  ],
+  "category": "narrative",
+  "summary": "Timed dialogue choices give the player a short time to answer. Start the clock only when the answers are on screen, give long lines more time, stop it when the game pauses, let a press on the last frame win, and take a default answer, or silence, when the time runs out.",
+  "spec": {
+    "purpose": "A countdown makes a conversation tense: the player has to answer on instinct, and saying nothing becomes a choice with a cost. It only works if the time feels fair, which means enough time to read, a clock that never runs while the player cannot act, and a way for players who need longer to get it.",
+    "state": [
+      {
+        "name": "status",
+        "type": "text",
+        "description": "Waiting, line being spoken, answers open, answer taken or time run out."
+      },
+      {
+        "name": "paused",
+        "type": "boolean",
+        "description": "The game is paused while the answers are open."
+      },
+      {
+        "name": "timed",
+        "type": "boolean",
+        "description": "Whether a clock runs on this question at all."
+      },
+      {
+        "name": "total",
+        "type": "number",
+        "description": "The time this question was given, in seconds."
+      },
+      {
+        "name": "remaining",
+        "type": "number",
+        "description": "Time left, in seconds."
+      },
+      {
+        "name": "warnAt",
+        "type": "number",
+        "description": "From this much time left on, the clock counts as running low."
+      },
+      {
+        "name": "choices",
+        "type": "number",
+        "description": "How many answers are on screen."
+      },
+      {
+        "name": "defaultIndex",
+        "type": "number",
+        "description": "The answer taken when time runs out, or none for silence."
+      },
+      {
+        "name": "picked",
+        "type": "number",
+        "description": "The answer that was taken, or none for silence or no answer yet."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "baseSeconds",
+        "unit": "s",
+        "default": 4,
+        "min": 2,
+        "max": 30,
+        "why": "The time every question gets, however short. Four seconds is enough to take in three short answers and decide on instinct, which is the point of a clock."
+      },
+      {
+        "name": "secondsPerWord",
+        "unit": "s",
+        "default": 0.25,
+        "min": 0,
+        "max": 1,
+        "why": "Extra time for each word the player has to read, counting the answers. A quarter of a second a word is a little slower than reading aloud fast, so a slow reader is not punished."
+      },
+      {
+        "name": "maxSeconds",
+        "unit": "s",
+        "default": 20,
+        "min": 5,
+        "max": 60,
+        "why": "The most time before scaling. A very long page of text would otherwise give a minute and the pressure would be gone. Under the base time, this limit wins."
+      },
+      {
+        "name": "timeScale",
+        "unit": "",
+        "default": 1,
+        "min": 0.5,
+        "max": 4,
+        "why": "Multiplies every time. This is the setting for players who need longer. One is the intended speed, and four is for players who still want the countdown to feel like one."
+      },
+      {
+        "name": "warnFraction",
+        "unit": "",
+        "default": 0.25,
+        "min": 0,
+        "max": 0.9,
+        "why": "The last share of the time that counts as running low, for the colour or sound that warns the player. A quarter is long enough to react to and short enough to mean something. Zero turns the warning off."
+      },
+      {
+        "name": "timerOn",
+        "unit": "",
+        "default": 1,
+        "min": 0,
+        "max": 1,
+        "why": "One runs the clock, zero lets the player take as long as they like. Offer it as an option: some players cannot answer under a clock at all."
+      }
+    ],
+    "algorithm": "show(words, choices, default):\n  refused while another question is on screen\n  total = min(maxSeconds, baseSeconds + secondsPerWord * words) * timeScale\n  remaining = total; warn when remaining <= total * warnFraction\n  state = reading (the line is being spoken, the clock does not run)\n\nshown:\n  state = open: the answers are on screen and the clock starts now\n\neach tick(dt), while open and not paused and timerOn = 1:\n  remaining = remaining - dt\n  if remaining <= 0: take the default answer (or silence if none); state = timedout\n\npick(index):\n  refused unless open and not paused\n  an index that is not one of the answers is ignored\n  state = chosen; the clock stops\n\npause / resume: the clock stops and starts; answers cannot be picked while paused\nclose: back to idle, ready for the next conversation\n\non one frame: handle pick before tick",
+    "invariants": [
+      {
+        "id": "clock-runs-only-while-answerable",
+        "statement": "Time only passes while the answers are on screen and the game is not paused."
+      },
+      {
+        "id": "time-only-falls",
+        "statement": "The time left never goes up while a question is open and never drops below zero."
+      },
+      {
+        "id": "one-answer-only",
+        "statement": "A question ends with exactly one answer: the player's pick or the default, never both."
+      },
+      {
+        "id": "player-wins-the-last-frame",
+        "statement": "A pick made before the clock reaches zero is the one that counts."
+      },
+      {
+        "id": "default-is-an-answer-or-silence",
+        "statement": "The default answer is always one of the answers on screen, or none."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The clock starts with the line",
+        "problem": "If the clock runs while the line is still being spoken, a long line eats the time and the player gets the answers with a few seconds left, or none.",
+        "fix": "Tell your AI: start the clock when the answers appear, not when the line starts."
+      },
+      {
+        "title": "The clock runs while the game is paused",
+        "problem": "A pause menu, a cutscene or a lost window that does not stop the clock makes the player lose the choice without being able to act.",
+        "fix": "Tell your AI: stop the clock when the game pauses, and do not let the player pick while it is paused."
+      },
+      {
+        "title": "A press and the end of time on the same frame",
+        "problem": "When the player presses on the very frame the clock runs out, the answer can be lost to the default, and the player is sure they were fast enough.",
+        "fix": "Tell your AI: handle the press first, then the clock."
+      },
+      {
+        "title": "Nothing to say",
+        "problem": "A question with no default has no good outcome when time runs out, and the game freezes or picks the first answer.",
+        "fix": "Tell your AI: let running out of time be its own result, silence, and write a reply for it."
+      },
+      {
+        "title": "A slow frame jumps past zero",
+        "problem": "After a stutter the clock can jump from three seconds left to below zero in one step, and the default can be taken more than once.",
+        "fix": "Tell your AI: when the time reaches zero or below, take the default once and stop the clock."
+      },
+      {
+        "title": "A default that is not one of the answers",
+        "problem": "A default answer number outside the list makes the game take an answer that does not exist.",
+        "fix": "Tell your AI: if the default is not one of the answers, treat it as none."
+      },
+      {
+        "title": "Players who cannot use a clock",
+        "problem": "A countdown that cannot be changed shuts out players who read slowly, use a screen reader or have a motor limit.",
+        "fix": "Tell your AI: add a setting that stretches the time and one that turns the clock off, and keep the warnings."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "clock-starts-when-answers-appear",
+        "given": "A question with a 12 word line and a clock",
+        "when": "The line is spoken, and then the answers appear",
+        "then": "No time passes while the line is spoken, and the clock starts at 7 seconds when the answers appear"
+      },
+      {
+        "id": "longer-line-gives-more-time",
+        "given": "Lines of 0, 12 and 40 words",
+        "when": "Their times are worked out",
+        "then": "They get 4, 7 and 14 seconds"
+      },
+      {
+        "id": "time-has-a-ceiling",
+        "given": "A line of 100 words",
+        "when": "Its time is worked out",
+        "then": "It gets 20 seconds, and a limit set under the base time wins over the base"
+      },
+      {
+        "id": "running-out-takes-the-default",
+        "given": "A question with 7 seconds and the second answer as default",
+        "when": "The 7 seconds pass",
+        "then": "The second answer is taken, by time, and the clock reads zero"
+      },
+      {
+        "id": "running-out-with-no-default-is-silence",
+        "given": "A question with no default, or a default that is not one of the answers",
+        "when": "The time runs out",
+        "then": "Silence is taken: no answer, ended by time"
+      },
+      {
+        "id": "pick-before-the-end-stops-the-clock",
+        "given": "A question with a hundredth of a second left",
+        "when": "The player picks the third answer, and more time passes",
+        "then": "The third answer stands, taken by the player, and no more time runs"
+      },
+      {
+        "id": "late-pick-is-refused",
+        "given": "A question whose time has run out, or whose line is still being spoken",
+        "when": "The player tries to pick",
+        "then": "It is refused and the answer already taken stays"
+      },
+      {
+        "id": "pause-stops-the-clock",
+        "given": "A question with 5 seconds left that gets paused",
+        "when": "200 seconds pass and the game resumes",
+        "then": "There are still 5 seconds left"
+      },
+      {
+        "id": "answers-cannot-be-picked-while-paused",
+        "given": "A paused question",
+        "when": "The player tries to pick",
+        "then": "It is refused and nothing is taken"
+      },
+      {
+        "id": "warning-near-the-end",
+        "given": "A question of 7 seconds with the warning in the last quarter",
+        "when": "5.25 seconds have passed",
+        "then": "It counts as running low; at 5 seconds it does not, and a warning set to zero never shows"
+      },
+      {
+        "id": "clock-off-waits-forever",
+        "given": "The clock is turned off",
+        "when": "A thousand seconds pass",
+        "then": "The answers stay open and the player can still pick"
+      },
+      {
+        "id": "time-scale-stretches-the-time",
+        "given": "A time scale of 2 and a 12 word line",
+        "when": "The time is worked out",
+        "then": "It is 14 seconds instead of 7, and 3.5 seconds at a scale of 0.5"
+      },
+      {
+        "id": "broken-input-is-ignored",
+        "given": "Open answers",
+        "when": "Time of zero, below zero or not a number passes, or an answer that does not exist is picked",
+        "then": "Nothing changes"
+      },
+      {
+        "id": "one-big-step-ends-it-once",
+        "given": "A question with 7 seconds left",
+        "when": "A single step of 500 seconds comes in, twice",
+        "then": "The default is taken once and the second step changes nothing"
+      },
+      {
+        "id": "the-next-question-starts-fresh",
+        "given": "A question that was answered",
+        "when": "The next one is shown",
+        "then": "No answer is taken yet and the clock is full"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "idle",
+        "name": "No question yet",
+        "start": true
+      },
+      {
+        "id": "reading",
+        "name": "Line is spoken"
+      },
+      {
+        "id": "open",
+        "name": "Answers open"
+      },
+      {
+        "id": "urgent",
+        "name": "Time running low"
+      },
+      {
+        "id": "paused",
+        "name": "Paused"
+      },
+      {
+        "id": "chosen",
+        "name": "Player answered"
+      },
+      {
+        "id": "timedout",
+        "name": "Time ran out"
+      }
+    ],
+    "moves": [
+      {
+        "from": "idle",
+        "to": "reading",
+        "on": "first question starts"
+      },
+      {
+        "from": "reading",
+        "to": "open",
+        "on": "answers appear"
+      },
+      {
+        "from": "open",
+        "to": "urgent",
+        "on": "time runs low"
+      },
+      {
+        "from": "open",
+        "to": "chosen",
+        "on": "player picks"
+      },
+      {
+        "from": "open",
+        "to": "paused",
+        "on": "game pauses"
+      },
+      {
+        "from": "open",
+        "to": "timedout",
+        "on": "time runs out"
+      },
+      {
+        "from": "urgent",
+        "to": "chosen",
+        "on": "player picks"
+      },
+      {
+        "from": "urgent",
+        "to": "paused",
+        "on": "game pauses"
+      },
+      {
+        "from": "urgent",
+        "to": "timedout",
+        "on": "time runs out"
+      },
+      {
+        "from": "paused",
+        "to": "open",
+        "on": "game resumes"
+      },
+      {
+        "from": "paused",
+        "to": "urgent",
+        "on": "game resumes"
+      },
+      {
+        "from": "chosen",
+        "to": "reading",
+        "on": "next question starts"
+      },
+      {
+        "from": "timedout",
+        "to": "reading",
+        "on": "next question starts"
+      },
+      {
+        "from": "chosen",
+        "to": "idle",
+        "on": "conversation ends"
+      },
+      {
+        "from": "timedout",
+        "to": "idle",
+        "on": "conversation ends"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "branching-choices",
+        "order": "Show the scene's choices, then start the clock.",
+        "note": "The default answer of a timed question is one of the scene's choices, so the story needs no extra scene for it. Silence needs its own."
+      },
+      {
+        "with": "dialogue-system",
+        "order": "Finish the spoken line before the answers appear.",
+        "note": "The dialogue decides when the line is done. The clock reads that moment and does not guess it."
+      },
+      {
+        "with": "difficulty-settings",
+        "order": "Offer the time scale and the clock switch among the settings.",
+        "note": "Make the setting easy to find before the first timed question, not after the player has failed one."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i add a timer to dialogue choices",
+      "a": "Paste this: Add timed dialogue choices. Start a clock when the answers appear, not when the line starts, with 4 seconds plus a quarter of a second for each word the player reads, up to 20. Stop the clock while the game is paused. When the time runs out, take the default answer, or silence if there is none. Handle the player's press before the clock on the same frame. Add settings to stretch the time and to turn the clock off."
+    },
+    {
+      "q": "how long should a timed dialogue choice last",
+      "a": "Long enough to read the answers once and decide on instinct: about four seconds plus a little for each word. Under that, players feel cheated. Over twenty seconds, the pressure is gone."
+    },
+    {
+      "q": "what should happen when the timer runs out",
+      "a": "Take a default answer or let silence be the result. Silence is often the most interesting outcome, because the other character reacts to it. Never freeze and never pick the first answer by accident."
+    },
+    {
+      "q": "should a game let players turn the dialogue timer off",
+      "a": "Yes. Some players read slowly, use assistive tools or have motor limits. Offer a setting that stretches the time and one that turns the clock off, and keep the story the same."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "timed-dialogue-choices"
+}

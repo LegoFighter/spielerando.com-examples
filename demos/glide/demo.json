@@ -1,0 +1,67 @@
+{
+  "slug": "glide",
+  "name": "Glide",
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "air",
+        "name": "In the air"
+      },
+      {
+        "id": "glide",
+        "name": "Gliding"
+      },
+      {
+        "id": "spent",
+        "name": "Glide used up"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "air",
+        "on": "walks off an edge"
+      },
+      {
+        "from": "air",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "air",
+        "to": "glide",
+        "on": "fresh press while falling"
+      },
+      {
+        "from": "air",
+        "to": "spent",
+        "on": "press uses the last time"
+      },
+      {
+        "from": "glide",
+        "to": "air",
+        "on": "button is released"
+      },
+      {
+        "from": "glide",
+        "to": "spent",
+        "on": "glide time runs out"
+      },
+      {
+        "from": "glide",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "spent",
+        "to": "ground",
+        "on": "lands"
+      }
+    ]
+  }
+}

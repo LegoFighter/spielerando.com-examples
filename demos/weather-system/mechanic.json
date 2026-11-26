@@ -1,0 +1,324 @@
+{
+  "format": "0.1",
+  "id": "gm:weather-system",
+  "slug": "weather-system",
+  "version": "0.1.0",
+  "name": "Weather System",
+  "aliases": [
+    "Dynamic weather",
+    "Weather cycle",
+    "Rain and storms",
+    "Changing weather"
+  ],
+  "category": "world",
+  "summary": "A weather system keeps the sky one way for a while and then eases into a neighbouring kind: clear, cloudy, rain, storm. A change never jumps from clear to storm, and it fades in rather than switching. Chance decides what comes next, but it comes in as plain numbers, so the same numbers give the same sky.",
+  "spec": {
+    "purpose": "Weather gives a world a mood and a rhythm. It changes how the world looks and sounds, and it can change play: rain slows a fire, a storm closes a pass, a clear sky is a good time to travel.",
+    "state": [
+      {
+        "name": "kind",
+        "type": "string",
+        "description": "The weather now: clear, cloudy, rain or storm."
+      },
+      {
+        "name": "previous",
+        "type": "string",
+        "description": "The weather before the last change. It is the blend partner while the new weather fades in."
+      },
+      {
+        "name": "fade",
+        "type": "number",
+        "description": "How far the new weather has faded in, from 0 (all of the old) to 1 (all of the new)."
+      },
+      {
+        "name": "age",
+        "type": "number",
+        "description": "Seconds the current spell has lasted."
+      },
+      {
+        "name": "duration",
+        "type": "number",
+        "description": "Seconds the current spell will last."
+      },
+      {
+        "name": "changed",
+        "type": "boolean",
+        "description": "The weather changed on this step. Use it to start a sound or a message."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "meanDuration",
+        "unit": "s",
+        "default": 180,
+        "min": 30,
+        "max": 1800,
+        "why": "How long a spell of weather lasts on average. Each spell lasts between half and one and a half times this. Three minutes is long enough to settle in and short enough to see change in one visit."
+      },
+      {
+        "name": "fadeTime",
+        "unit": "s",
+        "default": 20,
+        "min": 1,
+        "max": 120,
+        "why": "How long a change takes to blend in. Too short and the sky seems to switch, too long and the weather is always half one thing and half another. A spell is never shorter than this."
+      },
+      {
+        "name": "wetBias",
+        "unit": "",
+        "default": 0.4,
+        "min": 0,
+        "max": 1,
+        "why": "How rainy the world is. It is the chance that clouds lead to rain, and half that for rain to lead on to a storm. At 0 the sky never rains."
+      }
+    ],
+    "algorithm": "each step, with dt and two numbers roll and spread, each from 0 up to but not including 1:\n  age += dt\n  if age >= duration:                       # at most one change per step\n    previous = kind\n    kind = next(kind, roll):\n      clear  -> cloudy\n      cloudy -> rain if roll < wetBias else clear\n      rain   -> storm if roll < wetBias / 2 else cloudy\n      storm  -> rain\n    duration = max(fadeTime, meanDuration * (0.5 + spread))\n    age = 0, fade = 0\n  else:\n    fade = min(1, age / fadeTime)\n\nwhat to show = (1 - fade) of previous and fade of kind",
+    "invariants": [
+      {
+        "id": "neighbours-only",
+        "statement": "The weather only ever changes to a neighbour in the row clear, cloudy, rain, storm, and a storm always passes through rain."
+      },
+      {
+        "id": "full-spell-before-a-change",
+        "statement": "The weather changes only once the planned length of the spell is over, and never earlier."
+      },
+      {
+        "id": "spell-at-least-a-fade",
+        "statement": "A spell is planned to last at least as long as the fade, so one fade has finished before the next change starts."
+      },
+      {
+        "id": "blend-adds-up",
+        "statement": "The shares of the weather shown add up to exactly one and are never negative."
+      },
+      {
+        "id": "same-numbers-same-sky",
+        "statement": "The same starting values and the same numbers coming in always give the same sequence of weather."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Clear sky to storm in one step",
+        "problem": "The next weather is picked from all kinds at random. A bright day turns into a storm with no warning, and a storm ends straight into sunshine.",
+        "fix": "Tell your AI: only let the weather change to a neighbour in a row from clear to cloudy to rain to storm, and make a storm pass through rain on its way out."
+      },
+      {
+        "title": "The sky snaps",
+        "problem": "The weather switches the moment the spell ends. Rain starts at full strength in one frame, the light jumps, and the player sees a cut.",
+        "fix": "Tell your AI: keep the old weather and blend from it to the new one over a fade time. Show both in proportion."
+      },
+      {
+        "title": "A change starts in the middle of a fade",
+        "problem": "A spell is shorter than the fade. The next change begins before the last one has finished, and the old blend is thrown away, so the sky jumps.",
+        "fix": "Tell your AI: never plan a spell shorter than the fade time."
+      },
+      {
+        "title": "Fast-forwarding runs a whole week of weather",
+        "problem": "The player sleeps for eight hours or the game is paused for ages. The code loops through every spell it missed, or does a thousand changes in one step.",
+        "fix": "Tell your AI: allow one change per step at most, and start the new spell from zero. After a skip, the sky is simply a new one."
+      },
+      {
+        "title": "The weather cannot be replayed",
+        "problem": "The weather asks the game's random generator directly, and other things use it too. Two players, or a test, get a different sky from the same start, and a saved game gives a different weather after loading.",
+        "fix": "Tell your AI: pass the two random numbers in from outside, from a generator used only for weather, and save the state of the sky with the game."
+      },
+      {
+        "title": "A roll lands on the weather already there",
+        "problem": "The next weather is picked from all kinds including the current one. Sometimes nothing changes, spells silently double in length, and a short test of the mechanic seems broken.",
+        "fix": "Tell your AI: a change always goes to a different kind. If you want longer spells of one kind, raise the average length instead."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "starts-clear-and-settled",
+        "given": "A new game",
+        "when": "the weather system starts",
+        "then": "the sky is clear, with nothing fading in or out"
+      },
+      {
+        "id": "a-spell-lasts-its-length",
+        "given": "A clear sky with a spell that has a set number of seconds left",
+        "when": "that time runs out, second by second",
+        "then": "the sky stays clear until the very last second and then turns cloudy, and the new spell starts from zero"
+      },
+      {
+        "id": "the-length-follows-the-spread",
+        "given": "An average spell length of 180 seconds",
+        "when": "the random number for the length is 0, 0.5 and nearly 1",
+        "then": "the spell lasts 90 seconds, 180 seconds and nearly 270 seconds"
+      },
+      {
+        "id": "changes-go-to-a-neighbour-only",
+        "given": "Any weather and any random number",
+        "when": "the weather changes",
+        "then": "clear always turns cloudy, a storm always turns to rain, and clouds and rain only go to their own neighbours"
+      },
+      {
+        "id": "the-rain-chance-follows-the-bias",
+        "given": "A rain bias of 0, then 1, then the starting 0.4",
+        "when": "clouds change, for different random numbers",
+        "then": "at 0 they never lead to rain, at 1 they always do, and at 0.4 they lead to rain for numbers below 0.4 only, and rain leads on to a storm for numbers below 0.2"
+      },
+      {
+        "id": "the-fade-blends-old-into-new",
+        "given": "A sky that has just changed from clear to cloudy",
+        "when": "the fade time passes, half at a time",
+        "then": "the sky shows all clear at first, an equal mix after half the time and all cloudy at the end"
+      },
+      {
+        "id": "a-short-spell-is-never-shorter-than-the-fade",
+        "given": "An average length of 30 seconds and a fade time of 120 seconds",
+        "when": "a new spell is planned",
+        "then": "it is planned for 120 seconds, and the weather does not change again before the fade has run its course"
+      },
+      {
+        "id": "a-long-pause-changes-once",
+        "given": "A clear sky",
+        "when": "a hundred thousand seconds pass in a single step",
+        "then": "the weather changes exactly once and the new spell starts from zero"
+      },
+      {
+        "id": "the-same-numbers-give-the-same-sky",
+        "given": "The same starting values and the same list of random numbers",
+        "when": "the weather runs through thousands of steps, twice",
+        "then": "both runs give exactly the same sequence of weather"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "clear",
+        "name": "Clear sky",
+        "start": true
+      },
+      {
+        "id": "cloudy",
+        "name": "Clouds"
+      },
+      {
+        "id": "rain",
+        "name": "Rain"
+      },
+      {
+        "id": "storm",
+        "name": "Storm"
+      }
+    ],
+    "moves": [
+      {
+        "from": "clear",
+        "to": "clear",
+        "on": "sky stays clear"
+      },
+      {
+        "from": "clear",
+        "to": "cloudy",
+        "on": "clouds roll in"
+      },
+      {
+        "from": "cloudy",
+        "to": "cloudy",
+        "on": "clouds stay"
+      },
+      {
+        "from": "cloudy",
+        "to": "clear",
+        "on": "clouds break up"
+      },
+      {
+        "from": "cloudy",
+        "to": "rain",
+        "on": "rain starts"
+      },
+      {
+        "from": "rain",
+        "to": "rain",
+        "on": "rain goes on"
+      },
+      {
+        "from": "rain",
+        "to": "cloudy",
+        "on": "rain eases"
+      },
+      {
+        "from": "rain",
+        "to": "storm",
+        "on": "storm builds"
+      },
+      {
+        "from": "storm",
+        "to": "storm",
+        "on": "storm rages on"
+      },
+      {
+        "from": "storm",
+        "to": "rain",
+        "on": "storm passes"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "day-night-cycle",
+        "order": "Run the day and night cycle first and the weather second, and let the weather dim the light the cycle gives.",
+        "note": "Both change the light. If each sets it on its own, they fight, so let the weather scale what the cycle gives."
+      },
+      {
+        "with": "hunger-and-thirst",
+        "order": "",
+        "note": "Hot clear weather can drain thirst faster and rain can refill it. Let the weather expose a number the other mechanic reads, and keep the weather unaware of survival."
+      },
+      {
+        "with": "status-effects",
+        "order": "Let the weather place a status on the player and take it off when the weather moves on, not the other way round.",
+        "note": "A storm that sets cold but never clears it leaves the player cold for good after the sun is back."
+      },
+      {
+        "with": "world-state-flags",
+        "order": "Save the kind, the previous kind, the age and the length of the spell with the game, and load them before the first step.",
+        "note": "Without that a reload starts a new clear sky in the middle of a storm."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how does a weather system work in games",
+      "a": "The game keeps one kind of weather for a spell, then picks a neighbouring kind at random and blends into it over some seconds. Chance only decides which neighbour, so a storm does not appear out of a clear sky."
+    },
+    {
+      "q": "how long should weather last in a game",
+      "a": "Start with about three minutes on average, with each spell between half and one and a half times that. Shorter feels restless, longer means many players never see most of the weather."
+    },
+    {
+      "q": "how do i make weather the same for every player",
+      "a": "Do not use the game's general random numbers. Feed the weather its own numbers from a shared starting value. The same start and the same numbers then give the same sky on every machine, and in every test."
+    },
+    {
+      "q": "what do i tell my ai to add a weather system",
+      "a": "Paste this: Add weather in a row from clear to cloudy to rain to storm. It changes only to a neighbour, after a spell of about three minutes, and fades in over 20 seconds. The random numbers come in from outside, so the same numbers give the same sky."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "weather-system"
+}

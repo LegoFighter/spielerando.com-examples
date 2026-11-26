@@ -1,0 +1,276 @@
+{
+  "format": "0.1",
+  "id": "gm:invincibility-frames",
+  "slug": "invincibility-frames",
+  "version": "0.1.0",
+  "name": "Invincibility Frames",
+  "aliases": [
+    "I-frames",
+    "Hit protection",
+    "Damage immunity window",
+    "Post-hit invulnerability"
+  ],
+  "category": "combat",
+  "summary": "Invincibility frames are a short stretch of protection after a hit lands. While it lasts, further hits change nothing, so one touch cannot drain the character in a blink. Measure the protection in seconds, not screen frames, never let it restart on ignored hits, and let pits and crushing traps ignore it.",
+  "spec": {
+    "purpose": "Protection after a hit gives the player time to get away, and it stops a character standing in a hazard from losing all its health in a fraction of a second. Done wrong it is either too short to matter or so long that danger stops feeling real.",
+    "state": [
+      {
+        "name": "health",
+        "type": "number",
+        "description": "Health left, from zero to maxHealth."
+      },
+      {
+        "name": "protectLeft",
+        "type": "number",
+        "description": "Seconds of protection left. Zero means open to hits."
+      },
+      {
+        "name": "hurt",
+        "type": "number",
+        "description": "Health taken off in the last tick, for the damage number and the hit sound."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "maxHealth",
+        "unit": "",
+        "default": 6,
+        "min": 1,
+        "max": 100,
+        "why": "The most health the character can have. Six is a small number on purpose: with one point per ordinary hit and a protection window, the player can see every hit coming and count what is left."
+      },
+      {
+        "name": "protectTime",
+        "unit": "s",
+        "default": 1,
+        "min": 0.1,
+        "max": 5,
+        "why": "How long a landed hit protects. One second is enough to walk out of an enemy's reach, and short enough that a character who stays in danger is hit again. Under a quarter second players cannot react, over three they ignore enemies."
+      },
+      {
+        "name": "flickerRate",
+        "unit": "1/s",
+        "default": 10,
+        "min": 2,
+        "max": 30,
+        "why": "How often the picture switches between shown and hidden while protected. Ten times a second reads clearly as hurt without hiding where the character is. It changes the picture only, never who can be hit."
+      }
+    ],
+    "algorithm": "each tick:\n  protectLeft = max(0, protectLeft - dt)        # time passes first\n  if health <= 0: return                        # down stays down\n  health = min(maxHealth, health + heal)\n  if hit > 0 and (hit is piercing or protectLeft == 0):\n    hurt = min(hit, health)                     # never more than was left\n    health = health - hurt\n    if hit is not piercing: protectLeft = protectTime\n  # ignored hits change nothing: no damage, no restart\n\ndraw: if protectLeft > 0, hide the picture every other 1/(2 * flickerRate) seconds",
+    "invariants": [
+      {
+        "id": "health-stays-in-range",
+        "statement": "Health never drops below zero and never goes above the maximum."
+      },
+      {
+        "id": "protection-never-longer-than-set",
+        "statement": "The protection left is never more than the protection time you set."
+      },
+      {
+        "id": "ignored-hits-cost-nothing",
+        "statement": "A hit that arrives during protection takes no health and does not change the time left."
+      },
+      {
+        "id": "down-stays-down",
+        "statement": "A character with no health left stays that way. Healing and hits change nothing."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Counting screen frames instead of seconds",
+        "problem": "A protection of 60 frames lasts one second on one screen and under half a second on a fast one. The game gets harder for people with better hardware.",
+        "fix": "Tell your AI: keep the protection in seconds and take the time since the last tick off it."
+      },
+      {
+        "title": "An ignored hit restarts the window",
+        "problem": "A character standing in a hazard that touches it every tick is hit once, then protected for as long as it stands there, or loses health the moment protection ends and never gets a chance to leave.",
+        "fix": "Tell your AI: a hit that is ignored changes nothing at all, so the window ends on time and the next hit lands on time."
+      },
+      {
+        "title": "Pits and crushing traps",
+        "problem": "A pit or a crushing wall that respects protection cannot kill a character who was just hit, so the player drops into a hole and survives it.",
+        "fix": "Tell your AI: give these hazards a piercing hit that ignores protection and leaves the window as it was."
+      },
+      {
+        "title": "The flicker decides the hit",
+        "problem": "If the game checks whether the picture is shown to decide whether a hit lands, the character can be hit during every other short moment of protection.",
+        "fix": "Tell your AI: decide hits from the time left only, and draw the flicker from the time left as a separate step."
+      },
+      {
+        "title": "A hit in the moment the window ends",
+        "problem": "If the hit is checked before the time is taken off, a hit in the last tick of protection is ignored, and the window seems a tick longer than set.",
+        "fix": "Tell your AI: let time pass first, then decide on the hit."
+      },
+      {
+        "title": "Overkill and healing from the ground",
+        "problem": "A hit of 900 on a character with 2 health reports 900 damage, and a heal that arrives after the last hit brings the character back up although it was already down.",
+        "fix": "Tell your AI: report only the health actually taken off, and ignore healing once the character is down."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "first-hit-hurts-and-starts-protection",
+        "given": "Your character is open to hits",
+        "when": "A hit of 2 lands",
+        "then": "The character loses 2 health and a full second of protection starts"
+      },
+      {
+        "id": "hit-while-protected-changes-nothing",
+        "given": "Your character is protected",
+        "when": "Another hit lands",
+        "then": "No health is lost and the protection time keeps running down as before"
+      },
+      {
+        "id": "protection-ends-after-the-set-time",
+        "given": "Your character was hit one second ago",
+        "when": "Another hit lands",
+        "then": "This hit lands, because the protection is over"
+      },
+      {
+        "id": "ignored-hit-does-not-extend-the-window",
+        "given": "A hazard touches your character every tick for four seconds",
+        "when": "Watch when it hurts",
+        "then": "It hurts once a second, on time, and not less often"
+      },
+      {
+        "id": "piercing-hit-ignores-protection",
+        "given": "Your character is protected",
+        "when": "A pit or crushing trap hits with a piercing hit",
+        "then": "The character loses the health, and the protection left stays as it was"
+      },
+      {
+        "id": "flicker-never-decides-who-can-be-hit",
+        "given": "Your character is protected and the picture flickers",
+        "when": "A hit lands while the picture is shown and another while it is hidden",
+        "then": "Neither hit lands"
+      },
+      {
+        "id": "same-protection-at-any-frame-rate",
+        "given": "A hazard touches your character on every tick for three and a half seconds",
+        "when": "Run it at 30, 60, 144 and 240 ticks a second",
+        "then": "The character is hurt four times every time"
+      },
+      {
+        "id": "health-never-goes-below-zero",
+        "given": "Your character has 2 health",
+        "when": "A hit of 900 lands, then a heal arrives",
+        "then": "Health is zero, only 2 damage is reported and the heal changes nothing"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "vulnerable",
+        "name": "Open to hits",
+        "start": true
+      },
+      {
+        "id": "protected",
+        "name": "Protected"
+      },
+      {
+        "id": "down",
+        "name": "Down",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "vulnerable",
+        "to": "vulnerable",
+        "on": "no hit"
+      },
+      {
+        "from": "vulnerable",
+        "to": "protected",
+        "on": "takes a hit"
+      },
+      {
+        "from": "vulnerable",
+        "to": "down",
+        "on": "hit takes the last health"
+      },
+      {
+        "from": "protected",
+        "to": "protected",
+        "on": "hits are ignored"
+      },
+      {
+        "from": "protected",
+        "to": "vulnerable",
+        "on": "protection runs out"
+      },
+      {
+        "from": "protected",
+        "to": "down",
+        "on": "piercing hit finishes"
+      },
+      {
+        "from": "down",
+        "to": "down",
+        "on": "stays down"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "health-and-damage",
+        "order": "Let health and damage decide how much is lost. Let protection decide whether a hit counts at all.",
+        "note": "Both can share one health number. Keep the protection time in one place."
+      },
+      {
+        "with": "knockback",
+        "order": "Start the push and the protection from the same landed hit.",
+        "note": "Protection should last at least as long as the push, so the character is not hit again while flying."
+      },
+      {
+        "with": "dodge-roll",
+        "order": "Give the roll its own protection window beside this one.",
+        "note": "The two can run side by side. Take the larger time left, never the sum."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how long should invincibility frames last after a hit",
+      "a": "Start with one second for a normal hit. Under a quarter second players cannot react to it, and over three seconds they stop fearing enemies."
+    },
+    {
+      "q": "why does my character get hit again right after the protection ends",
+      "a": "A hazard that touches every tick lands the moment the window closes. That is correct: the protection is for escaping. Give the player time and a way out, such as a push away from the hazard."
+    },
+    {
+      "q": "should invincibility frames protect from falling into a pit",
+      "a": "No. A pit, a crushing wall or any hazard that is meant to end the run should pierce the protection, or the player survives holes just by having been hit a moment before."
+    },
+    {
+      "q": "what do i tell my ai to add invincibility frames",
+      "a": "Paste this: Add one second of protection after a landed hit, counted in seconds and not in screen frames. Ignored hits change nothing and never restart it. Pits and crushing traps pierce it. The flicker is drawn from the time left and never decides a hit."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "invincibility-frames"
+}

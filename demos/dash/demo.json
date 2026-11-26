@@ -1,0 +1,52 @@
+{
+  "slug": "dash",
+  "name": "Dash",
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Ready",
+        "start": true
+      },
+      {
+        "id": "dashing",
+        "name": "Dashing"
+      },
+      {
+        "id": "cooling",
+        "name": "Cooling down"
+      },
+      {
+        "id": "spent",
+        "name": "None left"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "dashing",
+        "on": "presses dash"
+      },
+      {
+        "from": "dashing",
+        "to": "cooling",
+        "on": "dash ends"
+      },
+      {
+        "from": "cooling",
+        "to": "ready",
+        "on": "cooldown is over"
+      },
+      {
+        "from": "cooling",
+        "to": "spent",
+        "on": "over, none left"
+      },
+      {
+        "from": "spent",
+        "to": "ready",
+        "on": "lands"
+      }
+    ]
+  }
+}

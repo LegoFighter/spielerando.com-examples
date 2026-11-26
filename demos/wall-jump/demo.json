@@ -1,0 +1,77 @@
+{
+  "slug": "wall-jump",
+  "name": "Wall Jump",
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "air",
+        "name": "In the air"
+      },
+      {
+        "id": "wall",
+        "name": "At a wall"
+      },
+      {
+        "id": "kicked",
+        "name": "Kicked off"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "air",
+        "on": "jumps or steps off"
+      },
+      {
+        "from": "air",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "air",
+        "to": "wall",
+        "on": "touches a wall"
+      },
+      {
+        "from": "air",
+        "to": "kicked",
+        "on": "late press near a wall"
+      },
+      {
+        "from": "wall",
+        "to": "air",
+        "on": "leaves the wall"
+      },
+      {
+        "from": "wall",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "wall",
+        "to": "kicked",
+        "on": "presses jump"
+      },
+      {
+        "from": "kicked",
+        "to": "air",
+        "on": "lock time ends"
+      },
+      {
+        "from": "kicked",
+        "to": "wall",
+        "on": "lock ends at a wall"
+      },
+      {
+        "from": "kicked",
+        "to": "ground",
+        "on": "lands"
+      }
+    ]
+  }
+}

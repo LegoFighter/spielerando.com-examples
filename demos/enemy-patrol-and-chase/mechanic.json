@@ -1,0 +1,394 @@
+{
+  "format": "0.1",
+  "id": "gm:enemy-patrol-and-chase",
+  "slug": "enemy-patrol-and-chase",
+  "version": "0.1.0",
+  "name": "Enemy Patrol and Chase",
+  "aliases": [
+    "Enemy AI",
+    "Patrol route",
+    "Guard AI",
+    "Aggro and leash",
+    "Detection and pursuit"
+  ],
+  "category": "combat",
+  "summary": "An enemy walks a route back and forth, notices the player, pauses, chases, searches the last place it saw the player, then gives up and walks home. Noticing takes a shorter range than keeping the player, sight needs a clear line, and a leash around home stops a chase from dragging the enemy across the level.",
+  "spec": {
+    "purpose": "A patrolling enemy gives the player something to read, sneak past, lure or fight. The pause before the chase, the search and the walk home are what make the enemy feel alive instead of like a trap that always knows where you are.",
+    "state": [
+      {
+        "name": "x",
+        "type": "number",
+        "description": "Where the enemy stands along the line."
+      },
+      {
+        "name": "home",
+        "type": "number",
+        "description": "The middle of the route and the place the enemy walks back to."
+      },
+      {
+        "name": "facing",
+        "type": "1 or -1",
+        "description": "Which way the enemy looks. The player is only noticed in front of it."
+      },
+      {
+        "name": "mode",
+        "type": "text",
+        "description": "What the enemy is doing: patrolling, noticing, chasing, searching or walking home."
+      },
+      {
+        "name": "timer",
+        "type": "number",
+        "description": "Seconds left in the pause before a chase or in the search."
+      },
+      {
+        "name": "lastSeenX",
+        "type": "number",
+        "description": "Where the player was the last time the enemy saw it."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "patrolSpeed",
+        "unit": "units/s",
+        "default": 2,
+        "min": 0.5,
+        "max": 8,
+        "why": "How fast the enemy walks its route and walks home. Slow enough to read, and clearly slower than a chase so the change is visible."
+      },
+      {
+        "name": "chaseSpeed",
+        "unit": "units/s",
+        "default": 4.5,
+        "min": 1,
+        "max": 15,
+        "why": "How fast the enemy runs in a chase and to the last place it saw the player. Keep it a little under the player's top speed, so running away works and standing still does not."
+      },
+      {
+        "name": "patrolRadius",
+        "unit": "units",
+        "default": 5,
+        "min": 1,
+        "max": 30,
+        "why": "How far the route reaches either side of home. Five gives a walk of ten units, long enough to slip past and short enough to be seen as a guarded spot."
+      },
+      {
+        "name": "sightRange",
+        "unit": "units",
+        "default": 7,
+        "min": 2,
+        "max": 30,
+        "why": "How far ahead the enemy notices the player. Seven is far enough that the player has seen the enemy first and has time to choose, and near enough that sneaking past it is a risk."
+      },
+      {
+        "name": "loseRange",
+        "unit": "units",
+        "default": 11,
+        "min": 3,
+        "max": 50,
+        "why": "How far the enemy still sees a player it has already noticed. It must be larger than the notice range, or an enemy at the edge flips between chasing and not chasing every tick. A smaller value counts as the notice range."
+      },
+      {
+        "name": "senseRange",
+        "unit": "units",
+        "default": 2,
+        "min": 0.5,
+        "max": 6,
+        "why": "How close the player must be to be noticed even from behind. It stops the player from standing right behind a guard without being found."
+      },
+      {
+        "name": "noticeTime",
+        "unit": "s",
+        "default": 0.5,
+        "min": 0.1,
+        "max": 3,
+        "why": "The pause between seeing the player and starting the chase. Half a second gives the player a moment to step back, and shows the enemy has noticed."
+      },
+      {
+        "name": "searchTime",
+        "unit": "s",
+        "default": 3,
+        "min": 0.5,
+        "max": 10,
+        "why": "How long the enemy searches after losing the player before it gives up. Three seconds is enough to go to the last place seen and look around, and not enough to feel like it never lets go."
+      },
+      {
+        "name": "leashRange",
+        "unit": "units",
+        "default": 20,
+        "min": 5,
+        "max": 100,
+        "why": "How far from home the enemy goes, and how far from home the player still counts. Past it the enemy gives up, so a long chase cannot pull it out of its area. A smaller value than the route counts as the route."
+      }
+    ],
+    "algorithm": "each tick:\n  sees = no wall in the way and the player is within the leash around home\n         and (within senseRange\n              or (within sightRange and in front)               # to notice\n              or (within loseRange, if already noticing/chasing))  # to keep\n\n  patrolling: if sees -> noticing, timer = noticeTime\n              else walk toward the route end, turn when it is reached\n  noticing:   if not sees -> patrolling\n              else stand, face the player, timer -= dt; at 0 -> chasing\n  chasing:    if not sees -> searching, timer = searchTime\n              else lastSeenX = player, walk toward the player, never past it\n  searching:  if sees -> chasing\n              else walk to lastSeenX, timer -= dt; at 0 -> walking home\n  walking home: if sees -> noticing\n              else walk to home; when there -> patrolling\n  # changing mode uses up the tick: the enemy does not also move",
+    "invariants": [
+      {
+        "id": "stays-inside-the-leash",
+        "statement": "The enemy never goes farther from home than the leash allows, however long the chase."
+      },
+      {
+        "id": "never-faster-than-its-speed",
+        "statement": "In one tick the enemy never moves farther than its fastest speed allows."
+      },
+      {
+        "id": "stands-still-while-noticing",
+        "statement": "During the pause before a chase the enemy does not move."
+      },
+      {
+        "id": "chases-only-what-it-saw",
+        "statement": "A chase only starts after the enemy has seen the player through the whole pause."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "One distance for noticing and keeping",
+        "problem": "With a single sight range, a player standing right at the edge is seen, then lost, then seen again in the next tick, and the enemy twitches between chasing and patrolling.",
+        "fix": "Tell your AI: use a shorter range to start noticing and a longer range to keep the player."
+      },
+      {
+        "title": "Seeing through walls",
+        "problem": "An enemy that only measures distance chases the player through the floor or a wall and attacks something it cannot see.",
+        "fix": "Tell your AI: sight needs a clear line, checked every tick, also while chasing."
+      },
+      {
+        "title": "A chase that never ends",
+        "problem": "The player runs, the enemy runs, and a few minutes later the enemy is on the other side of the level, ahead of other enemies, away from what it guarded.",
+        "fix": "Tell your AI: give every enemy a leash around home and let it give up when the player is outside it."
+      },
+      {
+        "title": "Jitter on top of the player",
+        "problem": "An enemy that always steps its full speed toward the player jumps past it and back on every tick when it arrives.",
+        "fix": "Tell your AI: never step farther than the gap, so the enemy stops on the spot."
+      },
+      {
+        "title": "Knowing where the player is",
+        "problem": "If the search heads for the player's real position, the enemy finds a player it can no longer see, and hiding never works.",
+        "fix": "Tell your AI: save the place only in ticks in which the player was seen, and search there."
+      },
+      {
+        "title": "Placed outside the route",
+        "problem": "An enemy dropped past the end of its route turns around at the end it is already beyond, or walks away from it forever.",
+        "fix": "Tell your AI: turn toward the end it is heading for and walk back into the route first."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "patrols-between-its-two-ends",
+        "given": "An enemy with a route of 5 on each side of home",
+        "when": "Leave it alone for 20 seconds",
+        "then": "It walks all the way to both ends and never past them"
+      },
+      {
+        "id": "turns-around-at-each-end",
+        "given": "An enemy that has just reached the right end",
+        "when": "Let it keep walking",
+        "then": "It looks left and walks back"
+      },
+      {
+        "id": "notices-the-player-in-front-after-a-pause",
+        "given": "An enemy facing right, with the player 6 units ahead",
+        "when": "Wait",
+        "then": "It stands still for half a second and then starts chasing"
+      },
+      {
+        "id": "does-not-see-behind-except-very-close",
+        "given": "An enemy facing right",
+        "when": "The player stands 6 units behind it, then 2.5, then 1.5",
+        "then": "The first two are not noticed, the last one is"
+      },
+      {
+        "id": "walls-block-sight",
+        "given": "An enemy with a wall between it and the player",
+        "when": "The player stands 3 units away",
+        "then": "The enemy keeps patrolling"
+      },
+      {
+        "id": "keeps-chasing-past-the-notice-range",
+        "given": "An enemy chasing the player",
+        "when": "The player is 9 units away, then 12",
+        "then": "At 9 the chase goes on, at 12 it turns into a search"
+      },
+      {
+        "id": "searches-the-last-seen-place-then-gives-up-and-returns",
+        "given": "An enemy that has lost the player at 8 units",
+        "when": "Wait without the player coming back",
+        "then": "It goes to the place, waits, gives up after 3 seconds and walks home"
+      },
+      {
+        "id": "a-player-seen-again-while-searching-is-chased-at-once",
+        "given": "An enemy searching",
+        "when": "The player steps into sight",
+        "then": "The chase starts again without a new pause"
+      },
+      {
+        "id": "stays-inside-the-leash",
+        "given": "An enemy chasing a player who runs far away",
+        "when": "Run for 30 seconds",
+        "then": "The enemy never leaves the area around its home and gives up the chase"
+      },
+      {
+        "id": "chase-does-not-overshoot-the-player",
+        "given": "An enemy chasing a player who stands still 3 units away",
+        "when": "A long step goes by",
+        "then": "The enemy stops exactly on the player and stays there"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "patrol",
+        "name": "Patrolling",
+        "start": true
+      },
+      {
+        "id": "noticing",
+        "name": "Noticing"
+      },
+      {
+        "id": "chasing",
+        "name": "Chasing"
+      },
+      {
+        "id": "searching",
+        "name": "Searching"
+      },
+      {
+        "id": "returning",
+        "name": "Walking home"
+      }
+    ],
+    "moves": [
+      {
+        "from": "patrol",
+        "to": "patrol",
+        "on": "walks the route"
+      },
+      {
+        "from": "patrol",
+        "to": "noticing",
+        "on": "sees the player"
+      },
+      {
+        "from": "noticing",
+        "to": "noticing",
+        "on": "pauses"
+      },
+      {
+        "from": "noticing",
+        "to": "chasing",
+        "on": "pause is over"
+      },
+      {
+        "from": "noticing",
+        "to": "patrol",
+        "on": "player gone"
+      },
+      {
+        "from": "chasing",
+        "to": "chasing",
+        "on": "follows"
+      },
+      {
+        "from": "chasing",
+        "to": "searching",
+        "on": "loses sight"
+      },
+      {
+        "from": "searching",
+        "to": "searching",
+        "on": "looks around"
+      },
+      {
+        "from": "searching",
+        "to": "chasing",
+        "on": "sees the player"
+      },
+      {
+        "from": "searching",
+        "to": "returning",
+        "on": "gives up"
+      },
+      {
+        "from": "returning",
+        "to": "returning",
+        "on": "walks home"
+      },
+      {
+        "from": "returning",
+        "to": "noticing",
+        "on": "sees the player"
+      },
+      {
+        "from": "returning",
+        "to": "patrol",
+        "on": "back on the route"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "knockback",
+        "order": "Run the push first. While it lasts, let the enemy neither walk nor change mode.",
+        "note": "Otherwise the enemy walks against its own push and the hit loses its weight."
+      },
+      {
+        "with": "stagger-and-poise",
+        "order": "Let a stagger stop the walk and the chase while it lasts, and pick up again after it.",
+        "note": "The enemy keeps its mode through the stagger, so a staggered chaser is still a chaser."
+      },
+      {
+        "with": "health-and-damage",
+        "order": "Let a hit on the enemy count as seeing the player, and send the enemy to noticing.",
+        "note": "Otherwise a player can shoot a guard from outside its sight and nothing happens."
+      },
+      {
+        "with": "difficulty-settings",
+        "order": "Turn the ranges and the pause into difficulty settings, not the speeds.",
+        "note": "Sight and reaction time change how it feels to sneak. Speeds change whether running away works."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i make an enemy patrol and chase the player",
+      "a": "Give it five modes: patrolling, noticing, chasing, searching and walking home. Move between them on what the enemy can see, and keep a pause between seeing and chasing so the player can react."
+    },
+    {
+      "q": "why does my enemy keep switching between chasing and patrolling",
+      "a": "It uses one sight distance, and the player stands right at its edge. Use a shorter distance to notice the player and a longer one to keep it."
+    },
+    {
+      "q": "how far should an enemy chase the player",
+      "a": "Start with a leash of about four times the route, here 20 units. Past it the enemy gives up and walks home, so a player can lead enemies away and still come back to a quiet room."
+    },
+    {
+      "q": "what do i tell my ai to add enemy patrol and chase",
+      "a": "Paste this: Add an enemy that walks a route of 5 units each side of home, notices the player 7 units ahead or 2 units behind, pauses half a second, chases up to 11 units and inside a leash of 20, searches the last seen place for 3 seconds, then walks home. Walls block sight."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "enemy-patrol-and-chase"
+}

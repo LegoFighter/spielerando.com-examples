@@ -1,0 +1,430 @@
+{
+  "format": "0.1",
+  "id": "gm:stamina-system",
+  "slug": "stamina-system",
+  "version": "0.1.0",
+  "name": "Stamina System",
+  "aliases": [
+    "Stamina bar",
+    "Stamina meter",
+    "Fatigue system",
+    "Endurance meter"
+  ],
+  "category": "resources",
+  "summary": "A stamina system is a bar that actions use up and rest fills back. Sprinting drains it steadily, a dodge costs a set amount or does not happen, and refilling starts after a short wait. Empty the bar and the character cannot sprint or dodge until it refills to a set level.",
+  "spec": {
+    "purpose": "Stamina makes every action cost something right now, so the player paces themselves and each sprint or dodge becomes a real choice.",
+    "state": [
+      {
+        "name": "stamina",
+        "type": "number",
+        "description": "The meter, from zero to maxStamina."
+      },
+      {
+        "name": "delayLeft",
+        "type": "number",
+        "description": "Time left before the meter refills, in seconds."
+      },
+      {
+        "name": "exhausted",
+        "type": "boolean",
+        "description": "The meter hit zero and has not yet recovered to recoverAt, or to full if that comes first."
+      },
+      {
+        "name": "spent",
+        "type": "number",
+        "description": "What the last tick spent. Above zero means the action went through."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "maxStamina",
+        "unit": "units",
+        "default": 100,
+        "min": 10,
+        "max": 1000,
+        "why": "How big the full bar is. A bigger bar lets the player keep going for longer."
+      },
+      {
+        "name": "regenRate",
+        "unit": "units/s",
+        "default": 30,
+        "min": 1,
+        "max": 200,
+        "why": "How fast the bar fills back up, so how long the player has to pause. It is never zero, because a bar that cannot refill would leave the character worn out for good."
+      },
+      {
+        "name": "regenDelay",
+        "unit": "s",
+        "default": 0.7,
+        "min": 0,
+        "max": 3,
+        "why": "How long the player must wait after using stamina before the bar starts to fill. Without this wait, the bar fills up between small actions."
+      },
+      {
+        "name": "sprintCost",
+        "unit": "units/s",
+        "default": 18,
+        "min": 0,
+        "max": 100,
+        "why": "How fast sprinting drains the bar."
+      },
+      {
+        "name": "recoverAt",
+        "unit": "units",
+        "default": 25,
+        "min": 1,
+        "max": 1000,
+        "why": "How full the bar must get before the character can use stamina again. A higher level makes running out hurt more. A full bar always counts as recovered, even if this is set higher."
+      }
+    ],
+    "algorithm": "each tick:\n  if exhausted: cost = 0\n  else if sprinting: cost = min(sprintCost * dt, stamina)\n  else if burst of size c: cost = c if 0 < c <= stamina, else 0\n  else: cost = 0\n\n  after = stamina - cost\n  if cost = 0 and delayLeft has run out:\n    after = after + min(regenRate * dt, maxStamina - after)\n  stamina = after\n\n  delayLeft = regenDelay if cost > 0 else max(0, delayLeft - dt)\n  exhausted = stamina = 0 or (exhausted and stamina < min(recoverAt, maxStamina))",
+    "invariants": [
+      {
+        "id": "stays-in-bounds",
+        "statement": "The bar never goes below empty or above full, whatever the player does."
+      },
+      {
+        "id": "no-overdraw",
+        "statement": "You can never spend stamina you do not have, and no action can cost less than nothing."
+      },
+      {
+        "id": "burst-all-or-nothing",
+        "statement": "A big move like a dodge costs its full price or nothing at all."
+      },
+      {
+        "id": "exhausted-spends-nothing",
+        "statement": "While worn out, the character cannot spend any stamina, and that lasts until the bar reaches the recovery level."
+      },
+      {
+        "id": "recovery-ends-exhaustion",
+        "statement": "Reaching the recovery level always ends the worn-out period."
+      },
+      {
+        "id": "no-regen-during-delay",
+        "statement": "The bar never rises during the short wait, or in the same moment stamina is being spent."
+      },
+      {
+        "id": "exhaustion-always-ends",
+        "statement": "At every allowed setting the worn-out period ends: the bar always refills, and a full bar counts as recovered."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The bar looks right but the move still happens",
+        "problem": "The bar looks fine, yet a dodge the player could not afford still happened. The bar was only cut back into range afterwards.",
+        "fix": "Tell your AI: check the cost before spending, and refuse the move if the bar cannot pay for it. Then the bar cannot go too low in the first place."
+      },
+      {
+        "title": "A bonus overfills the bar",
+        "problem": "A bonus or a mistake gives an action a cost below zero, and the bar fills past its maximum.",
+        "fix": "Tell your AI: only spend stamina when the cost is above zero."
+      },
+      {
+        "title": "The bar flickers at empty",
+        "problem": "With no worn-out period, the player can keep tapping sprint at empty. The bar gains and loses a sliver again and again, and it flickers.",
+        "fix": "Tell your AI: block all stamina use at zero until the bar reaches the recovery level."
+      },
+      {
+        "title": "The bar refills between actions",
+        "problem": "If the bar refills in every moment the player is not spending, fast repeated actions cost almost nothing.",
+        "fix": "Tell your AI: after each use, hold the refill for the short wait."
+      },
+      {
+        "title": "Worn out for good",
+        "problem": "The recovery level is set higher than the full bar, or the bar never refills. The character stays worn out for good, and the game seems to hang.",
+        "fix": "Tell your AI: a full bar always ends the worn-out period, and the refill speed is never zero."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "spending-lowers-stamina",
+        "given": "Your stamina bar is full",
+        "when": "you do a big move that costs 30",
+        "then": "the bar drops by 30 and the game counts 30 as spent"
+      },
+      {
+        "id": "burst-refused-when-short",
+        "given": "Your bar holds less than a big move costs",
+        "when": "you try the move",
+        "then": "no stamina is spent and the move does not happen"
+      },
+      {
+        "id": "sprint-drains-to-zero-and-exhausts",
+        "given": "Your bar is nearly empty",
+        "when": "you keep sprinting",
+        "then": "the bar stops at exactly zero and the character is worn out"
+      },
+      {
+        "id": "exhausted-cannot-spend",
+        "given": "The character is worn out but some stamina is left",
+        "when": "you try a big move or a sprint",
+        "then": "no stamina is spent"
+      },
+      {
+        "id": "recovers-at-the-threshold",
+        "given": "The character is worn out and resting",
+        "when": "the bar fills back up",
+        "then": "the character stays worn out until the bar reaches the recovery level, and not a moment longer"
+      },
+      {
+        "id": "no-regen-during-delay",
+        "given": "You have just used stamina",
+        "when": "you stop and rest during the short wait",
+        "then": "the bar stays put and only rises after the wait"
+      },
+      {
+        "id": "regen-stops-at-max",
+        "given": "Your bar is close to full",
+        "when": "you rest and it fills up",
+        "then": "it stops at exactly full"
+      },
+      {
+        "id": "zero-or-negative-burst-costs-nothing",
+        "given": "A big move with a cost of zero or below",
+        "when": "you ask your AI to show you what happens when it is used",
+        "then": "the bar does not change"
+      },
+      {
+        "id": "a-full-bar-always-ends-exhaustion",
+        "given": "The recovery level is set higher than the full bar",
+        "when": "The bar runs empty and then refills all the way",
+        "then": "The character can use stamina again"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "full",
+        "name": "Bar full",
+        "start": true
+      },
+      {
+        "id": "spend",
+        "name": "Spending"
+      },
+      {
+        "id": "wait",
+        "name": "Short wait"
+      },
+      {
+        "id": "refill",
+        "name": "Refilling"
+      },
+      {
+        "id": "worn",
+        "name": "Worn out"
+      }
+    ],
+    "moves": [
+      {
+        "from": "full",
+        "to": "spend",
+        "on": "sprint or big move"
+      },
+      {
+        "from": "spend",
+        "to": "spend",
+        "on": "keeps spending"
+      },
+      {
+        "from": "spend",
+        "to": "wait",
+        "on": "stops spending"
+      },
+      {
+        "from": "spend",
+        "to": "worn",
+        "on": "bar is empty"
+      },
+      {
+        "from": "wait",
+        "to": "spend",
+        "on": "spends again"
+      },
+      {
+        "from": "wait",
+        "to": "refill",
+        "on": "wait is over"
+      },
+      {
+        "from": "refill",
+        "to": "spend",
+        "on": "spends again"
+      },
+      {
+        "from": "refill",
+        "to": "full",
+        "on": "bar is full"
+      },
+      {
+        "from": "worn",
+        "to": "worn",
+        "on": "spending refused"
+      },
+      {
+        "from": "worn",
+        "to": "refill",
+        "on": "recovery level reached"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 1972,
+      "work": "Chainmail, 2nd edition (Gary Gygax and Jeff Perren, Guidon Games)",
+      "note": "Miniatures rules in which sustained marching, charging or melee makes troops fatigued, so that they attack and defend at a lower value until a pause restores them. This is exertion tracked for a unit as a rule state, not a meter on a character. The 2nd edition text was read directly; the 1971 first edition was not seen.",
+      "sources": [
+        {
+          "title": "Chainmail: rules for medieval miniatures, 2nd edition (1972), Internet Archive full text",
+          "url": "https://archive.org/stream/chainmail-2nd-edition/Chainmail%20-%202nd%20Edition_djvu.txt",
+          "accessed": "2026-11-02"
+        },
+        {
+          "title": "Chainmail (game), Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Chainmail_(game)",
+          "accessed": "2026-11-02"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 1972,
+        "work": "Chainmail, 2nd edition (Gary Gygax and Jeff Perren, Guidon Games)",
+        "note": "Miniatures rules in which sustained marching, charging or melee makes troops fatigued, so that they attack and defend at a lower value until a pause restores them. This is exertion tracked for a unit as a rule state, not a meter on a character. The 2nd edition text was read directly; the 1971 first edition was not seen.",
+        "sources": [
+          {
+            "title": "Chainmail: rules for medieval miniatures, 2nd edition (1972), Internet Archive full text",
+            "url": "https://archive.org/stream/chainmail-2nd-edition/Chainmail%20-%202nd%20Edition_djvu.txt",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Chainmail (game), Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Chainmail_(game)",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1984,
+        "work": "Punch-Out!! (Nintendo, arcade)",
+        "note": "Boxing game with on-screen power meters that represent each fighter's stamina. The player's meter refills on successful strikes, and an empty meter means a knockout. This is the earliest visible stamina meter documented here. Sourced from Wikipedia only, which cites Computer and Video Games, August 1984; that review was not opened.",
+        "sources": [
+          {
+            "title": "Punch-Out!! (1984 video game), Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Punch-Out!!_(1984_video_game)",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Health (game terminology), Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Health_(game_terminology)",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1987,
+        "work": "Dungeon Master (FTL Games)",
+        "note": "Real-time CRPG in which fighting and running drain a character's stamina, and carrying a heavy load drains it faster. Low stamina reduces combat effectiveness and slows the character. Here stamina is a resource separate from health and tied to weight, which later games keep.",
+        "sources": [
+          {
+            "title": "Dungeon Master, Part 2: The Playing of (Jimmy Maher, The Digital Antiquarian, 2015)",
+            "url": "https://www.filfre.net/2015/12/dungeon-master-part-2-the-playing-of/",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Dungeon Master, Part 1: The Making of (Jimmy Maher, The Digital Antiquarian, 2015)",
+            "url": "https://www.filfre.net/2015/12/dungeon-master-part-1-the-making-of/",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2000,
+        "work": "Diablo II (Blizzard North)",
+        "note": "A stamina bar limits running. Its director David Brevik said in 2025 that he dislikes it: per PC Gamer, its purpose was to stop players fleeing or sprinting past combat. It is a useful case of a designer judging his own stamina system a mistake. The WebFetch tool saw only the article's headline, so the evidence quote is that headline; the body was read through a plain HTTP request.",
+        "sources": [
+          {
+            "title": "'It makes me cringe every time': 25 years after Diablo 2 reshaped the RPG landscape, Diablo creator David Brevik still thinks its stamina bar sucks (Lincoln Carpenter, PC Gamer, 2025)",
+            "url": "https://www.pcgamer.com/games/rpg/it-makes-me-cringe-every-time-25-years-after-diablo-2-reshaped-the-rpg-landscape-diablo-creator-david-brevik-still-thinks-its-stamina-bar-sucks",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Branching out: How limiting skill choices made Diablo 2 more fun (GamesBeat, 2018; excerpt from Stay Awhile and Listen: Book II)",
+            "url": "https://gamesbeat.com/branching-out-how-limiting-skill-choices-made-diablo-2-more-fun/",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2009,
+        "work": "Demon's Souls (FromSoftware)",
+        "note": "Most actions spend from a stamina meter, so managing it is central to combat and not a limit on running alone. Sourced from Wikipedia only; no developer statement on this design was found.",
+        "sources": [
+          {
+            "title": "Demon's Souls, Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Demon%27s_Souls",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2017,
+        "work": "The Legend of Zelda: Breath of the Wild (Nintendo)",
+        "note": "Stamina is used as the limit on open-world movement in place of walls: Link can climb nearly anything, for as long as stamina lasts. Game Developer's coverage of the GDC talk presents this as a replacement for artificial barriers.",
+        "sources": [
+          {
+            "title": "Key lessons developers can take away from Breath of the Wild (Bryant Francis, Game Developer, 2017)",
+            "url": "https://gamedeveloper.com/design/key-lessons-developers-can-take-away-from-i-breath-of-the-wild-i-",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "The Legend of Zelda: Breath of the Wild, Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/The_Legend_of_Zelda:_Breath_of_the_Wild",
+            "accessed": "2026-11-02"
+          }
+        ]
+      }
+    ],
+    "notes": "Strength of the sources: Chainmail is primary and Maher's account of Dungeon Master is strong. Punch-Out!! and Demon's Souls rest on Wikipedia only. The 1972 event is unit fatigue in a miniatures game, not a personal meter, so the earliest documented stamina meter on screen is Punch-Out!! in 1984. Chainmail's 2nd edition prints a 1971 first-edition copyright line, and Wikipedia dates the first edition to 1971, but whether that edition already had the fatigue rule was not checked. A search for fatigue rules in earlier wargames (Kriegsspiel, Featherstone) found nothing usable, so an older example may exist. Punch-Out!!'s year: Wikipedia says developed in 1983 and released in February 1984; a search snippet gave a 1983 Japanese release, which was not confirmed. Other early candidates: Wikipedia describes Data East's Flash Boy (1981) as having an energy bar that drains over time, which is closer to a timer or health bar than stamina. Knights of Legend (1989) is left out of the timeline only to keep it short: The CRPG Addict lists fatigue as a strong trait of that game, and Wikipedia describes fatigue reducing effectiveness until a character passes out. Disputed: Giant Bomb says action RPG stamina use was 'largely pioneered by Secret of Mana', a claim on a user-edited page that no stronger source confirmed. Could not document: FromSoftware's reasoning for the Souls stamina meter, or any link to Monster Hunter. A search snippet attributed a remark on Monster Hunter's stamina to Miyazaki, but neither Game Informer's 'The Soul of Soulslike' nor the Notebookcheck report contains it, and Wikipedia's Monster Hunter page does not mention stamina. Naming trap: some games label health as stamina, and Giant Bomb notes this. A separate meaning, an energy timer in free-to-play games that limits actions per session, is covered by Tadhg Kelly's 2010 Game Developer post on Mafia Wars-style energy; it is a monetization pacing device, not an exertion mechanic, and is left out of the timeline. The Chainmail text read here is an Internet Archive scan with spelling errors from OCR. Exact rule values are left out on purpose."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do stamina systems work in games",
+      "a": "Actions use up a bar and rest fills it back. Most games add a short wait before it refills, and a lockout when it runs empty, so running out really costs you."
+    },
+    {
+      "q": "how fast should stamina regenerate",
+      "a": "Start with a full refill in three to four seconds of rest, after a wait of about 0.7 seconds. Slower makes every action feel heavier, faster makes the bar a formality."
+    },
+    {
+      "q": "what do i tell my ai to add a stamina bar",
+      "a": "Paste this: Add a stamina bar. Sprinting can drain whatever is left, a dodge costs a set amount or does not happen, the bar starts refilling after a wait of about 0.7 seconds, and at empty the character cannot spend stamina until the bar has partly refilled."
+    },
+    {
+      "q": "why add a delay before stamina regenerates",
+      "a": "Without it, the bar refills between quick actions, so a player who taps pays less than one who holds. The wait makes both pay the same."
+    }
+  ],
+  "provenance": {
+    "method": "We wrote this from the public design articles listed under history and from our own code and tests. The numbers are our own starting values, chosen and checked in our tests, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "stamina-system"
+}

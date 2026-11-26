@@ -1,0 +1,62 @@
+{
+  "slug": "status-effects",
+  "name": "Status Effects",
+  "model": {
+    "states": [
+      {
+        "id": "clear",
+        "name": "No effects",
+        "start": true
+      },
+      {
+        "id": "afflicted",
+        "name": "Under effects"
+      },
+      {
+        "id": "stunned",
+        "name": "Stunned"
+      },
+      {
+        "id": "resisting",
+        "name": "Stun protected"
+      }
+    ],
+    "moves": [
+      {
+        "from": "clear",
+        "to": "afflicted",
+        "on": "poison or slow lands"
+      },
+      {
+        "from": "afflicted",
+        "to": "clear",
+        "on": "effects run out"
+      },
+      {
+        "from": "clear",
+        "to": "stunned",
+        "on": "stun lands"
+      },
+      {
+        "from": "afflicted",
+        "to": "stunned",
+        "on": "stun lands"
+      },
+      {
+        "from": "stunned",
+        "to": "resisting",
+        "on": "stun runs out"
+      },
+      {
+        "from": "resisting",
+        "to": "clear",
+        "on": "protection ends"
+      },
+      {
+        "from": "resisting",
+        "to": "afflicted",
+        "on": "protection ends"
+      }
+    ]
+  }
+}

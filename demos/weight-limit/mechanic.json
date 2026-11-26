@@ -1,0 +1,301 @@
+{
+  "format": "0.1",
+  "id": "gm:weight-limit",
+  "slug": "weight-limit",
+  "version": "0.1.0",
+  "name": "Weight Limit",
+  "aliases": [
+    "Carry weight",
+    "Encumbrance",
+    "Load limit",
+    "Burden"
+  ],
+  "category": "inventory",
+  "summary": "A weight limit gives everything the player carries a weight and lets the total slow them down. Up to a comfortable load there is no cost. Past it, speed falls steadily down to a floor, and at the hard limit nothing more can be picked up. A pickup that only partly fits takes what fits.",
+  "spec": {
+    "purpose": "Weight makes carrying a choice without a fixed number of slots. The player can take one more thing and move slower, or leave something behind, and the cost is easy to feel and easy to read.",
+    "state": [
+      {
+        "name": "load",
+        "type": "number",
+        "description": "The total weight carried, a whole number. It is always the sum of count times weight over everything carried."
+      },
+      {
+        "name": "items",
+        "type": "Record<string, { count: number, unit: number }>",
+        "description": "What is carried: how many of each item, and the weight of one."
+      },
+      {
+        "name": "tier",
+        "type": "string",
+        "description": "Which band the load is in: light, burdened or full."
+      },
+      {
+        "name": "outcome",
+        "type": "string",
+        "description": "What the last action did: it worked, it worked in part, it was refused, or it was ignored."
+      },
+      {
+        "name": "moved",
+        "type": "number",
+        "description": "How many the last pickup took, or the last drop put down."
+      },
+      {
+        "name": "rejected",
+        "type": "number",
+        "description": "How many of the last pickup did not fit."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "capacity",
+        "unit": "weight units",
+        "default": 100,
+        "min": 1,
+        "max": 10000,
+        "why": "The comfortable load. Up to here the player moves at full speed. A round hundred makes percentages easy to read, and small items of weight 1 to 10 then show up on the load."
+      },
+      {
+        "name": "hardLimitPercent",
+        "unit": "% of capacity",
+        "default": 150,
+        "min": 100,
+        "max": 300,
+        "why": "How far past the comfortable load the player can go, as a share of it. Half again lets a player grab one more thing and feel it. At 100 there is no slow band, so the player is either free or stuck."
+      },
+      {
+        "name": "minSpeedPercent",
+        "unit": "% of full speed",
+        "default": 30,
+        "min": 5,
+        "max": 100,
+        "why": "How fast the player still moves at the hard limit. It is never zero: a player who cannot move cannot walk to a chest to put things down, and the game seems to hang. At 100, weight has no effect on speed."
+      }
+    ],
+    "algorithm": "hardLimit = floor(capacity * hardLimitPercent / 100)\n\ntier: full if load >= hardLimit, else burdened if load > capacity, else light\n\nspeed: 100 if load <= capacity\n       minSpeedPercent if load >= hardLimit\n       else 100 - (100 - minSpeedPercent) * (load - capacity) / (hardLimit - capacity)\n\npickup(item, count, unit):\n  ignore unless count is a whole number above 0 and unit is a whole number of 0 or more\n  ignore if the item is already carried with a different unit weight\n  room = max(0, hardLimit - load)\n  fits = count if unit is 0, else min(count, floor(room / unit))\n  load = load + fits * unit; rejected = count - fits\n\ndrop(item, count):\n  ignore unless count is a whole number above 0\n  refuse (nothing changes) if fewer than `count` are carried\n  load = load - count * unit",
+    "invariants": [
+      {
+        "id": "load-is-the-sum",
+        "statement": "The load is always exactly the sum of count times weight over everything carried."
+      },
+      {
+        "id": "never-above-the-limit",
+        "statement": "A pickup never takes the load above the hard limit."
+      },
+      {
+        "id": "speed-never-rises-with-weight",
+        "statement": "A heavier load is never faster than a lighter one, and the speed is never below the floor."
+      },
+      {
+        "id": "partial-adds-up",
+        "statement": "What a pickup took plus what it left must equal what was offered."
+      },
+      {
+        "id": "drop-only-what-you-hold",
+        "statement": "You can never put down more than you carry, so the load can never go below zero."
+      },
+      {
+        "id": "whole-numbers",
+        "statement": "Weights and counts are whole numbers, so no tiny leftover can tip the load over a limit."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Something that weighs nothing",
+        "problem": "A note or a key weighs zero. A pickup that works out how many fit by dividing the free room by the weight divides by zero, and the game either takes none or takes an endless number.",
+        "fix": "Tell your AI: if the weight is zero, take them all. Only divide when the weight is above zero."
+      },
+      {
+        "title": "Decimals add up wrong",
+        "problem": "The player picks up thirty feathers that each weigh 0.1. Added one at a time, the total comes out a hair above or below three, and the game decides they are over the limit.",
+        "fix": "Tell your AI: keep weights as whole numbers, for example in tenths, so the total is exact."
+      },
+      {
+        "title": "The limit drops while carrying",
+        "problem": "A strength bonus ends while the player carries 140 with a new capacity of 40. The room left is a negative number, and the speed formula gives zero or less, so the player cannot move at all.",
+        "fix": "Tell your AI: the room left is never below zero, the speed never goes below the floor, and dropping always works."
+      },
+      {
+        "title": "Only part of a pickup fits",
+        "problem": "The player stands on twenty gems and has room for four. A game that refuses all twenty makes the player pick them up one by one. One that takes all twenty ignores the limit.",
+        "fix": "Tell your AI: take as many as fit, round down, and report how many were left behind."
+      },
+      {
+        "title": "Slowing down in steps",
+        "problem": "Speed drops from full to half the moment the load passes the comfortable line. The player feels a cliff and picking up one more herb suddenly costs half their speed.",
+        "fix": "Tell your AI: fall in a straight line between the comfortable load and the hard limit, so each extra item costs a little."
+      },
+      {
+        "title": "Exactly on the line",
+        "problem": "A load that equals the comfortable load exactly is treated as over it in one place and under it in another, so the speed and the state disagree.",
+        "fix": "Tell your AI: up to and including the comfortable load is light, and use the same test everywhere."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "full-speed-up-to-the-comfortable-load",
+        "given": "A comfortable load of 100 and a hard limit of 150",
+        "when": "you carry 0, 100 or 101",
+        "then": "speed is full at 0 and at exactly 100, which is still light, and a load of 101 counts as burdened"
+      },
+      {
+        "id": "speed-falls-evenly-above-it",
+        "given": "A comfortable load of 100, a hard limit of 150 and a floor of 30 percent",
+        "when": "you carry 110, 125, 149 or 150",
+        "then": "speed is 86, 65, 31.4 and 30 percent of full"
+      },
+      {
+        "id": "minimum-speed-never-below-floor",
+        "given": "A player carrying 140 whose comfortable load drops to 40",
+        "when": "you check the speed, try to pick up one more, and then put ten down",
+        "then": "speed is the 30 percent floor, the pickup is refused, and putting things down works"
+      },
+      {
+        "id": "pickup-takes-what-fits",
+        "given": "A player carrying 120 and ten gems of weight 7 on the ground",
+        "when": "you pick up the gems",
+        "then": "four are taken, because 30 free divided by 7 rounds down to 4, six are reported left behind, and the player is burdened at 148"
+      },
+      {
+        "id": "hard-limit-refuses-more",
+        "given": "A player carrying exactly 150",
+        "when": "you try to pick up one more thing of weight 1",
+        "then": "it is refused and the load stays at 150"
+      },
+      {
+        "id": "weightless-items-always-fit",
+        "given": "A player carrying exactly 150",
+        "when": "you pick up 500 notes that weigh nothing",
+        "then": "all 500 are taken and the load stays at 150"
+      },
+      {
+        "id": "drop-lowers-load",
+        "given": "A player carrying 30 ore of weight 5, a load of 150",
+        "when": "you put down 12 ore",
+        "then": "the load is 90, the player is light again, and 18 ore remain"
+      },
+      {
+        "id": "drop-more-than-held-refused",
+        "given": "A player carrying 4 ore",
+        "when": "you try to put down 5 ore, or an item you do not carry",
+        "then": "nothing changes"
+      },
+      {
+        "id": "whole-numbers-only",
+        "given": "A player carrying 4 ore of weight 5",
+        "when": "you try to pick up 1.5 ore, an item with a weight of a tenth or minus 2, zero items, or an item with no name",
+        "then": "each is ignored and the load stays at 20"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "light",
+        "name": "Light load",
+        "start": true
+      },
+      {
+        "id": "burdened",
+        "name": "Burdened"
+      },
+      {
+        "id": "full",
+        "name": "At the limit"
+      }
+    ],
+    "moves": [
+      {
+        "from": "light",
+        "to": "burdened",
+        "on": "picks up past comfort"
+      },
+      {
+        "from": "light",
+        "to": "full",
+        "on": "picks up to the limit"
+      },
+      {
+        "from": "burdened",
+        "to": "light",
+        "on": "drops below comfort"
+      },
+      {
+        "from": "burdened",
+        "to": "full",
+        "on": "reaches the limit"
+      },
+      {
+        "from": "full",
+        "to": "burdened",
+        "on": "drops a little"
+      },
+      {
+        "from": "full",
+        "to": "light",
+        "on": "drops a lot"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "item-stacking",
+        "order": "Check the weight for the whole pickup first, then let the stacks take what is allowed.",
+        "note": "A pickup may be cut short by weight, by slots, or by both. Report the smaller amount that fits."
+      },
+      {
+        "with": "equipment-slots",
+        "order": "Count worn items together with the bag, in one total.",
+        "note": "Otherwise putting on heavy armour seems to lighten the player."
+      },
+      {
+        "with": "stamina-system",
+        "order": "Work out the weight first, then let it scale how fast stamina drains.",
+        "note": "Decide on purpose whether weight slows movement, drains stamina, or both, and not by accident."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": [
+      "inventory-system"
+    ]
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add a weight limit",
+      "a": "Paste this: Give every item a whole-number weight. Full speed up to 100, then speed falls in a straight line to 30 percent at a limit of 150, and nothing more can be picked up there. A pickup takes as many as fit and reports the rest. Dropping always works."
+    },
+    {
+      "q": "how heavy should things be in a game",
+      "a": "Pick weights that make the player think about the biggest items first. If a sword is 10 and a potion is 1, the sword costs ten potions. Start with a comfortable load of about a hundred and adjust until the player has to leave something behind."
+    },
+    {
+      "q": "should too much weight stop the player completely",
+      "a": "Slow is better than stuck. A floor on the speed keeps the game playable, and the player can always walk to a place to put things down. A hard stop is fine for the pickup, but not for movement."
+    },
+    {
+      "q": "why use whole numbers for weight",
+      "a": "Small decimals add up with tiny errors, so a total that should be exactly the limit comes out a hair over or under. Counting in whole units, such as tenths, keeps every comparison exact."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "weight-limit"
+}

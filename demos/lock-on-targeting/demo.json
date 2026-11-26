@@ -1,0 +1,63 @@
+{
+  "slug": "lock-on-targeting",
+  "name": "Lock-on Targeting",
+  "model": {
+    "states": [
+      {
+        "id": "free",
+        "name": "No target",
+        "start": true
+      },
+      {
+        "id": "locked",
+        "name": "Locked on"
+      },
+      {
+        "id": "losing",
+        "name": "Losing it"
+      }
+    ],
+    "moves": [
+      {
+        "from": "free",
+        "to": "free",
+        "on": "nothing to lock"
+      },
+      {
+        "from": "free",
+        "to": "locked",
+        "on": "press locks a target"
+      },
+      {
+        "from": "locked",
+        "to": "locked",
+        "on": "keeps or switches"
+      },
+      {
+        "from": "locked",
+        "to": "free",
+        "on": "released or none left"
+      },
+      {
+        "from": "locked",
+        "to": "losing",
+        "on": "target out of reach"
+      },
+      {
+        "from": "losing",
+        "to": "losing",
+        "on": "waits for it"
+      },
+      {
+        "from": "losing",
+        "to": "locked",
+        "on": "back in sight or replaced"
+      },
+      {
+        "from": "losing",
+        "to": "free",
+        "on": "grace ran out or let go"
+      }
+    ]
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "format": "0.1",
+  "id": "gm:status-effects",
+  "slug": "status-effects",
+  "version": "0.1.0",
+  "name": "Status Effects",
+  "aliases": ["Buffs and debuffs", "Conditions", "Damage over time"],
+  "category": "combat",
+  "summary": "Status effects are conditions that stay on a character for a while. Poison hurts in steps and builds up, slow holds the speed down, and stun takes away all action. Each one needs its own rule for being applied again, and a stun needs a short protection afterwards so nobody is locked in place for good.",
+  "spec": {
+    "purpose": "Status effects give attacks a lasting result beyond the damage: a hit can leave the target hurt, slowed or helpless for a while, which lets fights be won by setting things up.",
+    "state": [
+      { "name": "health", "type": "number", "description": "The character's health." },
+      { "name": "poisonLeft", "type": "number", "description": "Time left on poison, in seconds. Zero means no poison." },
+      { "name": "stacks", "type": "number", "description": "How many poison stacks there are. Zero when there is no poison." },
+      { "name": "tickLeft", "type": "number", "description": "Time until the next poison step, in seconds." },
+      { "name": "slowLeft", "type": "number", "description": "Time left on slow, in seconds." },
+      { "name": "stunLeft", "type": "number", "description": "Time left on stun, in seconds." },
+      { "name": "immuneLeft", "type": "number", "description": "Time left after a stun during which a new stun does nothing, in seconds." },
+      { "name": "dotDamage", "type": "number", "description": "The poison damage dealt during the last tick." }
+    ],
+    "parameters": [
+      { "name": "maxHealth", "unit": "", "default": 100, "min": 20, "max": 500, "why": "The character's full health. It sets how much a full poison is worth." },
+      { "name": "poisonDamage", "unit": "", "default": 3, "min": 0.5, "max": 20, "why": "Damage of one poison step, for each stack. Small, because many steps add up and the stacks multiply it." },
+      { "name": "tickInterval", "unit": "s", "default": 1, "min": 0.25, "max": 2, "why": "Time between poison steps. A whole second is slow enough to read each step as one event." },
+      { "name": "poisonTime", "unit": "s", "default": 5, "min": 1, "max": 20, "why": "How long poison lasts, and what applying it again resets it to." },
+      { "name": "maxStacks", "unit": "", "default": 3, "min": 1, "max": 10, "why": "The most poison stacks at once. Without a limit, a swarm of small hits becomes a certain kill." },
+      { "name": "poisonFloor", "unit": "", "default": 1, "min": 0, "max": 10, "why": "Poison never takes health below this. At 1 it hurts but cannot end the character by itself, which keeps it from feeling unfair." },
+      { "name": "slowFactor", "unit": "", "default": 0.5, "min": 0.1, "max": 1, "why": "The share of normal speed while slowed. Half is easy to see and still allows the character to move." },
+      { "name": "slowTime", "unit": "s", "default": 3, "min": 0.5, "max": 15, "why": "How long slow lasts. Applying it again starts the time over and does not stack." },
+      { "name": "stunTime", "unit": "s", "default": 1, "min": 0.2, "max": 4, "why": "How long a stun lasts. Long enough to be worth the hit, short enough that the player does not give up the controller." },
+      { "name": "stunImmunity", "unit": "s", "default": 1.5, "min": 0.1, "max": 5, "why": "After a stun ends, a new stun does nothing for this long. It gives the player a moment to act and prevents a lock that never ends." }
+    ],
+    "algorithm": "each tick, in this order:\n  cleanse: remove poison and slow (stun stays)\n  for each effect that lands, on the state the tick began in:\n    poison: if already on, stacks = min(stacks + 1, maxStacks); else stacks = 1 and the step clock starts at tickInterval\n            time = poisonTime            # the step clock is not reset by a new application\n    slow:   time = slowTime              # starts over, does not stack\n    stun:   if a stun is running or the protection is on, nothing; else time = stunTime\n  other damage lowers health\n  poison: time that passes = min(dt, time left)\n          clock -= that; every time the clock reaches 0: dealt += poisonDamage * stacks, clock += tickInterval\n          at the end of the poison: stacks = 0\n          health = max(poisonFloor, health - dealt), but only if health is above the floor\n  slow, stun and the protection count down by dt\n  when a stun runs out: protection time = stunImmunity\n\nspeed = 0 while stunned, slowFactor while slowed, otherwise 1",
+    "invariants": [
+      { "id": "poison-respects-its-floor", "statement": "Poison alone never takes health below the floor, and it never gives health back." },
+      { "id": "stacks-stay-within-the-limit", "statement": "There are never more poison stacks than the limit, and there are stacks only while there is poison." },
+      { "id": "a-stun-never-grows", "statement": "A stun that is running only counts down. Nothing makes it longer, and it never lasts longer than its set time." },
+      { "id": "the-same-time-gives-the-same-damage", "statement": "Poison does the same total damage however the time is cut into ticks." }
+    ],
+    "edgeCases": [
+      {
+        "title": "Applying poison again",
+        "problem": "If every new application restarts the step clock, a character hit often enough is never hurt by any poison step, and the effect does nothing against fast attackers.",
+        "fix": "Tell your AI: a new application refreshes the time and adds a stack, but the step clock keeps running."
+      },
+      {
+        "title": "Stun that never ends",
+        "problem": "If a new stun lands every time the last one ends, or each one adds to the time, the player is stuck watching and cannot do anything for the rest of the fight.",
+        "fix": "Tell your AI: a stun in progress is not extended, and for a short time after it ends a new stun does nothing."
+      },
+      {
+        "title": "A long tick between two poison steps",
+        "problem": "If poison only checks once per tick, a slow frame, or a game running at a low rate, swallows steps and does less damage than the same poison on a fast computer.",
+        "fix": "Tell your AI: count every step that falls inside the time that passed, and not just one per tick."
+      },
+      {
+        "title": "Poison that outright kills",
+        "problem": "A character can be killed by something it already survived: the hit that did not kill it was followed by a poison step that did, with nobody there to blame.",
+        "fix": "Tell your AI: give poison a floor it cannot take health below, or decide on purpose that it can kill and say so in the game."
+      },
+      {
+        "title": "An effect that ends in the same moment as a new one",
+        "problem": "If time runs out first, a new application at the same moment starts from nothing and loses its stack. If the new one comes first, the effect lives on. Games that do both in different places feel random.",
+        "fix": "Tell your AI: add new effects to how the character stood when the tick began. An effect that would run out this tick still counts as active."
+      },
+      {
+        "title": "A cleanse that also removes stun",
+        "problem": "If a cleanse removes every effect, it also frees a stunned character at once, which makes stun worthless against anyone with a cleanse ready.",
+        "fix": "Tell your AI: say which effects a cleanse can remove. Here it takes off poison and slow, and a stun runs its course."
+      }
+    ],
+    "conformance": [
+      { "id": "poison-hurts-in-steps-at-a-steady-rhythm", "given": "Your character is poisoned, with 100 health", "when": "Wait 0.9 seconds, then wait another 0.2", "then": "Nothing happens during the first 0.9 seconds, and then one step takes 3 health, so 97 are left" },
+      { "id": "poison-lasts-its-time-and-no-longer", "given": "Your character is poisoned and the poison lasts 5 seconds", "when": "Wait 10 seconds", "then": "Poison hurts exactly 5 times, 15 health in all, and then the character is back to normal" },
+      { "id": "poison-stacks-up-to-a-limit-and-hurts-more-per-stack", "given": "Your character is poisoned", "when": "Poison lands six more times, and then one step falls", "then": "There are 3 stacks, not 7, and the step takes 9 health" },
+      { "id": "applying-poison-again-resets-its-time-but-not-its-rhythm", "given": "Your character is poisoned and poison lands again every third of a second", "when": "Wait 6 seconds", "then": "A poison step still falls about once a second, and the time left stays nearly full" },
+      { "id": "poison-cannot-take-health-below-its-floor", "given": "Your character is poisoned with 4 health", "when": "Wait 8 seconds, then another attack deals 50", "then": "Poison stops at 1 health, and only the attack takes it to zero" },
+      { "id": "slow-holds-the-speed-down-for-its-time", "given": "Your character is slowed", "when": "Wait 3 seconds", "then": "The speed is half while the slow lasts and back to normal afterwards" },
+      { "id": "slow-again-starts-its-time-over-and-does-not-stack", "given": "Your character was slowed 2 seconds ago", "when": "Slow lands again", "then": "The time is nearly the full 3 seconds again, and the speed is still half, not a quarter" },
+      { "id": "stun-takes-away-all-action-for-its-time", "given": "Your character is stunned", "when": "Wait 1.1 seconds", "then": "The character cannot act and has no speed for 1 second, and then can act again" },
+      { "id": "a-stun-does-not-chain-or-extend", "given": "Your character has been stunned for half a second", "when": "Stun lands again", "then": "The stun is not longer than before and keeps counting down" },
+      { "id": "a-new-stun-does-nothing-just-after-one-ends", "given": "Your character has just come out of a stun", "when": "Stun lands again, and later, once 1.5 seconds have passed, again", "then": "The first one does nothing, and the second one stuns" },
+      { "id": "a-cleanse-takes-off-poison-and-slow-but-not-stun", "given": "Your character is poisoned, slowed and stunned", "when": "Use a cleanse", "then": "Poison and slow are gone and the stun is still there" },
+      { "id": "a-cleanse-does-not-stop-an-effect-that-lands-with-it", "given": "Your character is clear", "when": "A cleanse and poison land in the same moment", "then": "The character is poisoned" },
+      { "id": "a-long-tick-still-counts-every-poison-step", "given": "Your character is poisoned and the game freezes for 2.5 seconds", "when": "The next tick comes", "then": "Two poison steps are counted, 6 health in all" },
+      { "id": "an-effect-that-runs-out-this-tick-still-takes-a-new-stack", "given": "Your character is poisoned and the poison would run out in the next instant", "when": "Poison lands in that same instant", "then": "The poison is not lost: it gets a second stack and its full time back" },
+      { "id": "effects-run-side-by-side", "given": "Your character is poisoned and slowed", "when": "Wait until the slow is over", "then": "The speed is normal again and the poison still runs" }
+    ]
+  },
+  "model": {
+    "states": [
+      { "id": "clear", "name": "No effects", "start": true },
+      { "id": "afflicted", "name": "Under effects" },
+      { "id": "stunned", "name": "Stunned" },
+      { "id": "resisting", "name": "Stun protected" }
+    ],
+    "moves": [
+      { "from": "clear", "to": "afflicted", "on": "poison or slow lands" },
+      { "from": "afflicted", "to": "clear", "on": "effects run out" },
+      { "from": "clear", "to": "stunned", "on": "stun lands" },
+      { "from": "afflicted", "to": "stunned", "on": "stun lands" },
+      { "from": "stunned", "to": "resisting", "on": "stun runs out" },
+      { "from": "resisting", "to": "clear", "on": "protection ends" },
+      { "from": "resisting", "to": "afflicted", "on": "protection ends" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "health-and-damage", "order": "Run poison steps through the same damage rules as any other hit, but check the floor last.", "note": "Poison is damage spread over time. If armour or resistances exist, decide whether they apply to each step." },
+      { "with": "health-regeneration", "order": "", "note": "Poison and healing can fight each other. Decide whether healing pauses while poisoned, or whether the two just add up." },
+      { "with": "knockback", "order": "", "note": "A stunned character can still be pushed. Keep the push separate from the effects so a stun does not cancel it." }
+    ],
+    "conflictsWith": [
+      { "with": "dodge-roll", "issue": "A roll that cannot be hurt can still be stunned or poisoned if effects are checked on their own and not as part of a hit.", "resolution": "Make effects land only with a hit that got through, so a roll's protection also stops the effect." }
+    ],
+    "variants": []
+  },
+  "history": { "earliestDocumented": null, "timeline": [], "notes": "Where this mechanic comes from has not been researched yet." },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "what do i tell my ai to add status effects", "a": "Paste this: Add poison, slow and stun. Poison hurts 3 per stack once a second for 5 seconds, stacks up to 3, refreshes its time when applied again without resetting its rhythm, and never takes health below 1. Slow halves the speed for 3 seconds and does not stack. Stun stops all action for 1 second, cannot be extended, and leaves 1.5 seconds of protection afterwards. A cleanse removes poison and slow." },
+    { "q": "how do i stop stun lock in my game", "a": "Do not let a running stun be extended, and give a short protection after it ends. A second and a half of protection after a one second stun lets the player act in between." },
+    { "q": "should status effects stack or refresh", "a": "That depends on the effect. A damage effect like poison can stack up to a limit, a speed effect like slow should just start its time over, and a stun should never be extended." },
+    { "q": "why does my damage over time do different damage on different computers", "a": "The game probably checks once per frame. Count every step that falls inside the time that passed, so the same poison does the same total damage at any frame rate." }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "status-effects"
+}

@@ -1,0 +1,467 @@
+{
+  "format": "0.1",
+  "id": "gm:jump-buffering",
+  "slug": "jump-buffering",
+  "version": "0.1.0",
+  "name": "Jump Buffering",
+  "aliases": [
+    "Input buffering for jumps",
+    "Jump cache",
+    "Early jump press",
+    "Pre-landing jump"
+  ],
+  "category": "movement",
+  "summary": "Jump buffering remembers a jump press for a moment, so a press just before landing still gives a jump as soon as the character touches down. Start near 0.12 seconds. Start the jump first, then check if the button is still down, or a quick buffered press can give a full jump.",
+  "spec": {
+    "purpose": "Players often press jump a little before they land. Buffering keeps that press, so the character jumps as soon as it can, and fast movement flows on instead of stalling on the ground.",
+    "state": [
+      {
+        "name": "y",
+        "type": "number",
+        "description": "Height of the body, up is positive."
+      },
+      {
+        "name": "vy",
+        "type": "number",
+        "description": "Vertical speed, up is positive."
+      },
+      {
+        "name": "grounded",
+        "type": "boolean",
+        "description": "Standing on the ground at the end of the last tick."
+      },
+      {
+        "name": "jumping",
+        "type": "boolean",
+        "description": "In the air because of a jump. Only such a rise can be cut."
+      },
+      {
+        "name": "coyoteLeft",
+        "type": "number",
+        "description": "Time left in the coyote window, in seconds."
+      },
+      {
+        "name": "bufferLeft",
+        "type": "number",
+        "description": "Time left on the kept press, in seconds."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "bufferTime",
+        "unit": "s",
+        "default": 0.12,
+        "min": 0,
+        "max": 0.3,
+        "why": "How long a press is remembered. Longer is more forgiving, but the character may jump after the player changed their mind. Zero turns it off."
+      },
+      {
+        "name": "coyoteTime",
+        "unit": "s",
+        "default": 0.09,
+        "min": 0,
+        "max": 0.3,
+        "why": "How long after leaving the ground a jump still works."
+      },
+      {
+        "name": "jumpSpeed",
+        "unit": "units/s",
+        "default": 12,
+        "min": 4,
+        "max": 30,
+        "why": "How hard the character pushes off. Together with gravity it sets the height of a full jump."
+      },
+      {
+        "name": "cutSpeed",
+        "unit": "units/s",
+        "default": 4,
+        "min": 0,
+        "max": 15,
+        "why": "How fast a jump may still rise once the button is let go. Lower makes a quick press a smaller hop."
+      },
+      {
+        "name": "gravity",
+        "unit": "units/s²",
+        "default": 32,
+        "min": 5,
+        "max": 120,
+        "why": "How fast the character falls. That sets how far above the ground a press still counts."
+      },
+      {
+        "name": "maxFallSpeed",
+        "unit": "units/s",
+        "default": 20,
+        "min": 5,
+        "max": 60,
+        "why": "The fastest the character can fall."
+      }
+    ],
+    "algorithm": "each tick, in this order:\n  supported = grounded and the floor is at or above the body\n  wants = jump pressed this tick or bufferLeft > epsilon\n  fire = wants and (supported or coyoteLeft > epsilon)\n  jumping = jumping or fire\n\n  speed = jumpSpeed if fire else vy\n  # read the button's level, after the jump decision:\n  if jumping and button is up and speed > cutSpeed:\n    speed = cutSpeed\n\n  if fire: bufferLeft = 0\n  else: bufferLeft = bufferTime if pressed this tick else max(0, bufferLeft - dt)\n\n  if supported and not fire:\n    stand on the floor, vy = 0, jumping = false\n  else:\n    move by speed * dt\n    if moving down and at or below the floor: land, vy = 0, jumping = false\n    else: vy = max(speed - gravity * dt, -maxFallSpeed)\n\n  # where the body ended this tick, so a landing counts:\n  if on the ground: coyoteLeft = coyoteTime\n  else if fire: coyoteLeft = 0\n  else: coyoteLeft = max(0, coyoteLeft - dt)",
+    "invariants": [
+      {
+        "id": "short-press-stays-short",
+        "statement": "A press that is over by the moment of take-off gives only a short hop."
+      },
+      {
+        "id": "release-cuts-the-rise",
+        "statement": "While a jump is in the air and the button is not held, the character never rises faster than the set limit."
+      },
+      {
+        "id": "held-jump-reaches-full-height",
+        "statement": "A jump held all the way to its highest point reaches the full height, remembered or not."
+      },
+      {
+        "id": "one-jump-per-airtime",
+        "statement": "One press never gives two jumps before the next landing."
+      },
+      {
+        "id": "nothing-fires-outside-its-window",
+        "statement": "A jump only starts with a press and a touch of the ground that are both still within their time."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A quick press gives a full jump",
+        "problem": "Normally a quick press gives a short hop. With buffering, a quick press can give a full jump. That happens when the button was let go before or at the moment of take-off: the game only watches for the button being let go, and that has already happened. Letting go after take-off still shortens the jump, so this does not hit every buffered jump. Our tests show this.",
+        "fix": "Tell your AI: after the jump has started, check on every moment of the rise whether the button is still down, and shorten the jump if it is not. Only moving the check to later is not enough: that catches a tap at the moment of take-off, but not a button let go in the air before landing. Our tests show the fix keeps the full height for a held jump. If you want every buffered jump at full height, make that a choice and not an accident of the order."
+      },
+      {
+        "title": "The press stays around too long",
+        "problem": "With a long buffer, the character jumps on landing from a high fall, although the player has already given up on that jump.",
+        "fix": "Tell your AI: keep the buffer short, and clear it whenever something else takes over the character."
+      },
+      {
+        "title": "The buffer and coyote time add up",
+        "problem": "If a jump clears only one of the two timers, the other can start a second jump.",
+        "fix": "Tell your AI: clear both timers at the moment a jump starts."
+      },
+      {
+        "title": "Rounding makes the time a little longer",
+        "problem": "Computers do not add up small bits of time exactly, so a timer can end with a tiny bit left over.",
+        "fix": "Tell your AI: treat a tiny bit of time left as none, or count whole game steps at a fixed rate."
+      },
+      {
+        "title": "A kept press right at an edge",
+        "problem": "A press is waiting for the landing, and the character lands at the very edge of a platform and runs off the next moment. If coyote time only fills up a step after the landing, there is neither ground nor time left, and the press is lost.",
+        "fix": "Tell your AI: fill coyote time on the step the character lands, so a kept press still jumps."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "press-before-landing-fires-on-landing",
+        "given": "Your character is falling, just above the ground",
+        "when": "Press jump just before landing",
+        "then": "The character jumps right after landing"
+      },
+      {
+        "id": "press-too-early-is-forgotten",
+        "given": "Your character is falling from high up",
+        "when": "Press jump early, so the remembered press runs out before landing",
+        "then": "The character lands and stays on the ground"
+      },
+      {
+        "id": "buffered-press-held-reaches-full-height",
+        "given": "Your character is in the air",
+        "when": "Press jump just before landing and keep holding until the top of the jump",
+        "then": "The jump reaches full height"
+      },
+      {
+        "id": "buffered-short-press-gives-short-jump",
+        "given": "Your character is in the air",
+        "when": "Press jump just before landing and let go right away",
+        "then": "The jump is a short hop"
+      },
+      {
+        "id": "tap-on-the-take-off-tick-is-short-under-the-fix",
+        "given": "Your character stands on the ground",
+        "when": "Tap jump as quickly as you can",
+        "then": "You get a short hop. Without the fix it would be a full jump"
+      },
+      {
+        "id": "one-press-one-jump",
+        "given": "Your character is in the air",
+        "when": "Press jump just before landing and keep holding",
+        "then": "The character jumps exactly once"
+      },
+      {
+        "id": "buffer-and-coyote-do-not-stack",
+        "given": "Your character ran off a ledge and jumped in the coyote time",
+        "when": "Press jump again",
+        "then": "The second press does nothing"
+      },
+      {
+        "id": "zero-buffer-turns-it-off",
+        "given": "Buffering is set to zero",
+        "when": "Press jump in the air just above the ground",
+        "then": "The press is forgotten and the character stays on the ground after landing"
+      },
+      {
+        "id": "kept-press-survives-landing-at-an-edge",
+        "given": "You press jump just before your character lands at the very edge of a platform",
+        "when": "It touches down and runs off the next moment",
+        "then": "The jump still happens"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "rising",
+        "name": "Rising"
+      },
+      {
+        "id": "grace",
+        "name": "Extra moment"
+      },
+      {
+        "id": "kept",
+        "name": "Press kept"
+      },
+      {
+        "id": "falling",
+        "name": "Falling"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "rising",
+        "on": "press"
+      },
+      {
+        "from": "ground",
+        "to": "grace",
+        "on": "walks off the edge"
+      },
+      {
+        "from": "grace",
+        "to": "rising",
+        "on": "press in time"
+      },
+      {
+        "from": "grace",
+        "to": "falling",
+        "on": "extra moment runs out"
+      },
+      {
+        "from": "grace",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "rising",
+        "to": "falling",
+        "on": "reaches the top"
+      },
+      {
+        "from": "rising",
+        "to": "kept",
+        "on": "press kept past the top"
+      },
+      {
+        "from": "falling",
+        "to": "kept",
+        "on": "press in the air"
+      },
+      {
+        "from": "falling",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "kept",
+        "to": "rising",
+        "on": "lands, jump starts"
+      },
+      {
+        "from": "kept",
+        "to": "falling",
+        "on": "kept press runs out"
+      },
+      {
+        "from": "kept",
+        "to": "ground",
+        "on": "runs out as it lands"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "variable-jump-height",
+        "order": "Start the jump first, then keep watching for the whole rise whether the button is still down.",
+        "note": "The other way round, a quick press gets the full height."
+      },
+      {
+        "with": "coyote-time",
+        "order": "Make one jump decision that looks at both timers, and clear both when the jump starts.",
+        "note": "Together they must never give a second jump."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "double-jump",
+        "issue": "A press in the air can mean an air jump now or a remembered jump on landing.",
+        "resolution": "Use the air jump first, and remember the press only when none is left. Our own code here has no air jumps, so this order is not tested here."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 2009,
+      "work": "Braid (Number None), as described in Fasterholdt, Pichlmair and Holmgard (2016)",
+      "note": "The paper reports that Braid stores a jump press made some distance above the ground and performs the jump on landing, and shows this in a figure. The year is the one the paper cites; the 2020 survey cites Braid as 2008. The documentation dates from 2016. The paper does not explain how it obtained the Braid detail, since Braid was not one of its formally measured games, but nothing in it points to memory inspection.",
+      "sources": [
+        {
+          "title": "You Say Jump, I Say How High? Operationalising the Game Feel of Jumping (Fasterholdt, Pichlmair, Holmgard, DiGRA/FDG 2016)",
+          "url": "https://dl.digra.org/index.php/dl/article/download/771/771",
+          "accessed": "2026-11-02"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 2009,
+        "work": "Braid (Number None), as described in Fasterholdt, Pichlmair and Holmgard (2016)",
+        "note": "The paper reports that Braid stores a jump press made some distance above the ground and performs the jump on landing, and shows this in a figure. The year is the one the paper cites; the 2020 survey cites Braid as 2008. The documentation dates from 2016. The paper does not explain how it obtained the Braid detail, since Braid was not one of its formally measured games, but nothing in it points to memory inspection.",
+        "sources": [
+          {
+            "title": "You Say Jump, I Say How High? Operationalising the Game Feel of Jumping (Fasterholdt, Pichlmair, Holmgard, DiGRA/FDG 2016)",
+            "url": "https://dl.digra.org/index.php/dl/article/download/771/771",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2013,
+        "work": "Kyle Pulver, 'Jump Input Buffering' (blog post)",
+        "note": "Earliest dated technique write-up found, and the earliest appearance of the buffering name for jumps found here. The post existed by 4 April 2013, when a student game-development mailing list recommended it and summarised the idea. The original could not be opened. The mailing list is a weak source, used only to date the post and give its title and gist.",
+        "sources": [
+          {
+            "title": "[Sgdc] Platformer Physics: Jump Input Buffering (Kenny Goff, Stevens SGDC mailing list, 2013-04-04)",
+            "url": "https://lists.stevens.edu/pipermail/sgdc/2013-April/000387.html",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "GameMaker Platformer Jumping Tips (Lisa Brown, Game Developer, 2017-10-05)",
+            "url": "https://www.gamedeveloper.com/design/gamemaker-platformer-jumping-tips",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2014,
+        "work": "Yoann Pignole, 'Platformer controls: how to avoid limpness and rigidity feelings'",
+        "note": "A developer blog post explains that players often press jump slightly before touching the ground and proposes accepting the press when the character is near the ground. It calls this a tolerance and does not use the word buffering.",
+        "sources": [
+          {
+            "title": "Platformer controls: how to avoid limpness and rigidity feelings (Yoann Pignole, Game Developer, 2014-01-03)",
+            "url": "https://www.gamedeveloper.com/design/platformer-controls-how-to-avoid-limpness-and-rigidity-feelings",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2016,
+        "work": "Fasterholdt, Pichlmair and Holmgard, 'You Say Jump, I Say How High?'",
+        "note": "A peer-reviewed paper on jump feel treats the behaviour as a named implementation detail, using the term jump cache.",
+        "sources": [
+          {
+            "title": "You Say Jump, I Say How High? Operationalising the Game Feel of Jumping (Fasterholdt, Pichlmair, Holmgard, DiGRA/FDG 2016)",
+            "url": "https://dl.digra.org/index.php/dl/article/download/771/771",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2017,
+        "work": "Lisa Brown, 'GameMaker Platformer Jumping Tips'",
+        "note": "A tutorial on Game Developer presents jump input buffering as a standard small fix, recommends Pulver's article, and says many student platformers lack it.",
+        "sources": [
+          {
+            "title": "GameMaker Platformer Jumping Tips (Lisa Brown, Game Developer, 2017-10-05)",
+            "url": "https://www.gamedeveloper.com/design/gamemaker-platformer-jumping-tips",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2020,
+        "work": "Celeste; Maddy Thorson's game-feel thread and essay 'Celeste & Forgiveness'",
+        "note": "Thorson lists Jump Buffering as a Celeste technique in the March 2020 thread and later essay, and says these techniques were not invented for the game. The Pichlmair and Johansen survey of November 2020 files it under button caching as a common player support function.",
+        "sources": [
+          {
+            "title": "Celeste & Forgiveness (Maddy Thorson)",
+            "url": "https://maddymakesgames.com/articles/celeste_and_forgiveness/index.html",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Developer of super-difficult & high-speed masterpiece 2D action game 'Celeste' explains 'points about action' (Gigazine, 2020-03-17)",
+            "url": "https://gigazine.net/gsc_news/en/20200317-celeste-action-feel-things",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Designing Game Feel. A Survey (Pichlmair and Johansen, arXiv 2011.09201, 2020-11-18)",
+            "url": "https://arxiv.org/pdf/2011.09201",
+            "accessed": "2026-11-02"
+          }
+        ]
+      }
+    ],
+    "notes": "Weakest record of the four movement mechanics. No developer statement about any game before 2013 was found, and the Braid point rests on one sentence and one figure in an academic paper written years after the game. Discarded claim, for a reviewer to judge: the same 2016 paper says the Mario game it studied, Super Mario Bros. 3, has a jump cache, which would move this back to 1988. It is not used, because the paper states that its Mario data was taken from Aldrich's tables, and it describes those tables as made by inspecting game memory. That falls under the project's ban on datamined tables. Survey citation mismatch: the 2020 survey attributes the Mario detail to a reference listing Super Mario Bros. 2, while the paper it cites names Super Mario Bros. 3. Braid's date differs between sources, 2009 in the paper and 2008 in the survey; platform versions were not checked. Pulver's post is dated only indirectly, by the mailing-list message of 4 April 2013; the true publication date is unknown but no later than that. Pulver's title may not be the earliest use of the word for jumps: buffering of input in other genres, such as fighting games, was not researched here. Saltsman's 2010 Canabalt article was checked and does not describe accepting a press made before landing. Terms found: jump input buffering, jump buffering, jump cache, button caching, tolerance. Thorson disclaims invention without naming an earlier game."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    },
+    {
+      "engine": "godot",
+      "file": "reference.gd",
+      "test": "reference_test.gd"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what is jump buffering",
+      "a": "It remembers a jump press for a moment, so a press just before landing gives a jump as soon as the character touches the ground, instead of being lost."
+    },
+    {
+      "q": "how long should a jump buffer be",
+      "a": "Start at about 0.12 seconds, roughly seven frames at 60 frames per second. Much longer and the character jumps after the player has changed their mind."
+    },
+    {
+      "q": "why does my buffered jump always go full height",
+      "a": "The game probably only watches for the button being let go, and that happened before the jump started. Tell your AI: after the jump has started, check on every moment of the rise whether the button is still down."
+    },
+    {
+      "q": "how do jump buffering and coyote time work together",
+      "a": "Use one jump decision that looks at both timers, and clear both when the jump starts. Then one press gives one jump, wherever in the two time spans it falls."
+    },
+    {
+      "q": "what do i tell my ai to add jump buffering",
+      "a": "Paste this: Add jump buffering: remember a jump press for 0.12 seconds and jump as soon as the character is on the ground. After the jump has started, check on every moment of the rise whether the button is still down, and shorten the jump if it is not."
+    }
+  ],
+  "provenance": {
+    "method": "Written from the public design writing listed under history and from our own tests, with starting values of our own that come from no game. A forum comment on a tutorial first told us about the quick-press bug, second-hand, but we could not open that page, so it is not a source and what we say here rests only on our own tests.",
+    "noExtractedData": true,
+    "sources": [
+      {
+        "title": "GameMaker Platformer Jumping Tips (Lisa Brown, Game Developer, 2017)",
+        "url": "https://www.gamedeveloper.com/design/gamemaker-platformer-jumping-tips",
+        "accessed": "2026-11-02"
+      }
+    ]
+  },
+  "demo": "jump-buffering"
+}

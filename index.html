@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spielerando examples: playable game mechanics</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fbf8f3; --card: #ffffff; --ink: #1f2142; --ink-2: #4b4e70; --line: #ebe4d8; --blue: #2f62f0; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #12142b; --card: #1a1d3a; --ink: #f3f2fb; --ink-2: #c6c7e3; --line: #272b52; --blue: #7097ff; } }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 ui-rounded, system-ui, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 2rem; margin: 0 0 6px; }
+  p { color: var(--ink-2); margin: 6px 0; }
+  a { color: var(--blue); }
+  input { width: 100%; box-sizing: border-box; margin: 18px 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font: inherit; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+  .demo { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .demo h2 { font-size: 1.05rem; margin: 10px 0 2px; }
+  .screen { position: relative; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #cfe0ff; outline-offset: 3px; }
+  .screen:focus-visible { outline: 3px solid var(--blue); }
+  .screen canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+  button { font: inherit; font-weight: 700; cursor: pointer; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 6px 14px; }
+  .screen button { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--blue); border-color: var(--blue); color: #fff; padding: 10px 20px; }
+  .pads { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .pads button { border-radius: 10px; min-width: 44px; min-height: 40px; touch-action: none; user-select: none; }
+  .pads button.held { background: var(--blue); color: #fff; }
+  .state { display: inline-block; margin-top: 8px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: .85rem; }
+  .state[hidden], .demo[hidden] { display: none; }
+  kbd { padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; font: 600 .8rem ui-monospace, monospace; }
+  small { color: var(--ink-2); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Playable game mechanics</h1>
+  <p>Each little game runs the tested code of one blueprint from <a href="https://spielerando.com">spielerando.com</a>. Press Play, then open its folder under <code>demos/</code> and change something.</p>
+  <input id="find" type="search" placeholder="Find a mechanic: jump, inventory, dialogue ..." aria-label="Find a mechanic">
+  <div class="grid" id="demos"></div>
+</main>
+<script type="module" src="/dist/page.js"></script>
+</body>
+</html>

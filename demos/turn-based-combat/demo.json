@@ -1,0 +1,78 @@
+{
+  "slug": "turn-based-combat",
+  "name": "Turn-Based Combat",
+  "model": {
+    "states": [
+      {
+        "id": "setup",
+        "name": "Line-up",
+        "start": true
+      },
+      {
+        "id": "first",
+        "name": "First turn"
+      },
+      {
+        "id": "turn",
+        "name": "Later turn"
+      },
+      {
+        "id": "won",
+        "name": "One side wins",
+        "end": true
+      },
+      {
+        "id": "draw",
+        "name": "Draw",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "setup",
+        "to": "first",
+        "on": "both sides stand"
+      },
+      {
+        "from": "setup",
+        "to": "won",
+        "on": "one side is empty"
+      },
+      {
+        "from": "setup",
+        "to": "draw",
+        "on": "nobody is standing"
+      },
+      {
+        "from": "first",
+        "to": "turn",
+        "on": "attack, guard or wait"
+      },
+      {
+        "from": "first",
+        "to": "won",
+        "on": "last enemy falls"
+      },
+      {
+        "from": "turn",
+        "to": "turn",
+        "on": "next character acts"
+      },
+      {
+        "from": "turn",
+        "to": "first",
+        "on": "round is over"
+      },
+      {
+        "from": "turn",
+        "to": "won",
+        "on": "last enemy falls"
+      },
+      {
+        "from": "turn",
+        "to": "draw",
+        "on": "round limit reached"
+      }
+    ]
+  }
+}

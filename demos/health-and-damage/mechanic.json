@@ -1,0 +1,312 @@
+{
+  "format": "0.1",
+  "id": "gm:health-and-damage",
+  "slug": "health-and-damage",
+  "version": "0.1.0",
+  "name": "Health and Damage",
+  "aliases": [
+    "Hit points",
+    "Health bar",
+    "Life meter",
+    "Damage system"
+  ],
+  "category": "resources",
+  "summary": "Health is a number that hits take away and healing gives back, between zero and a top. Armor trims each hit but never to nothing, and a short protection time after a hit stops one blow from landing many times. At zero the character is down until it is revived.",
+  "spec": {
+    "purpose": "Health tells the player how much more they can take. It turns every enemy and hazard into a price and gives healing a value.",
+    "state": [
+      {
+        "name": "health",
+        "type": "number",
+        "description": "What is left, from zero to maxHealth. Zero means the character is down."
+      },
+      {
+        "name": "protectedFor",
+        "type": "number",
+        "description": "Seconds of protection left after a hit that landed. While it is above zero, new hits are ignored."
+      },
+      {
+        "name": "taken",
+        "type": "number",
+        "description": "What the last tick took off, after armor and never more than was left."
+      },
+      {
+        "name": "healed",
+        "type": "number",
+        "description": "What the last tick gave back, by healing or by a revive."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "maxHealth",
+        "unit": "units",
+        "default": 100,
+        "min": 10,
+        "max": 1000,
+        "why": "How big the full bar is. 100 leaves room to make hits 1 percent or 10 percent of it without fractions."
+      },
+      {
+        "name": "protectionTime",
+        "unit": "s",
+        "default": 0.8,
+        "min": 0,
+        "max": 3,
+        "why": "How long after a landed hit more hits are ignored. Long enough to see what happened and step away, short enough that the player still feels danger. Zero turns it off."
+      },
+      {
+        "name": "armor",
+        "unit": "units",
+        "default": 2,
+        "min": 0,
+        "max": 50,
+        "why": "What is taken off every hit, flat. Small armor matters against small hits and fades against big ones."
+      },
+      {
+        "name": "minDamage",
+        "unit": "units",
+        "default": 1,
+        "min": 0,
+        "max": 10,
+        "why": "The least a real hit does after armor. Above zero, armor can never make a character untouchable. Zero lets strong armor soak up a hit completely."
+      },
+      {
+        "name": "reviveHealth",
+        "unit": "units",
+        "default": 50,
+        "min": 1,
+        "max": 1000,
+        "why": "How much health a revive gives back. Half a bar gives a second chance without wiping out the cost of going down. It is cut to the full bar if that is smaller."
+      }
+    ],
+    "algorithm": "each tick:\n  if health = 0:\n    if revive: health = min(reviveHealth, maxHealth), protectedFor = protectionTime\n    return\n\n  if protectedFor > 0:\n    protectedFor = max(0, protectedFor - dt)        # hits are ignored\n  else if the hit is a number above 0:\n    cost = max(minDamage, hit - armor)\n    taken = min(cost, health)\n    health = health - taken\n    protectedFor = protectionTime if taken > 0 and health > 0 else 0\n\n  if health > 0 and the healing is a number above 0:   # after the hit\n    health = health + min(healing, maxHealth - health)",
+    "invariants": [
+      {
+        "id": "health-stays-in-range",
+        "statement": "Health never drops below zero and never rises above the top, whatever hits and healing arrive."
+      },
+      {
+        "id": "no-overdraw",
+        "statement": "A hit never takes more than what is left, and healing never gives back more than there was room for."
+      },
+      {
+        "id": "armor-never-heals",
+        "statement": "A hit never raises health, however large the armor is."
+      },
+      {
+        "id": "no-hit-during-protection",
+        "statement": "While protection runs, no hit takes anything off."
+      },
+      {
+        "id": "the-fallen-stay-down",
+        "statement": "A character at zero stays at zero until it is revived. Healing and hits change nothing."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Overkill counts as damage dealt",
+        "problem": "A hit of 900 on a character with 3 health left is reported as 900 damage. Score, life steal or a damage number on screen then shows far more than the hit really did.",
+        "fix": "Tell your AI: report what was actually taken off, never more than the health that was left."
+      },
+      {
+        "title": "Armor flips a small hit into healing",
+        "problem": "A hit of 1 against armor 2 comes out as minus 1, and the character gains health from being hit.",
+        "fix": "Tell your AI: after armor, a hit does at least the minimum, and a hit of zero or less does nothing."
+      },
+      {
+        "title": "A hit and a potion in the same moment",
+        "problem": "At 20 health, a hit of 30 and a potion of 30 arrive together. If the potion counts first, the character lives. If the hit counts first, it dies. Without a rule, the result changes between runs.",
+        "fix": "Tell your AI: the hit counts first, then the healing, and a character that is down cannot be healed. Pick one order and keep it."
+      },
+      {
+        "title": "A sliver of health reads as zero",
+        "problem": "After many small hits, 0.0004 health is left. The bar rounds down to 0, yet the character is alive and the player is confused.",
+        "fix": "Tell your AI: show health rounded up, so anyone still alive shows at least 1, and decide being down by the real number."
+      },
+      {
+        "title": "Hits right after getting back up",
+        "problem": "A character revived next to the enemy that dropped it is hit again in the same breath, and goes down in a loop.",
+        "fix": "Tell your AI: start the protection time on a revive, just like after a hit."
+      },
+      {
+        "title": "Strange numbers in a hit",
+        "problem": "A broken formula hands over not-a-number, or an endless value. One such number poisons the health for the rest of the game, and the bar shows nothing.",
+        "fix": "Tell your AI: count a hit or a healing only when it is a real number above zero. Everything else does nothing."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "a-hit-takes-its-damage-minus-armor",
+        "given": "Your character has full health of 100 and armor of 2",
+        "when": "a hit of 30 lands",
+        "then": "health drops to 72 and the game counts 28 as taken"
+      },
+      {
+        "id": "armor-never-turns-a-hit-into-healing",
+        "given": "Armor is larger than the hit",
+        "when": "a hit of 1 lands against armor 2",
+        "then": "health drops by the minimum of 1, and with the minimum set to zero, it does not change at all"
+      },
+      {
+        "id": "health-stops-at-zero",
+        "given": "Your character has 10 health",
+        "when": "a hit of 500 lands",
+        "then": "health is exactly zero, the character is down, and only 10 is counted as taken"
+      },
+      {
+        "id": "protection-ignores-new-hits",
+        "given": "A hit has just landed",
+        "when": "another hit lands right after",
+        "then": "the second hit takes nothing off"
+      },
+      {
+        "id": "protection-ends-on-time",
+        "given": "A hit has just landed and hits keep arriving every moment",
+        "when": "you wait out the protection time",
+        "then": "the next hit lands after the protection time, and not sooner or much later"
+      },
+      {
+        "id": "healing-stops-at-full",
+        "given": "Your character has 95 of 100 health",
+        "when": "healing of 40 arrives",
+        "then": "health stops at exactly 100, and only 5 is counted as healed"
+      },
+      {
+        "id": "the-fallen-cannot-be-healed",
+        "given": "Your character is down at zero health",
+        "when": "healing arrives",
+        "then": "health stays zero and nothing is healed"
+      },
+      {
+        "id": "revive-brings-back-with-protection",
+        "given": "Your character is down",
+        "when": "you revive it and a hit arrives right after",
+        "then": "it stands up with the revive amount of health and the hit takes nothing off"
+      },
+      {
+        "id": "hit-comes-before-potion-in-the-same-tick",
+        "given": "Your character has 10 health",
+        "when": "a hit of 50 and healing of 100 arrive at the same moment",
+        "then": "the hit counts first, the character goes down, and the healing is lost"
+      },
+      {
+        "id": "zero-damage-starts-no-protection",
+        "given": "Your character has full health",
+        "when": "a hit of zero arrives, or a hit that armor soaks up completely",
+        "then": "no protection starts and the next real hit lands"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "healthy",
+        "name": "Open to hits",
+        "start": true
+      },
+      {
+        "id": "protected",
+        "name": "Protected"
+      },
+      {
+        "id": "down",
+        "name": "Down"
+      }
+    ],
+    "moves": [
+      {
+        "from": "healthy",
+        "to": "healthy",
+        "on": "nothing lands"
+      },
+      {
+        "from": "healthy",
+        "to": "protected",
+        "on": "a hit lands"
+      },
+      {
+        "from": "healthy",
+        "to": "down",
+        "on": "the hit is deadly"
+      },
+      {
+        "from": "protected",
+        "to": "protected",
+        "on": "protection goes on"
+      },
+      {
+        "from": "protected",
+        "to": "healthy",
+        "on": "protection ends"
+      },
+      {
+        "from": "down",
+        "to": "down",
+        "on": "stays down"
+      },
+      {
+        "from": "down",
+        "to": "protected",
+        "on": "revived, protected"
+      },
+      {
+        "from": "down",
+        "to": "healthy",
+        "on": "revived, no protection"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "stamina-system",
+        "order": "Run both side by side. Health ends the run, stamina only limits the moves.",
+        "note": "Players read two bars at once. Give them different colors and different speeds, so health feels precious and stamina feels temporary."
+      },
+      {
+        "with": "hunger-and-thirst",
+        "order": "Let hunger and thirst report damage over time, and let health apply it.",
+        "note": "The damage then passes through armor and protection time, unless you send it past them on purpose."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do health points work in games",
+      "a": "A number between zero and a top. Hits take it down, healing brings it back up, and at zero the character is down. Good versions add armor, a short protection time after a hit and a rule for who counts first."
+    },
+    {
+      "q": "how long should invincibility after a hit last",
+      "a": "Start with about 0.8 seconds. Shorter and a single touch can hit many times in a row, longer and the player stops feeling danger."
+    },
+    {
+      "q": "how does armor reduce damage",
+      "a": "A flat amount comes off each hit, with a minimum so that small hits still do something. Flat armor is strong against many small hits and weak against one big hit."
+    },
+    {
+      "q": "what do i tell my ai to add health",
+      "a": "Paste this: Add health from 0 to 100. A hit takes off its damage minus armor 2, but at least 1. After a hit, ignore hits for 0.8 seconds. Healing stops at full. At zero the character is down until revived, and a hit counts before healing."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "health-and-damage"
+}

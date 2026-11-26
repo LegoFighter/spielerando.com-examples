@@ -1,0 +1,351 @@
+{
+  "format": "0.1",
+  "id": "gm:projectiles",
+  "slug": "projectiles",
+  "version": "0.1.0",
+  "name": "Projectiles",
+  "aliases": [
+    "Bullets",
+    "Arrows",
+    "Shots",
+    "Missiles"
+  ],
+  "category": "combat",
+  "summary": "A projectile is a shot that is fired, flies and ends. It leaves at a set speed, may fall in an arc, and ends when it hits its last target, reaches the ground or runs out of time. Look for hits along the whole path of each frame, so fast shots cannot skip a target.",
+  "spec": {
+    "purpose": "Shots let the player hit what is far away, and give the enemy something to dodge. A shot you can see coming, that always hits what it touches, feels fair, and that is what this page is about.",
+    "state": [
+      {
+        "name": "phase",
+        "type": "string",
+        "description": "Where the shot is: ready, flying, spent, landed or fizzled."
+      },
+      {
+        "name": "x, y",
+        "type": "number",
+        "description": "Where the shot is. The ground is at height zero and up is positive."
+      },
+      {
+        "name": "vx, vy",
+        "type": "number",
+        "description": "How fast the shot moves sideways and up, in units per second."
+      },
+      {
+        "name": "age",
+        "type": "number",
+        "description": "Seconds the shot has been in the air."
+      },
+      {
+        "name": "hits",
+        "type": "number[]",
+        "description": "Every target the shot has hit, in the order it hit them."
+      },
+      {
+        "name": "lastHits",
+        "type": "number[]",
+        "description": "The targets hit during the last tick, in order. Hand these to your damage."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "speed",
+        "unit": "units/s",
+        "default": 20,
+        "min": 4,
+        "max": 80,
+        "why": "How fast the shot leaves. Twenty crosses a room in about a second, so the player can see it coming and still has to move to dodge it. Much faster, and the shot is hard to see at all."
+      },
+      {
+        "name": "gravity",
+        "unit": "units/s²",
+        "default": 10,
+        "min": 0,
+        "max": 60,
+        "why": "How fast the shot drops. A gentle arc rewards aiming a little above the target. Zero gives a straight bolt that is easier to aim."
+      },
+      {
+        "name": "lifetime",
+        "unit": "s",
+        "default": 2,
+        "min": 0.2,
+        "max": 10,
+        "why": "How long the shot flies before it fizzles out. Long enough to cross the screen, short enough that missed shots do not pile up."
+      },
+      {
+        "name": "pierce",
+        "unit": "",
+        "default": 0,
+        "min": 0,
+        "max": 5,
+        "why": "How many targets the shot passes through before it stops. Zero means it stops at the first. Piercing is a power the player should earn, so the usual shot has none."
+      },
+      {
+        "name": "radius",
+        "unit": "units",
+        "default": 0.15,
+        "min": 0.02,
+        "max": 1,
+        "why": "Half the width of the shot. It is added to the size of every target, so a near miss that looks like a hit counts as one."
+      }
+    ],
+    "algorithm": "fire (only from ready): vx = speed * cos(aim), vy = speed * sin(aim), flying\n\neach tick while flying:\n  span = the part of dt the shot is still in the air:\n         it stops at the ground (solve the arc exactly) and when lifetime is up\n  cut the span into steps of at most 1/120 s; for each step:\n    new position = position + v * h, minus a drop of gravity * h * h / 2; vy -= gravity * h\n    look for every target the straight path of this step touches (reach = target size + radius)\n      a path that starts inside the target touches it at once\n    take them in the order along the path, never one already hit\n    each one is a hit; if the hits are now more than pierce, the shot is spent where it touched\n  after the steps: if it reached the ground, landed; if its time is up, fizzled\n\nspent, landed and fizzled never move or hit again",
+    "invariants": [
+      {
+        "id": "leaves-at-the-set-speed",
+        "statement": "A shot leaves at exactly its speed, in exactly the aimed direction."
+      },
+      {
+        "id": "never-skips-a-target",
+        "statement": "A shot never goes through a target it touched along its path, however fast it is and however long the frame."
+      },
+      {
+        "id": "once-per-target",
+        "statement": "One shot never hits the same target twice."
+      },
+      {
+        "id": "within-the-pierce",
+        "statement": "A shot never hits more targets than it can pass through plus one, and it is spent exactly when it has hit that many."
+      },
+      {
+        "id": "arc-is-frame-rate-free",
+        "statement": "Where a shot lands, and where it runs out of time, is the same however the time is cut into frames."
+      },
+      {
+        "id": "ends-for-good",
+        "statement": "A shot that has hit its last target, landed or fizzled never moves or hits again."
+      },
+      {
+        "id": "above-the-ground",
+        "statement": "A shot in the air is above the ground and has not used up its time."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A fast shot skips a thin target",
+        "problem": "The game only checks whether the shot overlaps a target where it stands at the end of each frame. A fast shot moves further than the target is wide in one frame and passes straight through it.",
+        "fix": "Tell your AI: check the whole path the shot took during the frame, from where it started to where it ended, and take the first target along that path."
+      },
+      {
+        "title": "A shot that passes through a target hits it again and again",
+        "problem": "A shot that is meant to pass through targets overlaps the same target for many frames and hits it on every one of them, so it does ten times the damage.",
+        "fix": "Tell your AI: remember which targets the shot has hit, and never count the same one twice."
+      },
+      {
+        "title": "A target right in front of the weapon",
+        "problem": "A target stands so close that the shot starts inside it. A check that looks for a shot entering the target never sees it enter, so the shot flies through it without a hit.",
+        "fix": "Tell your AI: a shot that starts a frame inside a target hits it at once, on that frame."
+      },
+      {
+        "title": "An arc that changes with the frame rate",
+        "problem": "The shot is moved by adding a drop on every frame. On a slow machine the arc is flatter and the shot lands further away than on a fast one, so the same shot is a hit on one machine and a miss on another.",
+        "fix": "Tell your AI: work out the position from the time with the exact formula for a falling body, not by adding small steps, so any frame length lands in the same place."
+      },
+      {
+        "title": "The ground or the end of time beats a hit that came first",
+        "problem": "In the frame where a shot reaches the ground or runs out of time, the game ends the shot first and never looks for a target it touched just before. The player sees a clear hit that does nothing.",
+        "fix": "Tell your AI: cut the frame short at the ground or at the end of time, look for hits along that part of the path, and only then end the shot."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "fire-launches-at-the-set-speed",
+        "given": "A shot that is ready",
+        "when": "You fire it level, straight up and at a slant",
+        "then": "It leaves at exactly the set speed in each direction, and only starts to move on the next frame"
+      },
+      {
+        "id": "fire-in-the-air-does-nothing",
+        "given": "A shot that is already flying",
+        "when": "You fire again",
+        "then": "Nothing changes, and a new shot needs a new projectile"
+      },
+      {
+        "id": "arc-does-not-depend-on-frame-rate",
+        "given": "The same shot fired at a slant",
+        "when": "It is played with frames from a fifteenth to a two-hundred-and-fortieth of a second",
+        "then": "It lands in exactly the same place every time"
+      },
+      {
+        "id": "first-target-on-the-path-is-hit",
+        "given": "A straight shot with two targets in its way",
+        "when": "It flies",
+        "then": "It hits the nearer one and stops there"
+      },
+      {
+        "id": "fast-shot-does-not-skip-a-thin-target",
+        "given": "A very fast shot, long frames and a thin target in the way",
+        "when": "It flies",
+        "then": "It hits the target"
+      },
+      {
+        "id": "target-off-the-path-is-missed",
+        "given": "A straight shot and a target well above its path",
+        "when": "It flies",
+        "then": "It hits nothing and fizzles out"
+      },
+      {
+        "id": "point-blank-target-is-hit",
+        "given": "A target that overlaps the point the shot starts from",
+        "when": "The shot is fired",
+        "then": "It hits the target on the first frame it moves"
+      },
+      {
+        "id": "pierce-passes-through-targets",
+        "given": "A shot that can pass through two targets and four targets in a row",
+        "when": "It flies",
+        "then": "It hits the first three in order along its path and is spent at the third"
+      },
+      {
+        "id": "same-target-is-never-hit-twice",
+        "given": "A shot that can pass through three targets and one very large target around its path",
+        "when": "It flies right through the large one",
+        "then": "The large target is hit once"
+      },
+      {
+        "id": "shot-lands-on-the-ground",
+        "given": "A level shot fired from above the ground with gravity on",
+        "when": "It falls",
+        "then": "It lands at height zero, at the place the exact arc gives"
+      },
+      {
+        "id": "shot-fizzles-when-time-is-up",
+        "given": "A straight shot with nothing in its way",
+        "when": "Its time runs out",
+        "then": "It stops after exactly its lifetime, at exactly speed times lifetime away, whatever the frames"
+      },
+      {
+        "id": "hit-beats-the-end-of-time-in-the-same-tick",
+        "given": "A target just inside the shot's reach, and another just beyond it, with long frames",
+        "when": "The shot flies",
+        "then": "It hits the first one and misses the second"
+      },
+      {
+        "id": "hit-beats-the-ground-in-the-same-tick",
+        "given": "A target just before the point where the shot reaches the ground, and long frames",
+        "when": "The shot flies",
+        "then": "It hits the target. Without the target it lands"
+      },
+      {
+        "id": "bad-aim-or-target-is-ignored",
+        "given": "An aim that is not a number, or targets with a broken place or size",
+        "when": "You fire and fly",
+        "then": "The shot is not fired for a bad aim, and broken targets are never hit"
+      },
+      {
+        "id": "ended-shot-stays-ended",
+        "given": "A shot that has hit, landed or fizzled",
+        "when": "You fire again or put a target on it",
+        "then": "Nothing changes"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Ready",
+        "start": true
+      },
+      {
+        "id": "flying",
+        "name": "In flight"
+      },
+      {
+        "id": "spent",
+        "name": "Hit",
+        "end": true
+      },
+      {
+        "id": "landed",
+        "name": "On the ground",
+        "end": true
+      },
+      {
+        "id": "fizzled",
+        "name": "Out of time",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "flying",
+        "on": "is fired"
+      },
+      {
+        "from": "flying",
+        "to": "spent",
+        "on": "hits its last target"
+      },
+      {
+        "from": "flying",
+        "to": "landed",
+        "on": "reaches the ground"
+      },
+      {
+        "from": "flying",
+        "to": "fizzled",
+        "on": "time runs out"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "health-and-damage",
+        "order": "Hand each target in the last hits to the health, one by one.",
+        "note": "A shot only says what it touched. The health decides what that does, including the short protection after a hit."
+      },
+      {
+        "with": "ammo-and-reload",
+        "order": "Check the ammunition before the shot is fired.",
+        "note": "A weapon that fires many shots keeps one projectile for each. The ammunition decides whether a shot is made at all."
+      },
+      {
+        "with": "critical-hits",
+        "order": "Roll once for each target a shot hits, not once for the shot.",
+        "note": "A shot that passes through four targets can crit on one and not the others. A single roll for the whole shot makes all or none of them crits."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add shooting projectiles",
+      "a": "Paste this: Add projectiles: a shot leaves at twenty units a second in the aimed direction and falls with a little gravity. Every frame, look for targets along the whole path the shot took, not where it ends up, and hit the nearest first. It ends when it hits its last target, reaches the ground or has flown two seconds. Never hit the same target twice. Work out the arc from the time, not by adding small steps."
+    },
+    {
+      "q": "why do fast bullets go through enemies",
+      "a": "The game checks for an overlap only where the bullet is at the end of each frame. A fast bullet moves further than the enemy is wide in one frame. Check the whole path of the frame instead."
+    },
+    {
+      "q": "how do i make a piercing shot without hitting an enemy ten times",
+      "a": "Keep a list of the enemies the shot has hit, and skip any that are on it. Then set how many it may pass through and end the shot when it has hit one more than that."
+    },
+    {
+      "q": "why does my arrow land in a different place on slower computers",
+      "a": "Because the drop is added on every frame, and fewer frames give a flatter arc. Work out the position from the time with the formula for a falling body, and every machine lands in the same place."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "projectiles"
+}

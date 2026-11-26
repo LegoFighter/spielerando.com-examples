@@ -1,0 +1,73 @@
+{
+  "slug": "difficulty-settings",
+  "name": "Difficulty Settings",
+  "model": {
+    "states": [
+      {
+        "id": "relaxed",
+        "name": "Relaxed"
+      },
+      {
+        "id": "normal",
+        "name": "Normal",
+        "start": true
+      },
+      {
+        "id": "hard",
+        "name": "Hard"
+      },
+      {
+        "id": "locked",
+        "name": "Locked in",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "relaxed",
+        "to": "normal",
+        "on": "picks normal"
+      },
+      {
+        "from": "relaxed",
+        "to": "hard",
+        "on": "picks hard"
+      },
+      {
+        "from": "normal",
+        "to": "relaxed",
+        "on": "picks relaxed"
+      },
+      {
+        "from": "normal",
+        "to": "hard",
+        "on": "picks hard"
+      },
+      {
+        "from": "hard",
+        "to": "relaxed",
+        "on": "picks relaxed"
+      },
+      {
+        "from": "hard",
+        "to": "normal",
+        "on": "picks normal"
+      },
+      {
+        "from": "relaxed",
+        "to": "locked",
+        "on": "locks the choice"
+      },
+      {
+        "from": "normal",
+        "to": "locked",
+        "on": "locks the choice"
+      },
+      {
+        "from": "hard",
+        "to": "locked",
+        "on": "locks the choice"
+      }
+    ]
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "slug": "dynamic-difficulty",
+  "name": "Dynamic Difficulty",
+  "model": {
+    "states": [
+      {
+        "id": "settling",
+        "name": "Gathering results",
+        "start": true
+      },
+      {
+        "id": "watching",
+        "name": "Watching"
+      },
+      {
+        "id": "easiest",
+        "name": "At the easiest"
+      },
+      {
+        "id": "hardest",
+        "name": "At the hardest"
+      }
+    ],
+    "moves": [
+      {
+        "from": "settling",
+        "to": "watching",
+        "on": "enough results"
+      },
+      {
+        "from": "settling",
+        "to": "easiest",
+        "on": "enough, at the floor"
+      },
+      {
+        "from": "settling",
+        "to": "hardest",
+        "on": "enough, at the ceiling"
+      },
+      {
+        "from": "watching",
+        "to": "settling",
+        "on": "changes, or returns"
+      },
+      {
+        "from": "easiest",
+        "to": "settling",
+        "on": "toughens, or returns"
+      },
+      {
+        "from": "hardest",
+        "to": "settling",
+        "on": "eases, or returns"
+      }
+    ]
+  }
+}

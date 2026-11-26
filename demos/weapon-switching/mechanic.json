@@ -1,0 +1,121 @@
+{
+  "format": "0.1",
+  "id": "gm:weapon-switching",
+  "slug": "weapon-switching",
+  "version": "0.1.0",
+  "name": "Weapon Switching",
+  "aliases": ["Weapon swap", "Weapon wheel", "Quick swap"],
+  "category": "combat",
+  "summary": "Weapon switching lets a character carry several weapons and change between them. A change takes time: the old weapon is put away, then the new one is drawn, and nothing can attack meanwhile. Each weapon keeps its own wait after an attack, so swapping away and back never skips it.",
+  "spec": {
+    "purpose": "Carrying several weapons gives the player choices in the middle of a fight, and the time a swap takes makes each choice cost something.",
+    "state": [
+      { "name": "phase", "type": "ready | lowering | raising | bare", "description": "Where the character is: weapon ready, putting one away, drawing one, or with empty hands." },
+      { "name": "current", "type": "number", "description": "The slot of the weapon in hand, being put away, or being drawn." },
+      { "name": "target", "type": "number", "description": "The slot being switched to. The same as current when no switch is under way." },
+      { "name": "timer", "type": "number", "description": "Time left in putting away or drawing, in seconds." },
+      { "name": "queued", "type": "number | null", "description": "A request made while a weapon is drawn, waiting until it is ready." },
+      { "name": "cooldowns", "type": "number[]", "description": "The wait left before each weapon can attack again, in seconds." },
+      { "name": "attacked", "type": "boolean", "description": "The character attacked during the last tick." }
+    ],
+    "parameters": [
+      { "name": "slots", "unit": "", "default": 3, "min": 2, "max": 6, "why": "How many weapons the character can carry. Three is enough to choose between and few enough to remember." },
+      { "name": "lowerTime", "unit": "s", "default": 0.2, "min": 0.05, "max": 1, "why": "Time to put the weapon in hand away. Short, because the player has already decided." },
+      { "name": "raiseTime", "unit": "s", "default": 0.35, "min": 0.05, "max": 1.5, "why": "Time to draw the new weapon. The longer half of a swap, so the wait is felt before the new weapon can be used." },
+      { "name": "attackTime", "unit": "s", "default": 0.5, "min": 0.1, "max": 2, "why": "The wait after an attack before the same weapon can attack again. Shorter than a full swap, so a swap is a real cost but not a punishment." }
+    ],
+    "algorithm": "each tick, every weapon's wait goes down by dt (never below 0). Then, from the phase the tick began in:\n  ready:\n    if the weapon in hand is gone: phase = bare\n    attacked = attack pressed and this weapon's wait was already 0\n    if attacked: this weapon's wait = attackTime\n    want = the slot asked for, or the waiting request\n    if want is a different weapon you own: phase = lowering, target = want, timer = lowerTime\n  lowering:\n    a new request changes target (a step goes on from target, not from current)\n    timer -= dt, and at zero:\n      if target is still owned: current = target, phase = raising, timer = raiseTime\n      else: phase = bare\n  raising:\n    if the weapon is gone: phase = bare\n    a request is remembered in queued (asking for the weapon in hand clears it)\n    timer -= dt, and at zero: phase = ready\n  bare:\n    pick the slot asked for or the lowest slot you own: phase = raising, timer = raiseTime\n\nstepping: from a slot, go next or previous, skip empty slots, wrap around, never answer with the same slot",
+    "invariants": [
+      { "id": "the-weapon-in-hand-is-a-real-slot", "statement": "The weapon in hand and the weapon being switched to are always one of the slots, never beyond them." },
+      { "id": "attacks-need-a-ready-weapon", "statement": "An attack only comes from a weapon that is fully drawn, owned, and past its own wait." },
+      { "id": "a-switch-never-shortens-a-wait", "statement": "Switching never gives a weapon a shorter wait than it already had. Waits only go down with time." },
+      { "id": "waits-stay-in-range", "statement": "Every weapon's wait stays between zero and the attack time." }
+    ],
+    "edgeCases": [
+      {
+        "title": "Swapping to skip the wait",
+        "problem": "If the wait after an attack belongs to the character instead of the weapon, or is reset by a swap, the player can attack, swap away and back, and attack again, getting around the pace the weapon was meant to have.",
+        "fix": "Tell your AI: keep the wait on each weapon. A swap does not change it, and it keeps running while the weapon is put away."
+      },
+      {
+        "title": "Empty slots",
+        "problem": "Stepping to the next weapon can land on an empty slot, so the player puts away a weapon, draws nothing, and stands with empty hands.",
+        "fix": "Tell your AI: when stepping, skip empty slots and wrap around. Asking for an empty slot directly does nothing."
+      },
+      {
+        "title": "Stepping quickly",
+        "problem": "If each step counts from the weapon in hand, two quick presses to go two weapons along end on the first one, and a mouse wheel that scrolls fast feels broken.",
+        "fix": "Tell your AI: while a switch is under way, step on from the weapon being switched to."
+      },
+      {
+        "title": "A weapon taken away",
+        "problem": "If the weapon in hand is dropped, stolen or used up, the game keeps pointing at a slot that holds nothing, and the character attacks with a weapon that is not there.",
+        "fix": "Tell your AI: if the weapon in hand is gone, go to empty hands that same tick, then draw the lowest slot that has a weapon."
+      },
+      {
+        "title": "An attack and a swap in the same moment",
+        "problem": "If the swap is handled first, the attack the player pressed is thrown away. If both are mixed up, the weapon might attack and be put away halfway through.",
+        "fix": "Tell your AI: decide from how the tick began. The attack goes out first, and then the swap starts."
+      }
+    ],
+    "conformance": [
+      { "id": "switching-takes-time-and-the-new-weapon-is-then-in-hand", "given": "Your character holds the weapon in slot 0", "when": "Ask for slot 2", "then": "After about 0.55 seconds, 0.2 to put away and 0.35 to draw, slot 2 is in hand and ready" },
+      { "id": "no-attack-while-switching", "given": "Your character is switching weapons", "when": "Press attack all the time", "then": "No attack comes until the new weapon is ready" },
+      { "id": "an-attack-starts-the-weapons-own-wait", "given": "Your character holds a ready weapon", "when": "Press attack twice at once, and then again after 0.5 seconds", "then": "Only the first and the last press attack" },
+      { "id": "switching-away-and-back-does-not-skip-the-wait", "given": "Your weapon in slot 0 has just attacked and its wait is 3 seconds", "when": "Switch to slot 1 and back to slot 0", "then": "Slot 0 is ready again, but its wait has only gone down by the time that passed, and attacking is still refused" },
+      { "id": "stepping-skips-empty-slots-and-wraps-around", "given": "Slot 1 is empty and slots 0 and 2 hold weapons", "when": "Step to the next weapon from slot 0, and from slot 2", "then": "The first step goes to slot 2 and the second wraps around to slot 0" },
+      { "id": "quick-steps-go-on-from-where-the-last-one-pointed", "given": "Your character holds slot 0", "when": "Step to the next weapon twice in a row, quickly", "then": "The character ends with slot 2 in hand, not slot 1" },
+      { "id": "asking-for-the-weapon-in-hand-does-nothing", "given": "Your character holds slot 0", "when": "Ask for slot 0", "then": "Nothing happens" },
+      { "id": "an-empty-or-unknown-slot-cannot-be-chosen", "given": "Slot 1 is empty", "when": "Ask for slot 1, for a slot that does not exist, or for a slot below zero", "then": "Nothing happens each time" },
+      { "id": "losing-the-weapon-in-hand-empties-the-hands-and-the-next-one-is-drawn", "given": "Your character holds slot 0, and the weapon is taken away while slots 1 and 2 hold weapons", "when": "Wait a moment", "then": "The hands are empty first, then the lowest slot with a weapon is drawn" },
+      { "id": "a-request-while-drawing-waits-its-turn", "given": "Your character is drawing slot 1", "when": "Ask for slot 2", "then": "The request waits, slot 1 gets ready, and then the swap to slot 2 starts" },
+      { "id": "asking-for-the-weapon-being-drawn-cancels-the-waiting-request", "given": "Your character is drawing slot 1 and a request for slot 2 is waiting", "when": "Ask for slot 1", "then": "The waiting request is gone" },
+      { "id": "an-attack-and-a-request-in-one-tick-are-the-attack-first", "given": "Your character holds a ready weapon", "when": "Press attack and ask for another slot in the same moment", "then": "The weapon attacks, starts its wait, and the swap begins" },
+      { "id": "the-weapon-being-drawn-can-be-lost-at-once", "given": "Your character is drawing slot 1", "when": "The weapon in slot 1 is taken away", "then": "The character has empty hands" }
+    ]
+  },
+  "model": {
+    "states": [
+      { "id": "ready", "name": "Weapon ready", "start": true },
+      { "id": "lowering", "name": "Putting away" },
+      { "id": "raising", "name": "Drawing" },
+      { "id": "bare", "name": "Empty hands" }
+    ],
+    "moves": [
+      { "from": "ready", "to": "lowering", "on": "switch asked for" },
+      { "from": "lowering", "to": "raising", "on": "old weapon is away" },
+      { "from": "raising", "to": "ready", "on": "new weapon is drawn" },
+      { "from": "ready", "to": "bare", "on": "weapon is lost" },
+      { "from": "lowering", "to": "bare", "on": "target is lost" },
+      { "from": "raising", "to": "bare", "on": "weapon is lost" },
+      { "from": "bare", "to": "raising", "on": "a weapon is drawn" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "ammo-and-reload", "order": "Stop a reload when the weapon is put away.", "note": "Decide whether the reload starts again or carries on from where it was when the weapon returns. Either is fine, but the swap should never finish a reload for free." },
+      { "with": "hotbar", "order": "", "note": "The slots here can be the bar's slots. Keep the numbers the player presses and the slots the weapons sit in as one list." },
+      { "with": "equipment-slots", "order": "", "note": "An equipped weapon is one the character owns. Let the equipment list tell this mechanic which slots are filled." }
+    ],
+    "conflictsWith": [
+      { "with": "combo-system", "issue": "A chain in the middle of a combo wants the same weapon for the next hit, and a swap throws the chain away.", "resolution": "Refuse a swap while a chain is under way, or end the chain when a swap starts, and say which in the game." }
+    ],
+    "variants": []
+  },
+  "history": { "earliestDocumented": null, "timeline": [], "notes": "Where this mechanic comes from has not been researched yet." },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "what do i tell my ai to add weapon switching", "a": "Paste this: Add weapon switching with three slots. Switching puts the old weapon away for 0.2 seconds and draws the new one for 0.35 seconds, with no attacks meanwhile. Each weapon keeps its own 0.5 second wait after an attack, and a swap never resets it. Stepping skips empty slots and wraps around, and quick steps go on from the weapon being switched to." },
+    { "q": "how long should a weapon swap take", "a": "A little over half a second is a good start. Under a quarter of a second makes swapping free, and over a second makes players stick to one weapon." },
+    { "q": "should each weapon have its own cooldown", "a": "Yes. If the wait belongs to the character, a swap can be used to skip it, and if a swap resets it, swapping becomes a way to attack faster." },
+    { "q": "what happens when the weapon in hand is lost", "a": "The hands go empty that same moment and the lowest slot with a weapon is drawn. Pointing at a slot with nothing in it leads to attacks with a weapon that is not there." }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "weapon-switching"
+}

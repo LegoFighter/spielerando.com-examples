@@ -1,0 +1,419 @@
+{
+  "format": "0.1",
+  "id": "gm:dodge-roll",
+  "slug": "dodge-roll",
+  "version": "0.1.0",
+  "name": "Dodge Roll",
+  "aliases": [
+    "Roll",
+    "Evade roll",
+    "Roll dodge"
+  ],
+  "category": "movement",
+  "summary": "A dodge roll is a quick roll in the pushed direction that cannot be hurt for the middle part of it, leaving an open start and an open end. Measure the window in seconds, check hits against the whole tick, and ignore presses during the roll and the wait after it.",
+  "spec": {
+    "purpose": "A quick roll that makes the character untouchable for part of it. It lets the player slip through an attack by timing, not by blocking, and the open start and end of the roll are what keep it a risk instead of a free pass.",
+    "state": [
+      {
+        "name": "phase",
+        "type": "string",
+        "description": "Where the character is: ready, startup, evading, recovery, tired or hurt."
+      },
+      {
+        "name": "x",
+        "type": "number",
+        "description": "The character's place."
+      },
+      {
+        "name": "facing, dir",
+        "type": "number",
+        "description": "The way the character looks, and the way the current roll goes: 1 right, -1 left."
+      },
+      {
+        "name": "t",
+        "type": "number",
+        "description": "Seconds into the current roll."
+      },
+      {
+        "name": "timer",
+        "type": "number",
+        "description": "Time left in the wait after a roll or in the stun after a hit, s."
+      },
+      {
+        "name": "hurtCount, dodgedCount",
+        "type": "number",
+        "description": "How many hits hurt, and how many the protection took."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "rollTime",
+        "unit": "s",
+        "default": 0.5,
+        "min": 0.2,
+        "max": 1.2,
+        "why": "How long the whole roll takes. Half a second is long enough to read and short enough to chain with the fight."
+      },
+      {
+        "name": "rollDistance",
+        "unit": "units",
+        "default": 4,
+        "min": 1,
+        "max": 10,
+        "why": "How far the whole roll goes. About one body length and a half past the danger is the most a player can use."
+      },
+      {
+        "name": "protectStart",
+        "unit": "",
+        "default": 0.12,
+        "min": 0.05,
+        "max": 0.4,
+        "why": "Where in the roll the protection begins, as a share of the roll. A short open start, about a tenth, makes the player press a little early instead of at the last moment."
+      },
+      {
+        "name": "protectEnd",
+        "unit": "",
+        "default": 0.65,
+        "min": 0.5,
+        "max": 0.9,
+        "why": "Where in the roll the protection ends, as a share of the roll. It stays under nine tenths, so there is always an open end where the character can be hit."
+      },
+      {
+        "name": "cooldownTime",
+        "unit": "s",
+        "default": 0.3,
+        "min": 0.05,
+        "max": 2,
+        "why": "The wait after a roll before the next one. It stops rolling again and again from being a way to stay safe."
+      },
+      {
+        "name": "hurtTime",
+        "unit": "s",
+        "default": 0.4,
+        "min": 0.1,
+        "max": 1.5,
+        "why": "How long a hit stuns the character. Hits during the stun are not counted again, which gives the player a moment to recover."
+      }
+    ],
+    "algorithm": "each tick (decided from how the tick began):\n  ready:\n    if hit: hurt        # a hit and a press in the same tick are a hit\n    else if pressed: start the roll, dir = held direction or facing, t = 0\n  tired: if hit: hurt, else count the wait down and become ready at zero\n  hurt:  count the stun down and become ready at zero      # hits are not counted again\n  rolling:\n    t0 = t, t1 = min(t + dt, rollTime)\n    if hit:\n      protected = t0 < protectEnd * rollTime and t1 > protectStart * rollTime\n      if not protected: hurt, the roll stops\n      else: count a dodge\n    x += dir * rollDistance * (covered(t1 / rollTime) - covered(t0 / rollTime))\n    if t1 = rollTime: tired, wait = cooldownTime\n    else: startup if t1 is before protectStart, evading before protectEnd, else recovery\n\ncovered(u) = 1 - (1 - u)^2        # fast at first, slow at the end, adds up to 1",
+    "invariants": [
+      {
+        "id": "protected-only-in-the-window",
+        "statement": "A hit during the roll is taken by the protection only if the protected window overlaps the tick it landed in."
+      },
+      {
+        "id": "roll-has-open-ends",
+        "statement": "Every roll has a part at the start and a part at the end where the character can be hit."
+      },
+      {
+        "id": "fixed-distance",
+        "statement": "A finished roll covers exactly the roll distance, however long the ticks are, and never more."
+      },
+      {
+        "id": "no-overlap",
+        "statement": "A new roll never starts during a roll, the wait after it, or a stun."
+      },
+      {
+        "id": "one-hit-one-count",
+        "statement": "A hit is counted once, as hurt or as dodged, and hits during the stun are not counted."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The protection counts ticks",
+        "problem": "A protected window of a fixed number of ticks is twice as long on a game running at half the speed, so the game is easier on a slow machine.",
+        "fix": "Tell your AI: measure the window in seconds, as a share of the roll."
+      },
+      {
+        "title": "A long tick steps over the window",
+        "problem": "A slow frame can go from before the window to after it in one tick. A check that only asks whether the roll is protected right now sees nothing, and the hit hurts although the player rolled in time.",
+        "fix": "Tell your AI: ask whether the window overlaps anything the tick covered, from where the roll was to where it is."
+      },
+      {
+        "title": "A hit and a press in the same tick",
+        "problem": "If the roll starts first, the hit meets a character that is already rolling and may be taken. The player feels they were hit by an attack that came after they pressed, so it feels like the game decides at random.",
+        "fix": "Tell your AI: decide from how the tick began. A hit in a tick where the character was not yet rolling is a hit, whatever was pressed."
+      },
+      {
+        "title": "Protected from first to last",
+        "problem": "A roll that cannot be hurt for its whole length is a free pass. The player rolls through everything and the fight stops being about timing.",
+        "fix": "Tell your AI: leave an open start and an open end. The protected window covers only the middle part of the roll."
+      },
+      {
+        "title": "Hits during the stun",
+        "problem": "If every hit counts, a stunned character takes a hit from each tick of a long attack and goes down at once.",
+        "fix": "Tell your AI: do not count a new hit while the character is stunned, and make the stun long enough to get away."
+      },
+      {
+        "title": "A press during the wait",
+        "problem": "A press that is lost during the wait after a roll feels like a missed input, and one that is remembered fires later when the danger has changed.",
+        "fix": "Tell your AI: decide on purpose. Here a press during a roll, the wait or a stun is ignored. If you want it remembered, keep it for only a few hundredths of a second."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "roll-covers-the-roll-distance",
+        "given": "Your character stands ready",
+        "when": "Roll right and wait for the roll to end",
+        "then": "The character has moved exactly the roll distance"
+      },
+      {
+        "id": "roll-goes-the-way-the-player-pushed",
+        "given": "Your character stands ready",
+        "when": "Roll once while pushing left and once while pushing right",
+        "then": "Each roll goes the way it was pushed"
+      },
+      {
+        "id": "roll-with-no-direction-goes-the-way-it-faces",
+        "given": "Your character was looking left and stands still",
+        "when": "Roll without pushing anywhere",
+        "then": "The character rolls left"
+      },
+      {
+        "id": "roll-slows-towards-the-end",
+        "given": "Your character is rolling",
+        "when": "Half the roll's time has passed",
+        "then": "It has covered more than half the distance"
+      },
+      {
+        "id": "hit-during-the-protected-window-does-no-harm",
+        "given": "Your character is in the middle of a roll",
+        "when": "An attack reaches it",
+        "then": "The hit does no harm and is counted as dodged"
+      },
+      {
+        "id": "hit-before-the-window-hurts",
+        "given": "Your character has just started to roll",
+        "when": "An attack reaches it before the protection begins",
+        "then": "The character is hurt"
+      },
+      {
+        "id": "hit-after-the-window-hurts",
+        "given": "Your character is at the end of a roll, after the protection",
+        "when": "An attack reaches it",
+        "then": "The character is hurt"
+      },
+      {
+        "id": "hit-while-ready-hurts",
+        "given": "Your character stands ready",
+        "when": "An attack reaches it",
+        "then": "The character is hurt"
+      },
+      {
+        "id": "hit-and-press-in-one-tick-is-a-hit",
+        "given": "Your character stands ready",
+        "when": "An attack lands on the same tick that you press roll",
+        "then": "The character is hurt and does not roll"
+      },
+      {
+        "id": "hurt-cancels-the-roll",
+        "given": "Your character is at the start of a roll",
+        "when": "It is hurt",
+        "then": "The roll stops where it is"
+      },
+      {
+        "id": "press-during-a-roll-does-nothing",
+        "given": "Your character is rolling right",
+        "when": "Press roll while pushing left",
+        "then": "The roll goes on unchanged"
+      },
+      {
+        "id": "press-during-the-cooldown-does-nothing",
+        "given": "Your character has just finished a roll",
+        "when": "Press roll at once",
+        "then": "Nothing happens"
+      },
+      {
+        "id": "roll-works-again-after-the-cooldown",
+        "given": "Your character has finished a roll",
+        "when": "The wait runs out and you press roll",
+        "then": "A new roll starts"
+      },
+      {
+        "id": "hit-while-hurt-is-not-counted-again",
+        "given": "Your character is stunned by a hit",
+        "when": "Another attack reaches it",
+        "then": "Only the first hit is counted"
+      },
+      {
+        "id": "hurt-wears-off",
+        "given": "Your character is stunned",
+        "when": "The stun time runs out",
+        "then": "The character is ready again"
+      },
+      {
+        "id": "long-tick-cannot-step-over-the-protected-window",
+        "given": "The game runs a very slow tick that covers a whole protected window",
+        "when": "An attack lands in that tick",
+        "then": "The protection takes the hit"
+      },
+      {
+        "id": "roll-distance-does-not-depend-on-frame-rate",
+        "given": "The game runs at 15, 30, 60, 144 and 240 ticks a second in turn",
+        "when": "Roll once at each rate",
+        "then": "Every roll covers the same distance"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Ready",
+        "start": true
+      },
+      {
+        "id": "startup",
+        "name": "Open start"
+      },
+      {
+        "id": "evading",
+        "name": "Protected"
+      },
+      {
+        "id": "recovery",
+        "name": "Open end"
+      },
+      {
+        "id": "tired",
+        "name": "Waiting"
+      },
+      {
+        "id": "hurt",
+        "name": "Hurt"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "startup",
+        "on": "presses roll"
+      },
+      {
+        "from": "ready",
+        "to": "hurt",
+        "on": "is hit"
+      },
+      {
+        "from": "startup",
+        "to": "evading",
+        "on": "protection begins"
+      },
+      {
+        "from": "startup",
+        "to": "hurt",
+        "on": "hit before protection"
+      },
+      {
+        "from": "evading",
+        "to": "recovery",
+        "on": "protection ends"
+      },
+      {
+        "from": "startup",
+        "to": "recovery",
+        "on": "slow tick skips window"
+      },
+      {
+        "from": "startup",
+        "to": "tired",
+        "on": "a slow tick ends the roll"
+      },
+      {
+        "from": "evading",
+        "to": "tired",
+        "on": "a slow tick ends the roll"
+      },
+      {
+        "from": "recovery",
+        "to": "tired",
+        "on": "roll ends"
+      },
+      {
+        "from": "recovery",
+        "to": "hurt",
+        "on": "hit after protection"
+      },
+      {
+        "from": "tired",
+        "to": "ready",
+        "on": "wait is over"
+      },
+      {
+        "from": "tired",
+        "to": "hurt",
+        "on": "is hit"
+      },
+      {
+        "from": "hurt",
+        "to": "ready",
+        "on": "stun wears off"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "stamina-system",
+        "order": "Check the cost at the press, before the roll starts.",
+        "note": "A roll is the classic thing to pay for with a bar. Refuse the roll when the bar cannot pay, so it never starts without protection."
+      },
+      {
+        "with": "combo-system",
+        "order": "Let a hit cancel the combo, and let a roll cancel only the recovery part of an attack.",
+        "note": "If a roll can cancel any attack at once, the player never has to commit. Allow it only late in an attack."
+      },
+      {
+        "with": "dash",
+        "order": "",
+        "note": "A game can have both, but they compete for the same button and the same purpose. Give them clearly different jobs, one for avoiding hits and one for covering ground."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "jump-buffering",
+        "issue": "A remembered press from before could start a roll the moment a stun ends, and the player rolls although they no longer meant to.",
+        "resolution": "Keep the memory of a press very short, and throw it away when a hit stuns the character."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i add a dodge roll with invincibility frames",
+      "a": "Paste this: Add a dodge roll: on a press, roll in the pushed direction for half a second. Make the character unhurtable only for the middle part, leaving an open start and an open end. Check hits against the whole tick, and ignore presses during the roll and the wait after it."
+    },
+    {
+      "q": "how long should dodge roll invincibility last",
+      "a": "Start with about a quarter of a second inside a half-second roll. Less is hard to use and more makes the player safe, so the fight stops being about timing."
+    },
+    {
+      "q": "why does my dodge roll sometimes not save me",
+      "a": "Either the hit came in the open start or end of the roll, or a slow frame stepped over the short protected window. Check the window against everything the tick covered."
+    },
+    {
+      "q": "what should happen if i press roll and get hit on the same frame",
+      "a": "The hit wins. The tick is decided from how it began, and the character was not yet rolling. That is the same on every machine, so it never feels random."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "dodge-roll"
+}

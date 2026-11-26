@@ -1,0 +1,370 @@
+{
+  "format": "0.1",
+  "id": "gm:skill-tree",
+  "slug": "skill-tree",
+  "version": "0.1.0",
+  "name": "Skill Tree",
+  "aliases": [
+    "Talent tree",
+    "Ability tree",
+    "Progression tree",
+    "Perk tree"
+  ],
+  "category": "progression",
+  "summary": "A skill tree lets players spend points on skills, and each skill can need others first. Every choice opens up later ones. What usually goes wrong is taking points back: only allow it if every skill that stays still has what it needs. Have your AI check the tree for loops and missing skills.",
+  "spec": {
+    "purpose": "A skill tree lets players decide what their character becomes, and each choice opens up later ones. That gives them something to plan for.",
+    "state": [
+      {
+        "name": "tree",
+        "type": "SkillNode[]",
+        "description": "The nodes: id, cost per rank, maximum rank and requirements. It does not change during play."
+      },
+      {
+        "name": "level",
+        "type": "number",
+        "description": "The character's level."
+      },
+      {
+        "name": "points",
+        "type": "number",
+        "description": "Points not yet spent."
+      },
+      {
+        "name": "ranks",
+        "type": "Record<string, number>",
+        "description": "The rank of each node. A node without an entry has rank 0."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "pointsPerLevel",
+        "unit": "",
+        "default": 1,
+        "min": 1,
+        "max": 10,
+        "why": "How many points each level gives. More points fill the tree faster; fewer make each choice matter more."
+      }
+    ],
+    "algorithm": "validate(tree), once:\n  every required node exists\n  every required rank can be reached\n  the requirements contain no cycle\n\nbuy(node):\n  needs rank < maxRank, points >= cost, and every requirement met\n  points -= cost, rank += 1\n\nrefund(node):\n  after = the ranks with this node one lower\n  needs every node with rank above 0 in after to keep its requirements\n  points += cost, rank -= 1\n\nrespec:\n  points += everything tied up in ranks\n  clear all ranks",
+    "invariants": [
+      {
+        "id": "prerequisites-always-hold",
+        "statement": "After every action, every skill the player holds has everything it needs."
+      },
+      {
+        "id": "points-add-up",
+        "statement": "Points to spend plus points in skills always add up to the points earned."
+      },
+      {
+        "id": "ranks-stay-in-range",
+        "statement": "A skill's rank always stays between zero and its maximum."
+      },
+      {
+        "id": "acyclic-tree-can-be-completed",
+        "statement": "With enough points, a player can buy a tree with no mistakes in full."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A refund takes away something another skill needs",
+        "problem": "A player gives back a skill that another skill they keep still needs. They now hold something they could never have bought that way.",
+        "fix": "Tell your AI to refuse a refund if any skill the player keeps would lose what it needs."
+      },
+      {
+        "title": "A spare rank cannot be refunded",
+        "problem": "A simple check refuses every refund as soon as another skill depends on this one, even a third rank when the others need only two.",
+        "fix": "Tell your AI to check requirements against the rank after the refund, not just whether another skill depends on this one."
+      },
+      {
+        "title": "Two skills need each other",
+        "problem": "Neither can ever be bought, and the tree looks fine until a player reaches them.",
+        "fix": "Tell your AI to look for loops in the requirements when the tree loads."
+      },
+      {
+        "title": "A requirement nobody can meet",
+        "problem": "A skill asks for rank 3 of a skill that stops at rank 2. Everything behind it stays closed, and nothing tells you why.",
+        "fix": "Tell your AI to compare each required rank with that skill's maximum when the tree loads."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "buying-spends-the-cost",
+        "given": "You meet a skill's requirements and have enough points",
+        "when": "you buy it",
+        "then": "its rank goes up and the points are spent"
+      },
+      {
+        "id": "cannot-buy-without-the-prerequisite",
+        "given": "A skill whose requirement you do not have yet",
+        "when": "you try to buy it",
+        "then": "nothing changes"
+      },
+      {
+        "id": "prerequisite-rank-must-be-reached",
+        "given": "A skill that needs rank 2 of another",
+        "when": "you try to buy it with that other skill at rank 1, then at rank 2",
+        "then": "it is refused the first time and works the second time"
+      },
+      {
+        "id": "all-prerequisites-are-needed",
+        "given": "A skill with two requirements",
+        "when": "you try to buy it with one met, then with both",
+        "then": "it is refused, then it works"
+      },
+      {
+        "id": "cannot-buy-past-max-rank",
+        "given": "A skill at its highest rank",
+        "when": "you try to buy it again",
+        "then": "nothing changes"
+      },
+      {
+        "id": "cannot-buy-without-points",
+        "given": "Too few points",
+        "when": "you try to buy a skill",
+        "then": "nothing changes"
+      },
+      {
+        "id": "refund-returns-the-cost",
+        "given": "A skill you bought that nothing else depends on",
+        "when": "you give it back",
+        "then": "its rank goes down and the points come back"
+      },
+      {
+        "id": "refund-refused-while-a-node-depends-on-it",
+        "given": "A skill at exactly the rank another skill needs",
+        "when": "you try to give it back",
+        "then": "nothing changes"
+      },
+      {
+        "id": "refund-allowed-above-what-dependants-need",
+        "given": "A skill one rank above what another skill needs",
+        "when": "you give it back",
+        "then": "its rank goes down"
+      },
+      {
+        "id": "respec-returns-everything",
+        "given": "Several skills bought",
+        "when": "you reset the whole tree",
+        "then": "all ranks are gone and all the points are back"
+      },
+      {
+        "id": "validate-finds-cycles-and-unknown-nodes",
+        "given": "Three broken trees: one with a loop, one with an unknown skill and one with an impossible rank",
+        "when": "you ask your AI to show you what the tree check says",
+        "then": "each problem is reported, and a tree with no mistakes reports none"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "locked",
+        "name": "Locked",
+        "start": true
+      },
+      {
+        "id": "open",
+        "name": "Can be bought"
+      },
+      {
+        "id": "owned",
+        "name": "Bought"
+      }
+    ],
+    "moves": [
+      {
+        "from": "locked",
+        "to": "open",
+        "on": "needs are met"
+      },
+      {
+        "from": "open",
+        "to": "locked",
+        "on": "a need is taken back"
+      },
+      {
+        "from": "open",
+        "to": "owned",
+        "on": "first rank bought"
+      },
+      {
+        "from": "owned",
+        "to": "owned",
+        "on": "buy or refund a rank"
+      },
+      {
+        "from": "owned",
+        "to": "open",
+        "on": "last rank back, or reset"
+      },
+      {
+        "from": "owned",
+        "to": "locked",
+        "on": "whole tree reset"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 2000,
+      "work": "Diablo II (Blizzard North)",
+      "note": "Earliest character skill tree we could document. Each class learns skills by spending points along branching trees, with later skills gated by character level and by earlier skills. David Brevik recalls the idea as letting classes choose a path through a tree, borrowed from the research tree of the strategy game Master of Orion.",
+      "sources": [
+        {
+          "title": "How StarCraft and Shower Epiphanies Influenced Diablo 2's Design (David Craddock, Game Developer, 2018; excerpt from Stay Awhile and Listen: Book II)",
+          "url": "https://www.gamedeveloper.com/design/how-starcraft-and-shower-epiphanies-influenced-diablo-2-s-design",
+          "accessed": "2026-11-02"
+        },
+        {
+          "title": "Branching out: How limiting skill choices made Diablo 2 more fun (GamesBeat, 2018; excerpt from Stay Awhile and Listen: Book II)",
+          "url": "https://gamesbeat.com/branching-out-how-limiting-skill-choices-made-diablo-2-more-fun/",
+          "accessed": "2026-11-02"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 1980,
+        "work": "Civilization (board game, Francis Tresham, Hartland Trefoil)",
+        "note": "Precursor, not a skill tree: a technology tree in which advances require earlier advances. It belongs to a civilization, not a character. It is listed because Craddock traces the research tree of Master of Orion back to this game, and Brevik's skill tree idea came from that research tree.",
+        "sources": [
+          {
+            "title": "Civilization (1980 board game), Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Civilization_(1980_board_game)",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "How StarCraft and Shower Epiphanies Influenced Diablo 2's Design (David Craddock, Game Developer, 2018; excerpt from Stay Awhile and Listen: Book II)",
+            "url": "https://www.gamedeveloper.com/design/how-starcraft-and-shower-epiphanies-influenced-diablo-2-s-design",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "How Assassin's Creed Valhalla made a 40-year-old mechanic controversial again (Danny Paez, Inverse, 2020)",
+            "url": "https://www.inverse.com/gaming/how-assassins-creed-valhalla-revamped-a-40-year-old-board-game-mechanic",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2000,
+        "work": "Diablo II (Blizzard North)",
+        "note": "Earliest character skill tree we could document. Each class learns skills by spending points along branching trees, with later skills gated by character level and by earlier skills. David Brevik recalls the idea as letting classes choose a path through a tree, borrowed from the research tree of the strategy game Master of Orion.",
+        "sources": [
+          {
+            "title": "How StarCraft and Shower Epiphanies Influenced Diablo 2's Design (David Craddock, Game Developer, 2018; excerpt from Stay Awhile and Listen: Book II)",
+            "url": "https://www.gamedeveloper.com/design/how-starcraft-and-shower-epiphanies-influenced-diablo-2-s-design",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Branching out: How limiting skill choices made Diablo 2 more fun (GamesBeat, 2018; excerpt from Stay Awhile and Listen: Book II)",
+            "url": "https://gamesbeat.com/branching-out-how-limiting-skill-choices-made-diablo-2-more-fun/",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2001,
+        "work": "Final Fantasy X (Square)",
+        "note": "The Sphere Grid replaces fixed level gains with movement across a fixed board of connected nodes holding stats and abilities. It is a network rather than a strict tree. Sourced from Wikipedia only.",
+        "sources": [
+          {
+            "title": "Final Fantasy X, Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Final_Fantasy_X",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2004,
+        "work": "World of Warcraft (Blizzard Entertainment)",
+        "note": "Talent trees brought the point-spending tree to an MMO. Early beta talents were closer to spell upgrades; the trees that replaced them were modeled on Diablo II, which Blizzard itself confirms.",
+        "sources": [
+          {
+            "title": "WoW Archivist: Strange choices behind WoW's earliest talent trees (Scott Andrews, Engadget, 2012)",
+            "url": "https://www.engadget.com/2012-10-05-wow-archivist-strange-choices-behind-wows-earliest-talent-tree.html",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Diablo II continues to inspire Blizzard 20 years later (Blizzard News, undated, about 2020)",
+            "url": "https://news.blizzard.com/en-us/article/23460551/diablo-ii-continues-to-inspire-blizzard-20-years-later",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Skill Tree (Digital Games Mechanics Wiki, WPI)",
+            "url": "https://dgmiwiki.wpi.edu/mechanic/skill_tree",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2011,
+        "work": "Tom Chilton's GDC talk on World of Warcraft: Cataclysm",
+        "note": "A developer's public account of a skill tree's failure mode: trees grew bloated, many talents were filler, players followed standard builds, and newcomers found the trees intimidating. Blizzard cut them down to viable choices. Reported by Engadget, which paraphrases the talk.",
+        "sources": [
+          {
+            "title": "GDC 2011: Tom Chilton discusses Cataclysm design, talent and zone revamps (Mathew McCurley, Engadget, 2011)",
+            "url": "https://www.engadget.com/2011-03-02-gdc-2011-tom-chilton-discusses-cataclysm-design-talent-and-zon.html",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2013,
+        "work": "Path of Exile (Grinding Gear Games)",
+        "note": "A single large passive tree shared by all classes, each starting from its own point. Grinding Gear Games says a passive tree was already in its late-2008 design document and changed through many iterations before the release.",
+        "sources": [
+          {
+            "title": "Stories from Development: What came from the Original Design? (Bex_GGG, Path of Exile forum, 2018)",
+            "url": "https://pathofexile.com/forum/view-thread/2078068",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Path of Exile, Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Path_of_Exile",
+            "accessed": "2026-11-02"
+          }
+        ]
+      }
+    ],
+    "notes": "Strength of the sources: Diablo II is well documented through Craddock's interviews with the developers, and World of Warcraft through a Blizzard statement. Final Fantasy X rests on Wikipedia only. The timeline opens with a 1980 precursor that comes before the earliest documented point, on purpose: a technology tree is not a character skill tree, and calling it one would stretch the evidence. Source claims of being first: Wikipedia says the Civilization board game 'is also first in incorporating a technology tree', citing Tuur Ghys in Game Studies, a paper that could not be opened. Inverse says it 'is credited as the first board game to introduce the concept of a tech tree'. Craddock separates the two Civilizations: the board game introduced the mechanic, and Sid Meier's Civilization, with which it shares no design relation, popularized it on computers. Inverse also says Blizzard merged Tresham's concept with the RPG genre for Diablo II. Giant Bomb's concept page says only that the Diablo series helped popularize the idea. Other precursors named in sources: Gradius and Mega-Lo-Mania (Inverse; Wikipedia's sentence on Gradius is marked citation needed). Could not document any character skill tree before 2000. Forum claims about Diablo (1996), SaGa and Xanadu appeared only in a search snippet of an RPG Codex thread that returned 403. Prerequisite talents in The Fantasy Trip (1980) appeared only in search snippets, and Wikipedia's page on In the Labyrinth does not cover them, so they are not used. A claim that Rogue or Ultima IV had skill trees came from an unsourced SEO page and is rejected. The strong academic sources could not be opened: Ghys (2012, gamestudies.org refuses HTTPS), Heinimäki's dissertation (2015, Trepo blocks bots, CORE returned 403) and Orava's thesis (2019, Theseus returned 403). Also could not document why Mists of Pandaria replaced the trees. Skill and tree counts are left out on purpose."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do you make a skill tree",
+      "a": "Keep every skill in a list, with its cost, its highest rank and what it needs. One buying rule then works for every skill."
+    },
+    {
+      "q": "what do i tell my ai to add a skill tree",
+      "a": "Paste this: Add a skill tree where each skill has a cost, a highest rank and a list of what it needs, with one buying rule that checks the points, the rank and the requirements."
+    },
+    {
+      "q": "how do i handle refunds in a skill tree",
+      "a": "Work out the ranks as they would be after the refund, then check that every skill the player holds still has what it needs. If one does not, refuse the refund."
+    },
+    {
+      "q": "how do i find problems in a skill tree before release",
+      "a": "Have your AI check it when it loads: every required skill exists, every required rank can be reached, and there are no loops. A tree that passes can then be bought in full."
+    }
+  ],
+  "provenance": {
+    "method": "Written from the public design writing listed under history and from our own code and tests. The example tree and its values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "skill-tree"
+}

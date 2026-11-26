@@ -1,0 +1,95 @@
+{
+  "format": "0.1",
+  "id": "gm:currency-wallet",
+  "slug": "currency-wallet",
+  "version": "0.1.0",
+  "name": "Currency Wallet",
+  "aliases": ["Coin purse", "Money system", "Gold counter", "Coin counter", "Wallet"],
+  "category": "resources",
+  "summary": "A currency wallet holds the player's coins as whole numbers. Earning adds coins up to a limit, and the game is told what did not fit. Buying costs the full price or does not happen. Selling gives back only part of the price, so buying and selling in a loop never makes money.",
+  "spec": {
+    "purpose": "A wallet turns effort into choices. The player earns coins, weighs what to buy, and feels the cost of each choice, so shops, rewards and prices all have a number to work with.",
+    "state": [
+      { "name": "balance", "type": "number", "description": "Whole coins in the wallet, from zero to capacity." },
+      { "name": "full", "type": "boolean", "description": "The wallet is at the limit." },
+      { "name": "earned", "type": "number", "description": "All coins that ever came in, as a running total. It counts only what fit." },
+      { "name": "spent", "type": "number", "description": "All coins that ever went out by buying, as a running total." },
+      { "name": "outcome", "type": "string", "description": "What the last action did: it went through, it was refused for lack of coins, or it was not a usable amount and was ignored." },
+      { "name": "change", "type": "number", "description": "What the last action changed the balance by, positive or negative." },
+      { "name": "lost", "type": "number", "description": "Coins of the last action that did not fit under the limit." }
+    ],
+    "parameters": [
+      { "name": "capacity", "unit": "coins", "default": 9999, "min": 100, "max": 999999, "why": "The most coins the wallet holds. A four-digit limit fits a counter on the screen and is far above what most shops ask. A lower limit makes players spend instead of hoarding." },
+      { "name": "sellRatio", "unit": "share of price", "default": 0.5, "min": 0.1, "max": 1, "why": "The share of an item's price that selling gives back. Half makes a purchase a real commitment. It is never above one, because a higher share would pay the player to buy and sell in a loop." },
+      { "name": "incomeBonus", "unit": "multiplier", "default": 1, "min": 1, "max": 3, "why": "A multiplier on coins earned, for events or upgrades. One means no bonus. It is never below one, because a bonus below one would quietly take coins away." }
+    ],
+    "algorithm": "on every action:\n  held = min(balance, capacity)\n  spend(price):\n    if price is not a finite number above 0: ignored\n    price = round up price\n    if price > held: refused, nothing changes\n    else balance = held - price; spent = spent + price\n  earn(amount) or sell(price):\n    if the amount is not a finite number above 0: ignored\n    whole = round down amount\n    coming = round down whole * incomeBonus (earn) or whole * sellRatio (sell)\n    taken = min(coming, capacity - held)\n    balance = held + taken; earned = earned + taken; lost = coming - taken\n  full = balance >= capacity",
+    "invariants": [
+      { "id": "whole-coins", "statement": "The balance is always a whole number, so no coin is lost or made by rounding." },
+      { "id": "stays-in-bounds", "statement": "The balance never goes below zero or above the limit, whatever the player does." },
+      { "id": "all-or-nothing", "statement": "A purchase costs its full price or does not happen. Nobody pays half." },
+      { "id": "no-loop-profit", "statement": "Buying an item and selling it back never leaves the player with more coins than before." },
+      { "id": "broken-amounts-ignored", "statement": "An amount of zero, below zero, or not a number changes nothing. A negative price never pays the player." },
+      { "id": "nothing-vanishes-unseen", "statement": "Every coin that did not fit under the limit is reported, so the game can keep it." },
+      { "id": "change-adds-up", "statement": "The change an action reports always equals the difference in the balance." }
+    ],
+    "edgeCases": [
+      { "title": "Decimal prices leave dust", "problem": "Prices and rewards with decimals, such as 0.1 and 0.2, do not add up exactly in a computer. The balance ends up a hair off, shows 9.999999 coins, or a price check says 'not enough' when the numbers look equal.", "fix": "Tell your AI: keep all coins as whole numbers. Round a price up and a reward down, so the player never pays less or gets more than the number." },
+      { "title": "Coins vanish at the limit", "problem": "The wallet is nearly full, the player picks up a bag of coins, and the whole bag disappears while only part fits. The player feels robbed.", "fix": "Tell your AI: take only what fits, report how much was left over, and let the game keep the rest of the bag where it lies." },
+      { "title": "Buying and selling in a loop makes money", "problem": "An item sells for as much as it costs, or a rounding step adds one coin, and the player buys and sells over and over until the shop is useless.", "fix": "Tell your AI: selling gives back at most the price paid, rounded down, so every loop loses coins or breaks even." },
+      { "title": "A negative price pays the player", "problem": "A broken shop entry, or a discount that overshoots, gives a price below zero. Spending it adds coins to the wallet instead of taking them.", "fix": "Tell your AI: only spend when the price is a number above zero, and ignore anything else." },
+      { "title": "A half payment goes through", "problem": "The player has 30 coins and an item costs 40. The shop takes the 30 and hands over the item, or leaves the wallet at minus 10.", "fix": "Tell your AI: check the full price first. If the wallet cannot pay it, change nothing and say the purchase was refused." }
+    ],
+    "conformance": [
+      { "id": "earning-adds-coins", "given": "An empty wallet", "when": "the player earns 30 coins", "then": "the wallet holds 30 and the game is told the change was 30" },
+      { "id": "spending-subtracts", "given": "A wallet with 100 coins", "when": "the player buys something for 40", "then": "the wallet holds 60, the game is told the change was minus 40, and 40 count as spent" },
+      { "id": "cannot-spend-more-than-held", "given": "A wallet with 30 coins", "when": "the player tries to buy something for 40", "then": "the purchase is refused and the wallet still holds 30" },
+      { "id": "exact-price-empties-the-wallet", "given": "A wallet with 40 coins", "when": "the player buys something for exactly 40", "then": "the purchase goes through and the wallet is empty" },
+      { "id": "cap-stops-earning", "given": "A wallet with 9990 coins and a limit of 9999", "when": "the player earns 50", "then": "the wallet holds exactly 9999, only 9 count as earned, and the game is told that 41 did not fit" },
+      { "id": "bonus-rounds-down", "given": "A bonus of one and a half times", "when": "the player earns 5 coins, and then in a fresh wallet 1 coin", "then": "the first gives 7 coins, not 7.5, and the second gives 1" },
+      { "id": "sell-returns-part-of-the-price", "given": "A sell share of one half", "when": "the player sells an item that cost 25, and then one that cost 100", "then": "the first gives back 12 coins, rounded down, and the second gives back 50" },
+      { "id": "buy-and-sell-never-profits", "given": "A wallet with 1000 coins and any sell share up to one", "when": "the player buys an item and sells it straight back", "then": "the wallet holds no more than 1000, for every price tried" },
+      { "id": "broken-amounts-do-nothing", "given": "A wallet with 30 coins", "when": "an amount of zero, minus 5, not a number or endless is used to earn, spend or sell, or an amount below one whole coin is used to earn or sell", "then": "the wallet still holds 30 and the action is marked as ignored" },
+      { "id": "fractional-price-rounds-up", "given": "A wallet with 100 coins", "when": "the player buys something priced at 9.5", "then": "the wallet holds 90, because the price was rounded up to 10, and with only 10 coins a price of 10.2 is refused" }
+    ]
+  },
+  "model": {
+    "states": [
+      { "id": "empty", "name": "Empty", "start": true },
+      { "id": "some", "name": "Some coins" },
+      { "id": "full", "name": "At the limit" }
+    ],
+    "moves": [
+      { "from": "empty", "to": "some", "on": "earns some coins" },
+      { "from": "empty", "to": "full", "on": "earns a fortune" },
+      { "from": "some", "to": "full", "on": "reaches the limit" },
+      { "from": "some", "to": "empty", "on": "spends everything" },
+      { "from": "full", "to": "some", "on": "spends some coins" },
+      { "from": "full", "to": "empty", "on": "spends everything" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "inventory-system", "order": "Take the coins first, then hand over the item.", "note": "A purchase should change both together or neither. If the bag is full, refuse before taking coins." },
+      { "with": "loot-table", "order": "Roll the drop first, then add the coins.", "note": "A drop of coins goes through the same earning rules, so a full wallet reports what did not fit and the rest stays on the ground." }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": { "earliestDocumented": null, "timeline": [], "notes": "Where this mechanic comes from has not been researched yet." },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "how do i make a currency system in a game", "a": "Keep the coins as whole numbers in one balance. Earning adds up to a limit, buying takes the full price or does nothing, and selling gives back part of the price." },
+    { "q": "should game currency be whole numbers", "a": "Yes. Decimals do not add up exactly in a computer, so the balance drifts by tiny amounts. Whole numbers, with prices rounded up and rewards rounded down, stay exact." },
+    { "q": "how much should items sell for in a game shop", "a": "Start at half the buying price, rounded down. It makes buying a real choice and makes a buy and sell loop lose coins." },
+    { "q": "what do i tell my ai to add a coin wallet", "a": "Paste this: Add a coin wallet with whole numbers and a limit of 9999. Spending costs the full price or is refused. Earning takes only what fits and reports the rest. Selling gives back half the price, rounded down. Ignore amounts that are zero, negative or not numbers." }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "currency-wallet"
+}

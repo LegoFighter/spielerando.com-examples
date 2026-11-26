@@ -1,0 +1,87 @@
+{
+  "slug": "fuel-gauge",
+  "name": "Fuel Gauge",
+  "model": {
+    "states": [
+      {
+        "id": "off",
+        "name": "Engine off",
+        "start": true
+      },
+      {
+        "id": "run",
+        "name": "Running"
+      },
+      {
+        "id": "reserve",
+        "name": "On reserve"
+      },
+      {
+        "id": "dry",
+        "name": "Tank empty"
+      }
+    ],
+    "moves": [
+      {
+        "from": "off",
+        "to": "run",
+        "on": "engine starts"
+      },
+      {
+        "from": "off",
+        "to": "reserve",
+        "on": "starts on reserve"
+      },
+      {
+        "from": "off",
+        "to": "dry",
+        "on": "starts and runs dry"
+      },
+      {
+        "from": "run",
+        "to": "reserve",
+        "on": "reserve begins"
+      },
+      {
+        "from": "run",
+        "to": "off",
+        "on": "engine switched off"
+      },
+      {
+        "from": "run",
+        "to": "dry",
+        "on": "tank runs dry"
+      },
+      {
+        "from": "reserve",
+        "to": "run",
+        "on": "fuel above reserve"
+      },
+      {
+        "from": "reserve",
+        "to": "off",
+        "on": "engine switched off"
+      },
+      {
+        "from": "reserve",
+        "to": "dry",
+        "on": "tank runs dry"
+      },
+      {
+        "from": "dry",
+        "to": "off",
+        "on": "fuel comes in"
+      },
+      {
+        "from": "dry",
+        "to": "run",
+        "on": "fuel in and started"
+      },
+      {
+        "from": "dry",
+        "to": "reserve",
+        "on": "little fuel and started"
+      }
+    ]
+  }
+}

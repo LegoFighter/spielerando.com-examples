@@ -1,0 +1,62 @@
+{
+  "slug": "swimming",
+  "name": "Swimming",
+  "model": {
+    "states": [
+      {
+        "id": "dry",
+        "name": "Out of water",
+        "start": true
+      },
+      {
+        "id": "floating",
+        "name": "At the surface"
+      },
+      {
+        "id": "diving",
+        "name": "Under water"
+      },
+      {
+        "id": "drowning",
+        "name": "Drowning"
+      }
+    ],
+    "moves": [
+      {
+        "from": "dry",
+        "to": "floating",
+        "on": "slips into the water"
+      },
+      {
+        "from": "dry",
+        "to": "diving",
+        "on": "falls in deep"
+      },
+      {
+        "from": "floating",
+        "to": "diving",
+        "on": "swims down"
+      },
+      {
+        "from": "diving",
+        "to": "floating",
+        "on": "reaches the surface"
+      },
+      {
+        "from": "floating",
+        "to": "dry",
+        "on": "jumps out"
+      },
+      {
+        "from": "diving",
+        "to": "drowning",
+        "on": "breath runs out"
+      },
+      {
+        "from": "drowning",
+        "to": "floating",
+        "on": "reaches the surface"
+      }
+    ]
+  }
+}

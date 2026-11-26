@@ -1,0 +1,53 @@
+{
+  "slug": "minimap-and-fog-of-war",
+  "name": "Minimap and Fog of War",
+  "model": {
+    "states": [
+      {
+        "id": "unseen",
+        "name": "Never seen",
+        "start": true
+      },
+      {
+        "id": "visible",
+        "name": "In sight"
+      },
+      {
+        "id": "remembered",
+        "name": "Remembered"
+      }
+    ],
+    "moves": [
+      {
+        "from": "unseen",
+        "to": "visible",
+        "on": "comes into sight"
+      },
+      {
+        "from": "unseen",
+        "to": "remembered",
+        "on": "a map scroll"
+      },
+      {
+        "from": "visible",
+        "to": "remembered",
+        "on": "goes out of sight"
+      },
+      {
+        "from": "visible",
+        "to": "unseen",
+        "on": "a new run starts"
+      },
+      {
+        "from": "remembered",
+        "to": "unseen",
+        "on": "a new run starts"
+      },
+      {
+        "from": "remembered",
+        "to": "visible",
+        "on": "comes back into sight"
+      }
+    ]
+  }
+}

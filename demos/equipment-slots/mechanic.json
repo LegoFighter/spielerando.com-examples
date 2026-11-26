@@ -1,0 +1,219 @@
+{
+  "format": "0.1",
+  "id": "gm:equipment-slots",
+  "slug": "equipment-slots",
+  "version": "0.1.0",
+  "name": "Equipment Slots",
+  "aliases": [
+    "Equipment",
+    "Paper doll",
+    "Gear slots",
+    "Worn items"
+  ],
+  "category": "inventory",
+  "summary": "Equipment slots are named places on a character, such as head, body, two hands and two rings, and each takes only one kind of item. Equipping sends the old piece back to the bag. A two-handed weapon needs both hands. If the bag has no room for the swap, nothing happens and nothing is lost.",
+  "spec": {
+    "purpose": "Slots turn a pile of gear into a set of choices: one helmet, one weapon, a pair of rings. The player decides what to wear, and the game always knows what is worn and where everything else is.",
+    "state": [
+      {
+        "name": "bag",
+        "type": "(Item | null)[]",
+        "description": "The bag places in order. Each is empty or holds one item with a unique id, a kind and a power."
+      },
+      {
+        "name": "equipped",
+        "type": "Record<SlotName, Item | null>",
+        "description": "What is worn in head, body, mainHand, offHand, ringLeft and ringRight. Each place is empty or holds one item of a fitting kind."
+      },
+      {
+        "name": "outcome",
+        "type": "string",
+        "description": "What the last action did: it worked, the item did not fit the slot, the bag had no room, or it was ignored because there was nothing to act on."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "bagSlots",
+        "unit": "",
+        "default": 10,
+        "min": 1,
+        "max": 100,
+        "why": "How many places the bag has. Ten leaves room for a few spares and still fills up. With one place, a plain swap still works because the new item leaves its place for the old one."
+      }
+    ],
+    "algorithm": "equip(from, slot?):\n  ignore unless bag place `from` holds an item\n  slot = the chosen slot, else a free slot that fits its kind, else the first slot that fits\n  if the slot does not fit the item's kind: refuse (wrong slot)\n  displaced = [what is in slot]\n  if the item is two-handed: also displace the off hand\n  if the item is a shield and the main hand holds a two-handed weapon: also displace the main hand\n  put the item in the slot\n  the first displaced item takes the bag place the new item came from\n  every other displaced item takes the first empty bag place\n  if one of them finds no place: refuse (bag full) and change nothing at all\n\nunequip(slot):\n  ignore unless something is worn there\n  refuse (bag full) if the bag has no empty place\n  else move the item into the first empty bag place\n\ntotalPower = the sum of power over worn items; items in the bag do not count",
+    "invariants": [
+      {
+        "id": "nothing-lost-or-copied",
+        "statement": "Every item is in exactly one place, in the bag or on the character. Equipping and unequipping never delete or duplicate anything."
+      },
+      {
+        "id": "right-item-right-slot",
+        "statement": "A slot only ever holds an item of a kind it accepts."
+      },
+      {
+        "id": "two-hands-are-honest",
+        "statement": "A two-handed weapon never sits next to something in the off hand."
+      },
+      {
+        "id": "refused-means-unchanged",
+        "statement": "When an action is refused or ignored, the bag and the worn items are exactly as they were."
+      },
+      {
+        "id": "worn-counts-bag-does-not",
+        "statement": "Only worn items add to the total power."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The old item has nowhere to go",
+        "problem": "The bag is full and the player swaps a big weapon in. If the game puts the new item on and then looks for room, the shield that had to come off disappears.",
+        "fix": "Tell your AI: work out everything that has to leave first, check the bag can take all of it, and only then change anything. If not, refuse the whole swap."
+      },
+      {
+        "title": "Two-handed weapon with a shield",
+        "problem": "The player holds a shield and equips a two-handed weapon. If only the main hand is checked, the character swings a greatsword and holds a shield at once.",
+        "fix": "Tell your AI: a two-handed weapon always clears the off hand, and a shield always clears a two-handed weapon from the main hand. Both come back to the bag."
+      },
+      {
+        "title": "A swap that needs no spare room",
+        "problem": "The bag is completely full and the player swaps one helmet for another. A check that wants one free place refuses a swap that would work fine.",
+        "fix": "Tell your AI: the place the new item leaves counts as free. Only refuse when more items come off than there are places."
+      },
+      {
+        "title": "Two rings",
+        "problem": "With two ring slots, the game always uses the left one. The second ring replaces the first one, and the right slot is never used.",
+        "fix": "Tell your AI: when no slot is chosen, use a free matching slot first. Only when all are taken, replace the first."
+      },
+      {
+        "title": "An item put in the wrong slot",
+        "problem": "A dropped item or a clicked slot says body, but the item is a ring. A game that trusts the slot puts a ring on the body and the power adds up wrongly.",
+        "fix": "Tell your AI: check the item's kind against the slot before anything moves, and say the slot does not fit."
+      },
+      {
+        "title": "Gear in the bag counts as worn",
+        "problem": "The total power is summed over the whole bag by mistake, so the player gets stronger just by carrying a better sword.",
+        "fix": "Tell your AI: add up the worn slots only."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "equip-swaps-old-item-to-bag",
+        "given": "A character wearing a cap and a bag holding a better iron helmet",
+        "when": "you equip the iron helmet",
+        "then": "the iron helmet is worn and the cap sits in the bag place the helmet came from"
+      },
+      {
+        "id": "wrong-kind-refused",
+        "given": "A helmet in the bag",
+        "when": "you try to put it on the body slot",
+        "then": "the game says it does not fit and nothing moves"
+      },
+      {
+        "id": "two-handed-clears-the-off-hand",
+        "given": "A character holding a sword and a shield, and a two-handed greatsword in the bag",
+        "when": "you equip the greatsword",
+        "then": "the greatsword is in the main hand, the off hand is empty, and the sword and the shield are in the bag"
+      },
+      {
+        "id": "shield-displaces-two-handed",
+        "given": "A character holding a two-handed greatsword and a shield in the bag",
+        "when": "you equip the shield",
+        "then": "the shield is in the off hand and the greatsword goes back to the bag"
+      },
+      {
+        "id": "full-bag-blocks-swap-that-needs-room",
+        "given": "A bag of three places that is full, and a character wearing a sword and a shield",
+        "when": "you equip a two-handed greatsword from the bag, which would send out two items",
+        "then": "the game says the bag is full and nothing changes. A one-for-one swap in a full bag still works"
+      },
+      {
+        "id": "unequip-needs-a-free-bag-slot",
+        "given": "A character wearing mail armour",
+        "when": "you take it off with a full bag, and then with a free place",
+        "then": "the first is refused and the armour stays on; the second puts it into the bag"
+      },
+      {
+        "id": "ring-goes-to-free-ring-slot",
+        "given": "Three rings in the bag and no ring worn",
+        "when": "you equip them one after another without choosing a slot",
+        "then": "the first goes left, the second goes right, and the third replaces the left one, which returns to the bag"
+      },
+      {
+        "id": "total-power-adds-equipped",
+        "given": "A character wearing a helmet of power 2, a sword of 5 and a shield of 3, with a spare sword of 50 in the bag",
+        "when": "you read the total",
+        "then": "it is 10, and 7 after the shield comes off"
+      },
+      {
+        "id": "empty-or-bad-index-ignored",
+        "given": "A bag with one item",
+        "when": "you equip an empty place, a place that does not exist, a place number with a fraction, or unequip an empty slot",
+        "then": "the action is ignored and nothing changes"
+      }
+    ]
+  },
+  "related": {
+    "requires": [
+      "inventory-system"
+    ],
+    "combinesWith": [
+      {
+        "with": "health-and-damage",
+        "order": "Work out the total from the worn items first, then use it in the damage calculation.",
+        "note": "Recalculate after every equip and unequip, so a stale total never decides a fight."
+      },
+      {
+        "with": "item-stacking",
+        "order": "Worn items are single pieces. Take one from the stack before it goes to a slot.",
+        "note": "Never let a whole stack of ten rings go onto one finger."
+      },
+      {
+        "with": "weight-limit",
+        "order": "Worn items still weigh something. Count the bag and the worn slots together.",
+        "note": "Otherwise putting on armour appears to make the player lighter."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": [
+      "hotbar"
+    ]
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add equipment slots",
+      "a": "Paste this: Add equipment slots for head, body, two hands and two rings. Each slot takes one kind of item. Equipping sends the old item to the bag, a two-handed weapon clears the off hand, and if the bag has no room for what comes off, refuse and change nothing."
+    },
+    {
+      "q": "how do equipment slots avoid losing items",
+      "a": "Treat a swap as one step. First work out what must come off, then check the bag can take it all, and only then change anything. An item is always either in the bag or on the character."
+    },
+    {
+      "q": "how many equipment slots should a game have",
+      "a": "Fewer than you think. Every slot is a choice the player must make again with each new find. Four to six is plenty for most games, and more slots only help if each one changes how the character plays."
+    },
+    {
+      "q": "can two items go in the same slot",
+      "a": "Not unless you build it on purpose. The usual way to get two weapons is two slots, or a quick swap between two sets, so each place still holds exactly one item."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "equipment-slots"
+}

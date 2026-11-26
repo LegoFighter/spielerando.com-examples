@@ -1,0 +1,111 @@
+{
+  "format": "0.1",
+  "id": "gm:damage-types",
+  "slug": "damage-types",
+  "version": "0.1.0",
+  "name": "Damage Types",
+  "aliases": ["Elemental damage", "Resistances and weaknesses", "Damage kinds"],
+  "category": "combat",
+  "summary": "Damage types give every hit a kind, such as physical, fire, frost or shock, and let a character be weak, normal, resistant, immune or absorbing against each. Armour takes a flat amount off physical damage first, the kind's multiplier comes next, a hit that touched something never does nothing, and the total is rounded once.",
+  "spec": {
+    "purpose": "Damage types make choices matter before a fight and during it: the right weapon against the right enemy does much more, and the wrong one does little, which gives a reason to carry more than one of everything.",
+    "state": [
+      { "name": "health", "type": "number", "description": "The character's health, never below zero and never above the maximum." },
+      { "name": "affinities", "type": "map of kind to affinity", "description": "How the character stands against each kind: weak, normal, resist, immune or absorb. A kind that is missing counts as normal." },
+      { "name": "dealt", "type": "number", "description": "The damage of the last hit, in whole points." },
+      { "name": "healed", "type": "number", "description": "The healing from absorbing in the last hit, in whole points." }
+    ],
+    "parameters": [
+      { "name": "maxHealth", "unit": "", "default": 100, "min": 20, "max": 500, "why": "The character's full health. It sets the scale the other numbers are read against." },
+      { "name": "armor", "unit": "", "default": 5, "min": 0, "max": 50, "why": "A flat amount taken off every physical part first. Five takes a quarter off a 20 point hit and most of a 6 point one, so armour stops small hits and matters less against big ones." },
+      { "name": "weakMultiplier", "unit": "x", "default": 1.5, "min": 1.1, "max": 3, "why": "What a weakness multiplies the damage by. One and a half is clearly noticeable without making one weapon the only answer." },
+      { "name": "resistMultiplier", "unit": "x", "default": 0.5, "min": 0.1, "max": 0.9, "why": "What a resistance multiplies the damage by. Half is felt at once and still lets the wrong weapon work." },
+      { "name": "absorbShare", "unit": "", "default": 0.5, "min": 0, "max": 1, "why": "The share of an absorbed part that heals. Half keeps absorbing from being a way to live forever by being hit." },
+      { "name": "minChip", "unit": "", "default": 1, "min": 0, "max": 5, "why": "The least a hit that touched something does. One means armour can stop most of a hit but never all of it. Zero lets armour cancel a hit." }
+    ],
+    "algorithm": "for each part of the hit (kind, amount), skipping amounts that are not above zero:\n  immune:  nothing\n  absorb:  heal += amount * absorbShare\n  else:\n    touched = true\n    raw = amount - armor, but not below 0     if the kind is physical, otherwise amount\n    damage += raw * (weakMultiplier if weak, resistMultiplier if resist, otherwise 1)\n\nif touched: damage = max(damage, minChip)\ndealt = round(damage), healed = round(heal)         # rounded once, for the whole hit\nhealth = clamp(health - dealt + healed, 0, maxHealth)   # damage and healing settled together",
+    "invariants": [
+      { "id": "health-stays-in-range", "statement": "Health never drops below zero and never goes above the maximum." },
+      { "id": "immune-takes-nothing", "statement": "A hit against a character that is immune to every kind in it does no damage and no healing." },
+      { "id": "weaker-means-more", "statement": "For the same hit, weak never takes less than normal, normal never less than resist, and resist never less than immune." },
+      { "id": "more-damage-is-never-less", "statement": "Making a part of a hit bigger never lowers the total damage." }
+    ],
+    "edgeCases": [
+      {
+        "title": "Armour and multipliers in the wrong order",
+        "problem": "Taking armour off after the multiplier gives a different number than taking it off first, so the same character looks differently strong depending on which code a developer wrote. A weak 20 point hit against 5 armour is 23 one way and 25 the other.",
+        "fix": "Tell your AI: take the flat armour off first, then apply the multiplier. Always in that order, and say so in the game."
+      },
+      {
+        "title": "Armour that cancels a hit",
+        "problem": "If armour can take a hit down to nothing, a small enough attack never does anything, and a player with enough armour is untouchable by weak enemies and cannot be hurt by a crowd of them either.",
+        "fix": "Tell your AI: a hit that reaches the character does at least a small minimum amount. A hit the character is immune to is the only one that does nothing."
+      },
+      {
+        "title": "Rounding every part",
+        "problem": "Two small parts of 0.4 each round to nothing one by one, but add up to almost a whole point together. Rounding per part makes mixed hits weaker than the same damage in one part.",
+        "fix": "Tell your AI: add the parts up first and round the total once."
+      },
+      {
+        "title": "Absorbing and damage in one hit",
+        "problem": "If the damage is applied first, a character that would have survived through absorbing dies before the healing arrives. If the healing goes first, a character at full health wastes it and then takes the damage in full.",
+        "fix": "Tell your AI: settle the damage and the healing of one hit together as a single change, and then keep health between zero and the maximum."
+      },
+      {
+        "title": "A kind the character has no entry for",
+        "problem": "A new kind of damage added later finds characters without an entry for it, and the game crashes or the hit does nothing at all.",
+        "fix": "Tell your AI: a kind with no entry counts as normal."
+      },
+      {
+        "title": "Immune parts and the minimum",
+        "problem": "If the minimum applies to every hit that has any damage in it, a fire hit against a character immune to fire still hurts for one point, and immunity is not immunity.",
+        "fix": "Tell your AI: immune parts do nothing and never trigger the minimum. Only a part that could reach the character counts."
+      }
+    ],
+    "conformance": [
+      { "id": "weak-takes-more", "given": "Your character is weak against fire", "when": "A fire hit of 20 arrives", "then": "It does 30 damage" },
+      { "id": "resist-takes-less", "given": "Your character resists fire", "when": "A fire hit of 20 arrives", "then": "It does 10 damage" },
+      { "id": "normal-takes-the-plain-amount", "given": "Your character has no weakness to fire", "when": "A fire hit of 20 arrives", "then": "It does 20 damage and 80 health are left" },
+      { "id": "immune-takes-nothing-and-gets-no-chip", "given": "Your character is immune to fire", "when": "A fire hit of 50 arrives", "then": "It does nothing, not even the minimum" },
+      { "id": "absorb-heals-instead-of-hurting", "given": "Your character absorbs fire and has 50 health", "when": "A fire hit of 40 arrives", "then": "There is no damage and the character heals 20, so it has 70" },
+      { "id": "healing-stops-at-the-full-health", "given": "Your character absorbs fire and has 95 health", "when": "A fire hit of 40 arrives", "then": "Health is 100, not more" },
+      { "id": "armour-only-takes-off-physical-damage", "given": "Your character has 5 armour", "when": "A physical hit of 20 arrives, and then a fire hit of 20", "then": "The physical hit does 15 and the fire hit does 20" },
+      { "id": "armour-comes-off-before-the-multiplier", "given": "Your character has 5 armour and is weak against physical damage", "when": "A physical hit of 20 arrives", "then": "It does 23 damage, which is 15 times one and a half, rounded" },
+      { "id": "armour-never-turns-a-hit-into-nothing", "given": "Your character has 5 armour and the minimum is 1", "when": "A physical hit of 3 arrives", "then": "It does 1 damage. With the minimum at zero it does nothing" },
+      { "id": "a-mixed-hit-adds-its-parts-by-kind", "given": "Your character has 5 armour and is weak against fire", "when": "A hit arrives with 10 physical and 10 fire", "then": "It does 5 and 15, 20 in all" },
+      { "id": "the-total-is-rounded-once-and-not-part-by-part", "given": "The minimum is zero", "when": "A hit arrives with 0.4 fire and 0.4 frost, and a hit with only 0.4 fire", "then": "The first does 1 damage and the second does 0" },
+      { "id": "healing-and-damage-in-one-hit-are-settled-together", "given": "Your character has 10 health and absorbs frost", "when": "A hit arrives with 25 physical and 40 frost", "then": "It does 20 damage and heals 20, so the character is still at 10" },
+      { "id": "an-immune-part-does-not-count-for-the-chip", "given": "Your character is immune to fire and has 5 armour", "when": "A hit arrives with 30 fire and 2 physical", "then": "It does the minimum of 1 for the physical part and nothing for the fire" },
+      { "id": "a-kind-without-an-entry-counts-as-normal", "given": "Your character has no entry for frost", "when": "A frost hit of 12 arrives", "then": "It does 12 damage" },
+      { "id": "empty-zero-and-negative-parts-do-nothing", "given": "Your character has 100 health", "when": "A hit arrives with no parts, or with parts of zero, below zero or not a number", "then": "Nothing happens" },
+      { "id": "health-stops-at-zero", "given": "Your character has 100 health", "when": "A hit of 900 arrives", "then": "Health is zero, not below" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "health-and-damage", "order": "Work out the damage with the kinds first, then take it off the health.", "note": "This mechanic decides how much a hit does. The health rules decide what happens when health reaches zero." },
+      { "with": "status-effects", "order": "", "note": "A kind can carry an effect, such as fire leaving poison or frost leaving slow. Check the character's affinity first, so an immune character is not affected." },
+      { "with": "equipment-slots", "order": "", "note": "Armour and rings can change a character's affinities. Rebuild the table when the equipment changes." }
+    ],
+    "conflictsWith": [
+      { "with": "block-and-guard", "issue": "A guard that cuts damage by a share and a table of resistances that also cuts damage can together take a hit down to almost nothing.", "resolution": "Apply the kinds first, then the guard, then the minimum last. Keep the minimum so a guarded hit is never free." }
+    ],
+    "variants": []
+  },
+  "history": { "earliestDocumented": null, "timeline": [], "notes": "Where this mechanic comes from has not been researched yet." },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "what do i tell my ai to add damage types", "a": "Paste this: Add damage types: physical, fire, frost and shock. Each character is weak, normal, resistant, immune or absorbing against each kind, and a kind with no entry is normal. Armour of 5 comes off physical parts first, then weak multiplies by 1.5 and resist by 0.5. A hit that reaches the character does at least 1, immune parts do nothing, absorbing heals half the part, and the whole hit is added up and rounded once." },
+    { "q": "should armour work before or after resistances", "a": "Before. Flat armour taken off first keeps the multiplier meaningful. Taken off after, a weakness would make armour count for more, and the result depends on the order the code was written in." },
+    { "q": "how strong should a weakness be", "a": "One and a half times is a good start. Double makes one weapon the only right answer, and under one and a quarter is hard to notice." },
+    { "q": "can armour make a character take no damage", "a": "It should not, unless the character is immune. Keep a small minimum so every hit that reaches the character does something." }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "damage-types"
+}

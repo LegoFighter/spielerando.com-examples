@@ -1,0 +1,354 @@
+{
+  "format": "0.1",
+  "id": "gm:branching-choices",
+  "slug": "branching-choices",
+  "version": "0.1.0",
+  "name": "Branching Choices",
+  "aliases": [
+    "Story branches",
+    "Choice-based story",
+    "Choose your path",
+    "Branching story"
+  ],
+  "category": "narrative",
+  "summary": "Branching choices turn a story into scenes joined by choices. Each choice can need a mark, be blocked by one, set marks, or vanish after one use. Show open choices first, refuse locked ones without changing anything, and let the reader go back with the marks restored.",
+  "spec": {
+    "purpose": "Choices make the reader a part of the story. The player feels that what they pick matters when later scenes remember it, when some paths close and others open, and when a bad pick can be taken back without leaving the story in a broken state.",
+    "state": [
+      {
+        "name": "scene",
+        "type": "text",
+        "description": "The scene the reader is in now."
+      },
+      {
+        "name": "flags",
+        "type": "list of text",
+        "description": "Marks that choices have set so far, each only once."
+      },
+      {
+        "name": "taken",
+        "type": "list of text",
+        "description": "One-time choices that have been used up, written as scene and choice."
+      },
+      {
+        "name": "trail",
+        "type": "list",
+        "description": "The scenes behind the reader, newest last, each with the marks and used-up choices it had."
+      },
+      {
+        "name": "options",
+        "type": "number",
+        "description": "How many choices the reader can take right now."
+      },
+      {
+        "name": "ended",
+        "type": "boolean",
+        "description": "The reader has reached an ending."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "maxChoices",
+        "unit": "",
+        "default": 4,
+        "min": 2,
+        "max": 8,
+        "why": "The most choices shown at once. Four fit on a phone screen and can still be told apart in a glance. Above that, readers start skimming and the last ones are hardly ever picked."
+      },
+      {
+        "name": "showLockedChoices",
+        "unit": "",
+        "default": 1,
+        "min": 0,
+        "max": 1,
+        "why": "One shows choices the reader cannot take yet, greyed out, after the open ones. It tells them that the story has more to offer and makes a second playthrough tempting. Zero keeps secrets hidden."
+      },
+      {
+        "name": "historyLimit",
+        "unit": "scenes",
+        "default": 20,
+        "min": 0,
+        "max": 100,
+        "why": "How many scenes the reader can step back through. Twenty is enough to undo a bad run of picks without keeping the whole story. Zero turns going back off, for stories where every pick must stand."
+      }
+    ],
+    "algorithm": "choose(choice):\n  if the story is over: refused\n  if there is no such choice in this scene: ignored\n  if the choice is locked, used up or past the limit: refused\n  if it leads to a scene that does not exist: refused, nothing changes\n  marks = marks + the choice's marks (each mark once)\n  if the choice is one-time: remember it as used up\n  remember (scene, marks, used-up choices) on the trail, keep the newest historyLimit\n  go to the new scene; it ends the story if it is an ending\n\nback:\n  if the trail is empty or the story is over: refused\n  take the newest entry off the trail and restore scene, marks and used-up choices\n\nshown choices of a scene:\n  open = choices not used up whose needs are met and whose blockers are not set\n  locked = the other choices that are not used up (only if showLockedChoices = 1)\n  list = open then locked, cut to maxChoices",
+    "invariants": [
+      {
+        "id": "locked-choice-changes-nothing",
+        "statement": "A choice the reader cannot take never moves them, sets a mark or uses anything up."
+      },
+      {
+        "id": "marks-are-never-doubled",
+        "statement": "A mark is in the list at most once, however often it is set."
+      },
+      {
+        "id": "open-choices-come-first",
+        "statement": "Open choices are always listed before locked ones, and the limit never drops an open choice to make room for a locked one."
+      },
+      {
+        "id": "back-restores-everything",
+        "statement": "Going back after a step gives exactly the scene, marks and used-up choices from before that step."
+      },
+      {
+        "id": "ending-has-no-way-on",
+        "statement": "Once the story has ended, no choice and no step back changes anything."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Going back undoes the step but not what it did",
+        "problem": "If going back only returns to the old scene, the marks the step set are still there. The reader walks back into a scene with a key they never took, or a one-time choice that is still used up.",
+        "fix": "Tell your AI: save the scene, the marks and the used-up choices together before every step, and restore all three when going back."
+      },
+      {
+        "title": "A scene with no way out",
+        "problem": "A scene that is not an ending but offers no choice leaves the reader stuck, often because a choice needs a mark they cannot get.",
+        "fix": "Tell your AI: check every scene for at least one choice that can always be taken, and let the reader go back out of a dead end while you fix it."
+      },
+      {
+        "title": "A choice that leads nowhere",
+        "problem": "A choice that points to a scene that does not exist can set its marks and use itself up before the move fails, leaving the story damaged.",
+        "fix": "Tell your AI: look up the target first, and if it is missing, refuse the whole choice and change nothing."
+      },
+      {
+        "title": "A locked choice that is still clickable",
+        "problem": "A choice shown greyed out but accepted when clicked lets the reader skip the lock, and the story assumes marks they do not have.",
+        "fix": "Tell your AI: show locked choices, but refuse them when taken, with nothing changed."
+      },
+      {
+        "title": "More choices than fit on the screen",
+        "problem": "When a scene has more choices than the limit, the extra ones silently disappear, or locked choices push open ones out of the list.",
+        "fix": "Tell your AI: list open choices first, cut the list after that, and warn the author when a scene has more choices than the limit."
+      },
+      {
+        "title": "A one-time choice that comes back",
+        "problem": "A choice that is meant to be used once appears again when the reader returns to the scene, so they can repeat a reward.",
+        "fix": "Tell your AI: remember used-up choices by scene and choice, and hide them from the list, not just lock them."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "open-choice-moves-to-its-scene",
+        "given": "The reader is at a scene with open choices",
+        "when": "They take one",
+        "then": "They arrive at the scene it leads to, and the step is remembered on the trail"
+      },
+      {
+        "id": "locked-choice-is-refused-and-changes-nothing",
+        "given": "A choice needs a mark the reader does not have",
+        "when": "They try to take it",
+        "then": "It is refused, and the scene, marks and trail stay as they were"
+      },
+      {
+        "id": "flags-are-set-when-a-choice-is-taken",
+        "given": "A choice sets a mark and another choice needs it",
+        "when": "The reader takes the first",
+        "then": "The mark is set and the second choice opens"
+      },
+      {
+        "id": "used-up-choice-disappears",
+        "given": "A one-time choice has been taken",
+        "when": "The reader comes back to its scene",
+        "then": "It is not listed any more and cannot be taken"
+      },
+      {
+        "id": "locked-choices-show-after-open-ones",
+        "given": "A scene with three open choices and one locked choice, locked choices shown",
+        "when": "The choices are listed",
+        "then": "The open ones come first and the locked one last"
+      },
+      {
+        "id": "locked-choices-can-be-hidden",
+        "given": "The same scene, locked choices hidden",
+        "when": "The choices are listed",
+        "then": "Only the three open ones appear"
+      },
+      {
+        "id": "choice-limit-never-hides-an-open-choice-for-a-locked-one",
+        "given": "A scene with one locked choice listed first and three open ones, and a limit of three",
+        "when": "The choices are listed",
+        "then": "The three open ones are shown and the locked one is left out"
+      },
+      {
+        "id": "blocked-by-a-flag",
+        "given": "A choice that is blocked once the reader has a certain mark",
+        "when": "The reader sets that mark and tries the choice",
+        "then": "It is locked and refused"
+      },
+      {
+        "id": "going-back-restores-flags",
+        "given": "The reader took a choice that set a mark",
+        "when": "They go back",
+        "then": "They are in the old scene, the mark is gone and the choice is available again"
+      },
+      {
+        "id": "history-limit-forgets-the-oldest",
+        "given": "A step-back limit of 2 and four steps taken",
+        "when": "The reader goes back three times",
+        "then": "The first two work and the third is refused"
+      },
+      {
+        "id": "history-limit-zero-turns-back-off",
+        "given": "The step-back limit is zero",
+        "when": "The reader takes a step and tries to go back",
+        "then": "Going back is refused"
+      },
+      {
+        "id": "link-to-nowhere-changes-nothing",
+        "given": "A choice that sets a mark and leads to a scene that does not exist",
+        "when": "The reader takes it",
+        "then": "It is refused, and no mark is set and nothing is used up"
+      },
+      {
+        "id": "a-scene-with-no-choice-can-be-left-by-going-back",
+        "given": "The reader is in a scene that is not an ending and offers no choice",
+        "when": "They try a choice and then go back",
+        "then": "The choice is ignored and going back takes them out"
+      },
+      {
+        "id": "ending-stays-ended",
+        "given": "The reader has reached an ending",
+        "when": "They take a choice or go back",
+        "then": "Both are refused"
+      },
+      {
+        "id": "unknown-choice-is-ignored",
+        "given": "A choice name that is not in the scene",
+        "when": "The reader takes it",
+        "then": "It is ignored"
+      },
+      {
+        "id": "the-same-flag-twice-is-one-flag",
+        "given": "A choice that sets the same mark and can be taken again",
+        "when": "The reader takes it three times",
+        "then": "The mark is listed once"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "choosing",
+        "name": "Several choices",
+        "start": true
+      },
+      {
+        "id": "single",
+        "name": "One way on"
+      },
+      {
+        "id": "stuck",
+        "name": "Dead end"
+      },
+      {
+        "id": "ended",
+        "name": "Story ends",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "choosing",
+        "to": "single",
+        "on": "next scene has one way"
+      },
+      {
+        "from": "choosing",
+        "to": "stuck",
+        "on": "next scene has no way"
+      },
+      {
+        "from": "choosing",
+        "to": "ended",
+        "on": "story reaches an ending"
+      },
+      {
+        "from": "single",
+        "to": "choosing",
+        "on": "next scene has choices"
+      },
+      {
+        "from": "single",
+        "to": "stuck",
+        "on": "next scene has no way"
+      },
+      {
+        "from": "single",
+        "to": "ended",
+        "on": "story reaches an ending"
+      },
+      {
+        "from": "stuck",
+        "to": "choosing",
+        "on": "reader goes back"
+      },
+      {
+        "from": "stuck",
+        "to": "single",
+        "on": "reader goes back"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "dialogue-system",
+        "order": "Show the line first, then the choices that go with it.",
+        "note": "A dialogue can be a branching scene where each choice is a reply. Keep the marks in one place so both read the same facts."
+      },
+      {
+        "with": "multiple-endings",
+        "order": "Let the choices set the marks, and decide the ending from the marks at the end.",
+        "note": "The endings do not need to be reachable by one single path, but every ending should have at least one."
+      },
+      {
+        "with": "quest-log",
+        "order": "Update the log in the same step as the choice.",
+        "note": "A choice that starts or finishes a quest should do it in the step, so going back does not leave the log out of date."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": [
+      "timed-dialogue-choices"
+    ]
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i add a branching story to my game",
+      "a": "Paste this: Add branching choices. The story is a set of scenes, and each scene lists choices that lead to other scenes. A choice can need a mark, be blocked by a mark, set marks, and be one-time. Show open choices first and locked ones greyed out after them, refuse locked ones without changing anything, and let the reader go back with the marks restored."
+    },
+    {
+      "q": "should locked choices be shown or hidden",
+      "a": "Showing them greyed out is a good start. It tells the reader that the story can go elsewhere, and a second playthrough becomes tempting. Hide them when the lock itself would give away a surprise."
+    },
+    {
+      "q": "how many choices should a scene offer",
+      "a": "Two to four. Fewer feels like no choice, more is skimmed, and the last ones are rarely picked. If a scene needs more, split it into two steps."
+    },
+    {
+      "q": "what happens to the marks when the player goes back",
+      "a": "They go back too. Save the scene, the marks and the used-up choices together before every step, and restore all of them, or the reader ends up in an old scene with new facts."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "branching-choices"
+}

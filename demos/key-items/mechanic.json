@@ -1,0 +1,252 @@
+{
+  "format": "0.1",
+  "id": "gm:key-items",
+  "slug": "key-items",
+  "version": "0.1.0",
+  "name": "Key Items",
+  "aliases": [
+    "Quest items",
+    "Story items",
+    "Keys and locks",
+    "Unlock items"
+  ],
+  "category": "inventory",
+  "summary": "Key items are the few things the story needs, such as a key that opens one particular door. They sit in a pocket of their own, so a full bag never blocks one, and they cannot be dropped or sold. A used-up key never comes back, and a check finds doors that can no longer be opened.",
+  "spec": {
+    "purpose": "Key items keep the story from breaking. The player can never lose, sell or fail to pick up the one thing that lets them go on.",
+    "state": [
+      {
+        "name": "keys",
+        "type": "string[]",
+        "description": "The keys in the pocket."
+      },
+      {
+        "name": "used",
+        "type": "string[]",
+        "description": "Keys that were used up. They never come back."
+      },
+      {
+        "name": "opened",
+        "type": "string[]",
+        "description": "Doors that are open. They stay open."
+      },
+      {
+        "name": "locks",
+        "type": "Record<string, Lock>",
+        "description": "For each door, the id of the key it needs and whether opening it uses the key up."
+      },
+      {
+        "name": "outcome",
+        "type": "string",
+        "description": "What the last action did: it went through, it was refused, or it was ignored because it changes nothing."
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "description": "Why the last action did not go through, such as a key already taken, a full pocket, a door that does not exist, a key that is missing, or a key that cannot be thrown away."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "pocketSize",
+        "unit": "keys",
+        "default": 16,
+        "min": 4,
+        "max": 99,
+        "why": "How many keys the pocket holds. It is separate from the bag, so a full bag never blocks a key. Set it above the number of keys in the whole game: a key that does not fit is left in the world, and the player may not find it again."
+      }
+    ],
+    "algorithm": "pickup(key):\n  if the key is held or was used up: ignore\n  if the pocket is full: refuse, the key stays in the world\n  else add the key to the pocket\n\ndiscard(key), meaning drop, sell or throw away:\n  if the key is held: refuse\n  else ignore\n\nunlock(door):\n  if the door does not exist: refuse\n  if the door is open already: ignore\n  if the key it needs is not held: refuse, nothing is spent\n  open the door\n  if the lock uses the key up: move the key from the pocket to used\n\nsoftLocks:\n  the doors that are shut, whose key is not held and is already used up",
+    "invariants": [
+      {
+        "id": "key-lost-only-by-use",
+        "statement": "A key leaves the pocket only when a door that uses it up opens. Dropping, selling or any other action never removes one."
+      },
+      {
+        "id": "door-needs-its-key",
+        "statement": "A door opens only while the player holds the key it names."
+      },
+      {
+        "id": "used-key-never-returns",
+        "statement": "A key that was used up never goes back in the pocket, and no key is ever held twice."
+      },
+      {
+        "id": "open-stays-open",
+        "statement": "A door that is open never shuts again."
+      },
+      {
+        "id": "refused-changes-nothing",
+        "statement": "A refused or ignored action changes nothing: no key is spent and no door opens."
+      },
+      {
+        "id": "pocket-within-limit",
+        "statement": "The pocket never holds more keys than its limit."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A full bag blocks the key",
+        "problem": "The player reaches the key with a full bag, and the game treats the key like any other item. The pickup fails, the key stays on the floor, and the player walks on without knowing they missed it. Later the door cannot be opened.",
+        "fix": "Tell your AI: keep key items in a pocket of their own that the bag limit does not touch."
+      },
+      {
+        "title": "The key can be sold or dropped",
+        "problem": "The player sells the key, throws it away, or leaves it behind in a chest. The door can never be opened and the story cannot go on.",
+        "fix": "Tell your AI: refuse to drop, sell or throw away any key item, and say why."
+      },
+      {
+        "title": "The same key is picked up twice",
+        "problem": "A key respawns after reloading, or the player walks back into the room. Now there are two copies. A used-up key even comes back and opens its door a second time.",
+        "fix": "Tell your AI: remember every key that was ever taken or used, and ignore a second pickup of the same key."
+      },
+      {
+        "title": "A one-use key is needed by two doors",
+        "problem": "A key is used up by the first door it opens, and a second door also needs it. If the player opens the wrong one first, the other can never be opened.",
+        "fix": "Tell your AI: run the check that lists shut doors whose key is gone. Give each one-use key a single door, or make the key reusable."
+      },
+      {
+        "title": "The key is spent by a failed try",
+        "problem": "The player tries the key on a door it does not fit, or on a door that is already open, and the game still uses it up.",
+        "fix": "Tell your AI: only spend a key after the door has really opened."
+      },
+      {
+        "title": "Keys matched by name",
+        "problem": "The door checks the key by the name shown on screen. Renaming it, or translating the game, makes every door stay shut.",
+        "fix": "Tell your AI: give each key an id that never changes, and match doors to keys by id."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "picking-up-a-key-adds-it",
+        "given": "An empty pocket",
+        "when": "you pick up the brass key",
+        "then": "the pocket holds the brass key"
+      },
+      {
+        "id": "a-key-is-picked-up-once",
+        "given": "You already hold the brass key",
+        "when": "you pick it up again",
+        "then": "nothing happens and you still hold exactly one"
+      },
+      {
+        "id": "the-pocket-limit-refuses-and-leaves-the-key-in-the-world",
+        "given": "A pocket that holds two keys, and both places are taken",
+        "when": "you try to pick up a third",
+        "then": "it is refused, the pocket is unchanged, and the key is not marked as taken"
+      },
+      {
+        "id": "unlocking-needs-the-right-key",
+        "given": "You hold the vault key",
+        "when": "you try the gate, which needs the brass key, and a door that does not exist",
+        "then": "both are refused, the gate stays shut, and you keep the vault key"
+      },
+      {
+        "id": "using-a-one-use-key-spends-it",
+        "given": "You hold the brass key and the gate uses it up",
+        "when": "you open the gate",
+        "then": "the gate is open, and the brass key is gone from the pocket"
+      },
+      {
+        "id": "a-reusable-key-stays",
+        "given": "You hold the vault key and the vault does not use it up",
+        "when": "you open the vault",
+        "then": "the vault is open and you still hold the vault key"
+      },
+      {
+        "id": "a-failed-try-spends-nothing",
+        "given": "You hold the brass key",
+        "when": "you try it on the vault, which needs the vault key",
+        "then": "the door stays shut and you still hold the brass key"
+      },
+      {
+        "id": "an-opened-door-stays-open",
+        "given": "You have opened the gate with a one-use key",
+        "when": "you try the gate again",
+        "then": "nothing happens and the key is not spent twice"
+      },
+      {
+        "id": "a-key-cannot-be-dropped-or-sold",
+        "given": "You hold the brass key",
+        "when": "you try to drop, sell or throw it away",
+        "then": "it is refused and you keep the key. The same try with an item you do not hold does nothing"
+      },
+      {
+        "id": "a-spent-key-cannot-come-back",
+        "given": "You used up the brass key on the gate",
+        "when": "you pick up the brass key again",
+        "then": "nothing happens and the pocket stays empty"
+      },
+      {
+        "id": "two-doors-sharing-a-spent-key-are-found",
+        "given": "Two doors need the same one-use brass key",
+        "when": "you open the first one, then run the check for doors that cannot open any more",
+        "then": "the check names the second door. If the key can be used again, the check names nothing"
+      },
+      {
+        "id": "a-door-with-a-strange-name-is-not-a-door",
+        "given": "A game with a gate, a vault and a cellar",
+        "when": "you try a door called constructor",
+        "then": "it is refused as a door that does not exist"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "inventory-system",
+        "order": "Keep the key pocket next to the bag, not inside it, and check the pocket first when an item is picked up.",
+        "note": "If keys share the bag limit, a full bag can make the story impossible to finish."
+      },
+      {
+        "with": "storage-chest",
+        "order": "Unlock the chest with the key from the pocket, and never let the chest store the key.",
+        "note": "A key put into its own chest can never be taken out again."
+      },
+      {
+        "with": "shop-buy-and-sell",
+        "order": "The shop does not list key items, so the sell step refuses them as an item it does not trade.",
+        "note": "A key sold for coins would shut a door for good."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i stop the player from losing a quest item",
+      "a": "Keep quest items in a pocket of their own, and refuse to drop, sell or throw them away. A key that cannot be lost cannot leave the story stuck."
+    },
+    {
+      "q": "what do i tell my ai to add keys and locked doors",
+      "a": "Paste this: Add key items in their own pocket, separate from the bag. Each door names the id of the key it needs. Keys cannot be dropped or sold, a key is picked up only once, and a key is used up only when the door really opens. Add a check that lists shut doors whose key is gone."
+    },
+    {
+      "q": "should a key disappear after it opens a door",
+      "a": "Only if no other door needs it. A reusable key is the safe default. If a key is used up, remember that it was, so it cannot be picked up again, and run the check for doors that can no longer open."
+    },
+    {
+      "q": "what is a soft lock in a game",
+      "a": "It is a place where the player cannot go on and cannot go back, and nothing tells them. A shut door whose key is gone is the most common one, so check for it before the game ships."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "key-items"
+}

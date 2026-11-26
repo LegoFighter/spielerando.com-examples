@@ -1,0 +1,68 @@
+{
+  "slug": "branching-choices",
+  "name": "Branching Choices",
+  "model": {
+    "states": [
+      {
+        "id": "choosing",
+        "name": "Several choices",
+        "start": true
+      },
+      {
+        "id": "single",
+        "name": "One way on"
+      },
+      {
+        "id": "stuck",
+        "name": "Dead end"
+      },
+      {
+        "id": "ended",
+        "name": "Story ends",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "choosing",
+        "to": "single",
+        "on": "next scene has one way"
+      },
+      {
+        "from": "choosing",
+        "to": "stuck",
+        "on": "next scene has no way"
+      },
+      {
+        "from": "choosing",
+        "to": "ended",
+        "on": "story reaches an ending"
+      },
+      {
+        "from": "single",
+        "to": "choosing",
+        "on": "next scene has choices"
+      },
+      {
+        "from": "single",
+        "to": "stuck",
+        "on": "next scene has no way"
+      },
+      {
+        "from": "single",
+        "to": "ended",
+        "on": "story reaches an ending"
+      },
+      {
+        "from": "stuck",
+        "to": "choosing",
+        "on": "reader goes back"
+      },
+      {
+        "from": "stuck",
+        "to": "single",
+        "on": "reader goes back"
+      }
+    ]
+  }
+}

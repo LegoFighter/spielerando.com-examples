@@ -1,0 +1,450 @@
+{
+  "format": "0.1",
+  "id": "gm:wind-rigged-tree",
+  "slug": "wind-rigged-tree",
+  "version": "0.1.0",
+  "name": "Wind-Rigged Tree",
+  "aliases": [
+    "Procedural tree in wind",
+    "Hierarchical tree sway",
+    "Branch rig for wind"
+  ],
+  "category": "world",
+  "summary": "A wind-rigged tree is a tree grown by code from one starting number, the seed, with leaves on its outer branches. Wind bends each branch at its base, and smaller branches follow the bigger ones, so a bend at the trunk carries the whole crown. Stronger wind moves it further, never faster, so nothing whips.",
+  "spec": {
+    "purpose": "Trees that move like trees: the trunk sways, the crown follows and twigs tremble. The game works out the movement as it runs, so it needs no ready-made animation, and the tree stays small enough for that.",
+    "state": [
+      {
+        "name": "tree",
+        "type": "Tree",
+        "description": "The grown skeleton and its leaves. It does not change after growing."
+      },
+      {
+        "name": "t",
+        "type": "number",
+        "description": "Time since the start, in seconds."
+      },
+      {
+        "name": "posed",
+        "type": "Posed[]",
+        "description": "Where each branch stands this moment: base, direction and tip."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "seed",
+        "unit": "",
+        "default": 7,
+        "min": 1,
+        "max": 2147483647,
+        "why": "Picks the tree. The same seed always grows the same tree."
+      },
+      {
+        "name": "trunkLength",
+        "unit": "units",
+        "default": 70,
+        "min": 10,
+        "max": 400,
+        "why": "The size of the whole tree, since every branch takes its size from the trunk."
+      },
+      {
+        "name": "trunkWidth",
+        "unit": "units",
+        "default": 11,
+        "min": 1,
+        "max": 60,
+        "why": "How thick the trunk is at its foot. That sets how thick every branch is, and so how far it bends."
+      },
+      {
+        "name": "maxDepth",
+        "unit": "",
+        "default": 6,
+        "min": 1,
+        "max": 9,
+        "why": "How many times the tree forks from the trunk to the outermost twigs. Each extra level means many more branches."
+      },
+      {
+        "name": "minLength",
+        "unit": "units",
+        "default": 5,
+        "min": 1,
+        "max": 30,
+        "why": "Branches shorter than this stop forking."
+      },
+      {
+        "name": "lengthScale",
+        "unit": "",
+        "default": 0.7,
+        "min": 0.4,
+        "max": 0.9,
+        "why": "How much of its parent's length a branch keeps. That sets how wide the crown spreads."
+      },
+      {
+        "name": "widthScale",
+        "unit": "",
+        "default": 0.64,
+        "min": 0.3,
+        "max": 0.9,
+        "why": "How much of its parent's thickness a branch keeps."
+      },
+      {
+        "name": "spread",
+        "unit": "",
+        "default": 0.6,
+        "min": 0.1,
+        "max": 1.2,
+        "why": "How far the arms of a fork open, in radians."
+      },
+      {
+        "name": "roots",
+        "unit": "",
+        "default": 4,
+        "min": 0,
+        "max": 8,
+        "why": "How many roots run out from the foot of the tree."
+      },
+      {
+        "name": "leafDensity",
+        "unit": "",
+        "default": 0.6,
+        "min": 0,
+        "max": 3,
+        "why": "How many leaves grow per unit of branch length."
+      },
+      {
+        "name": "leafDepth",
+        "unit": "",
+        "default": 2,
+        "min": 1,
+        "max": 6,
+        "why": "The first fork level that has leaves, so the trunk and thick branches stay bare."
+      },
+      {
+        "name": "stiffness",
+        "unit": "",
+        "default": 0.0035,
+        "min": 0.0005,
+        "max": 0.05,
+        "why": "How far a branch bends when the wind pulls on it, in radians. Higher makes the whole tree looser."
+      },
+      {
+        "name": "breath",
+        "unit": "",
+        "default": 0.35,
+        "min": 0,
+        "max": 1,
+        "why": "How much the tree still sways with no wind, so a calm tree does not freeze."
+      },
+      {
+        "name": "swayRate",
+        "unit": "",
+        "default": 0.45,
+        "min": 0.05,
+        "max": 3,
+        "why": "How fast the slow sway goes, in radians per second."
+      },
+      {
+        "name": "gustRate",
+        "unit": "",
+        "default": 0.38,
+        "min": 0.05,
+        "max": 3,
+        "why": "How fast a gust travels through the tree, in radians per second."
+      }
+    ],
+    "algorithm": "grow(seed):\n  start with the trunk\n  for each branch, from the parent outwards:\n    add arms at its tip and side branches lower down\n    each child gets: its parent, a point along it, an angle,\n    a shorter length, a smaller width, and flex that rises\n    with depth and falls with width\n  store parents before their children\n\nwind(x, t, strength):\n  sway = sin(t * swayRate - place) * (breath + breath * strength)\n  gust = wave(place, t) ^ 3 * swell(t) * strength\n  # strength is a factor only, never inside a time term\n\npose(branches, foot, wind, t):\n  for each branch, parents first:\n    if root: base = foot, parentDir = trunk's rest angle\n    else if trunk: base = foot, parentDir = 0\n    else:\n      base = point `at` along the parent's posed line\n      parentDir = the parent's posed direction\n    tremble = small fast wave, only in a strong gust\n    bend = (sway * 0.8 + gust * 1.4 + tremble) * flex * stiffness\n    dir = parentDir + angle + bend\n    tip = base + length in direction dir",
+    "invariants": [
+      {
+        "id": "same-seed-same-tree",
+        "statement": "The same seed always grows the same tree with the same leaves."
+      },
+      {
+        "id": "parents-come-first",
+        "statement": "A branch always comes after its parent in the list, so the game can place the whole tree in one go."
+      },
+      {
+        "id": "children-ride-on-parents",
+        "statement": "A smaller branch always stays attached at the same point of its parent and turns with it."
+      },
+      {
+        "id": "posing-keeps-lengths",
+        "statement": "Moving never stretches a branch: it always keeps its exact length."
+      },
+      {
+        "id": "leaves-stay-on-their-branch",
+        "statement": "With no wind, a leaf keeps its place along its branch and its distance to the side."
+      },
+      {
+        "id": "strength-scales-reach-not-pace",
+        "statement": "Wind strength changes how far the tree moves, never when: the sway passes through the middle at the same moments in any wind."
+      },
+      {
+        "id": "roots-never-move",
+        "statement": "Roots stay where they are in any wind."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The tree whips when the wind changes",
+        "problem": "If wind strength also changes the pace of the movement, every change of wind throws all the branches out of step at once, and the tree whips around.",
+        "fix": "Tell your AI: keep the pace of the movement fixed. Wind strength only changes how far the tree moves."
+      },
+      {
+        "title": "A trunk that bends like a twig",
+        "problem": "With the same bendiness for all branches, the trunk rocks like a reed, or the twigs stand stiff.",
+        "fix": "Tell your AI: let branches bend more the further out they are and less the thicker they are, so the thin outer branches give the most."
+      },
+      {
+        "title": "Roots that follow the trunk",
+        "problem": "A root attached to the trunk like any branch bends with the trunk, so the ground seems to move.",
+        "fix": "Tell your AI: attach roots at the foot of the tree, facing the way the trunk points at rest, and do not let them bend."
+      },
+      {
+        "title": "Too many branches",
+        "problem": "Each fork level multiplies the branches, and a whole forest slows the game down.",
+        "fix": "Tell your AI: update the trees less often than the picture, skip trees out of view, and first reduce how often they fork."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "same-seed-same-tree",
+        "given": "Pick any seed",
+        "when": "Ask the AI to grow the tree twice with its leaves, then once with another seed",
+        "then": "The two trees with the same seed are the same, and the other seed gives another tree"
+      },
+      {
+        "id": "forks-get-thinner-and-shorter",
+        "given": "A grown tree",
+        "when": "Ask the AI to show you any branch next to its parent",
+        "then": "It is one fork further out, no thicker and shorter"
+      },
+      {
+        "id": "leaves-sit-on-outer-branches-only",
+        "given": "A tree with leaves",
+        "when": "Look at any leaf",
+        "then": "It sits on a branch at the set fork level or further out, and never on a root"
+      },
+      {
+        "id": "a-child-rides-on-its-parent",
+        "given": "A tree where only the trunk bends",
+        "when": "Ask the AI to show you that",
+        "then": "The next branch stays on the tip of the trunk and has moved and turned with it"
+      },
+      {
+        "id": "a-twig-bend-moves-only-what-hangs-on-it",
+        "given": "A tree where only one twig bends",
+        "when": "Ask the AI to show you that",
+        "then": "Only that twig and what hangs on it have moved"
+      },
+      {
+        "id": "the-wind-bends-twigs-more-than-the-trunk",
+        "given": "A tree in full wind",
+        "when": "Watch it for a while",
+        "then": "The outer branches move further than the trunk"
+      },
+      {
+        "id": "roots-never-move",
+        "given": "A grown tree",
+        "when": "Turn the wind up full",
+        "then": "Every root stands exactly as it does at rest"
+      },
+      {
+        "id": "wind-strength-changes-reach-not-pace",
+        "given": "Three wind strengths",
+        "when": "Ask the AI to show you the sway at the moments it passes through the middle",
+        "then": "The sway is at the middle in all three"
+      },
+      {
+        "id": "a-calm-tree-still-breathes",
+        "given": "A tree with no wind and the calm sway turned on",
+        "when": "Watch it",
+        "then": "It moves a little from rest, and there is no gust"
+      },
+      {
+        "id": "no-wind-and-no-breath-is-the-rest-pose",
+        "given": "No wind, and the calm sway turned off",
+        "when": "Look at the tree at any moment",
+        "then": "It stands exactly in its rest pose"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 1992,
+      "work": "Mikio Shinya and Alain Fournier, \"Stochastic Motion—Motion Under the Influence of Wind\", Computer Graphics Forum 11(3), pp. 119-128 (Eurographics '92)",
+      "note": "Earliest documented wind-driven motion model for tree geometry found in this search. Wind is a stochastic velocity field that feeds a dynamic response stage, which drives a deformation stage applied to the object's geometric model. This covers the wind half of the mechanic only. Just the abstract and later papers' descriptions could be read, so parent-to-child pose inheritance is not confirmed for this work. For the full combination of parts, see the 1995 event.",
+      "sources": [
+        {
+          "title": "OpenAlex record with abstract: Stochastic Motion—Motion Under the Influence of Wind",
+          "url": "https://api.openalex.org/works/doi:10.1111/1467-8659.1130119",
+          "accessed": "2026-11-02"
+        },
+        {
+          "title": "Stam, Stochastic Dynamics (1997), which compares itself to this work and cites it",
+          "url": "https://www.dgp.toronto.edu/public_user/stam/reality/Research/pdf/eg97.pdf",
+          "accessed": "2026-11-02"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 1992,
+        "work": "Mikio Shinya and Alain Fournier, \"Stochastic Motion—Motion Under the Influence of Wind\", Computer Graphics Forum 11(3), pp. 119-128 (Eurographics '92)",
+        "note": "Earliest documented wind-driven motion model for tree geometry found in this search. Wind is a stochastic velocity field that feeds a dynamic response stage, which drives a deformation stage applied to the object's geometric model. This covers the wind half of the mechanic only. Just the abstract and later papers' descriptions could be read, so parent-to-child pose inheritance is not confirmed for this work. For the full combination of parts, see the 1995 event.",
+        "sources": [
+          {
+            "title": "OpenAlex record with abstract: Stochastic Motion—Motion Under the Influence of Wind",
+            "url": "https://api.openalex.org/works/doi:10.1111/1467-8659.1130119",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Stam, Stochastic Dynamics (1997), which compares itself to this work and cites it",
+            "url": "https://www.dgp.toronto.edu/public_user/stam/reality/Research/pdf/eg97.pdf",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1995,
+        "work": "Jason Weber and Joseph Penn, \"Creation and Rendering of Realistic Trees\", SIGGRAPH 95, pp. 119-128",
+        "note": "Earliest documented single source found here that joins all parts of this entry, and it was read in full. Stems are generated recursively from parameters, with each child defined relative to its parent. Leaves form the last recursion level, and their density favours the outside of the tree. Section 4.7 adds wind as time-varying rotations between stem segments, and keeping the random seed fixed preserves the tree's identity while its pose changes. The geometry is rebuilt every frame, so children following their parent is a consequence of this construction; the paper does not say so in those words. Bending is spread along each stem's segments rather than applied as one rotation at the base.",
+        "sources": [
+          {
+            "title": "Weber and Penn, Creation and Rendering of Realistic Trees (full text, course copy at Duke)",
+            "url": "https://courses.cs.duke.edu/fall02/cps124/resources/p119-weber.pdf",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "ACM SIGGRAPH History Archives record for the paper",
+            "url": "https://history.siggraph.org/?p=118727",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1997,
+        "work": "Jos Stam, \"Stochastic Dynamics: Simulating the Effects of Turbulence on Flexible Structures\", Eurographics '97, Volume 16 (1997), Number 3",
+        "note": "Treats branch motion as a random process. A modal analysis of a tree built from branch elements shapes filtered noise in the Fourier domain, so motion is synthesized directly with no time integration of the dynamics. This reaches swaying branches by another route: branches are coupled through global matrices rather than posed along a parent chain at runtime. Stam sets aside the generation of tree geometry as already covered by others.",
+        "sources": [
+          {
+            "title": "Stam, Stochastic Dynamics (author-hosted PDF)",
+            "url": "https://www.dgp.toronto.edu/public_user/stam/reality/Research/pdf/eg97.pdf",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2003,
+        "work": "Shin Ota, Machiko Tamura, Kunihiko Fujita, Tadahiro Fujimoto, Kazunobu Muraoka and Norishige Chiba, \"1/fβ noise-based real-time animation of trees swaying in wind fields\", Computer Graphics International 2003, pp. 52-59; related journal paper \"A hybrid method for real-time animation of trees swaying in wind fields\", The Visual Computer 20, pp. 613-623 (2004)",
+        "note": "Brings tree sway to real time by driving leaves and branches with 1/f^β noise, with a simple spring model added for branches. Both abstracts include the motion of individual leaves. Only abstracts could be read, and they do not say how branch poses are chained. Zioma's 2007 chapter cites the 2003 paper.",
+        "sources": [
+          {
+            "title": "Index record with abstract for the Computer Graphics International 2003 paper",
+            "url": "https://search.isc.ac/inventory/49/1683903.htm",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Springer abstract page for the 2004 The Visual Computer paper",
+            "url": "https://link.springer.com/article/10.1007/s00371-004-0266-y",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2007,
+        "work": "Renaldas Zioma, \"GPU-Generated Procedural Wind Animations for Trees\" (chapter 6), and Tiago Sousa, \"Vegetation Procedural Animation and Shading in Crysis\" (chapter 16), GPU Gems 3",
+        "note": "Zioma's chapter is the closest documented match to this entry's rig: a shallow hierarchy of rigid branches, each rotating at the joint to its parent, where a vertex's final rotation is the concatenation of the rotations along its branch path. The goal is visual plausibility rather than physical accuracy. Sousa's chapter records a cheaper production alternative from Crysis: per-vertex displacement for overall bending and for leaf detail. That chapter's text does not describe a branch hierarchy. The year comes from the reference list of Habel et al. 2009, because the NVIDIA pages show no date.",
+        "sources": [
+          {
+            "title": "GPU Gems 3, Chapter 6: GPU-Generated Procedural Wind Animations for Trees",
+            "url": "https://developer.nvidia.com/gpugems/gpugems3/part-i-geometry/chapter-6-gpu-generated-procedural-wind-animations-trees",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "GPU Gems 3, Chapter 16: Vegetation Procedural Animation and Shading in Crysis",
+            "url": "https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Habel et al. 2009, draft PDF, used here for the dated references to both chapters",
+            "url": "https://www.cg.tuwien.ac.at/research/publications/2009/Habel_09_PGT/Habel_09_PGT-draft.pdf",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2009,
+        "work": "Ralf Habel, Alexander Kusternig and Michael Wimmer, \"Physically Guided Animation of Trees\", Computer Graphics Forum 28(2), pp. 523-532 (Eurographics 2009)",
+        "note": "Replaces skeletal animation with what the paper calls hierarchical vertex displacement. Each vertex can reach its branch hierarchy data, so the deformations of all parent branches run in the vertex shader, from the trunk down to the vertex's own level, with nothing propagated at runtime. Leaves count as part of the last hierarchy level and take on every parent deformation, with flutter added on top. Branch response to wind comes from a precomputed 2D motion texture. This is the clearest source read here for leaves riding along with parent branches.",
+        "sources": [
+          {
+            "title": "Habel et al., Physically Guided Animation of Trees (authors' draft PDF)",
+            "url": "https://www.cg.tuwien.ac.at/research/publications/2009/Habel_09_PGT/Habel_09_PGT-draft.pdf",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "TU Wien publication page for the paper",
+            "url": "https://www.cg.tuwien.ac.at/research/publications/2009/Habel_09_PGT/",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2026,
+        "work": "Heart of the Light",
+        "note": "The game this entry's code was cleaned up from, by the project's owner, published under the MIT licence. Its lib/tree.ts grows a bare skeleton from a seed, sets leaves on the outer branches by code, and bends each branch about its base so that children and leaves ride along with the parent's pose. It is the origin of this particular implementation, not of the technique, which the earlier events document.",
+        "sources": [
+          {
+            "title": "Heart of the Light (LegoFighter, GitHub repository)",
+            "url": "https://github.com/LegoFighter/heart-of-the-light",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Heart of the Light, MIT licence, copyright 2026",
+            "url": "https://raw.githubusercontent.com/LegoFighter/heart-of-the-light/main/LICENSE",
+            "accessed": "2026-11-02"
+          }
+        ]
+      }
+    ],
+    "notes": "1) Two different earliest points. The earliest documented work on wind-driven tree motion found here is Shinya and Fournier (1992), known only from its abstract and from later papers. The earliest documented single source found for the whole combination (seeded procedural skeleton, leaves placed by code, wind applied as rotations between stem segments) is Weber and Penn (1995), read in full. The earliest documented point here is 1992, with that narrower scope; a reader who wants the full mechanic should use 1995. 2) Inheritance of parent pose. Explicit statements were found only from 2007 on: Zioma (rotations concatenated along traversed branches) and Habel et al. (leaves inherit all parent deformations). For Weber and Penn the ride-along is an inference from two stated facts: child axes are defined relative to the parent, and the whole tree is rebuilt each frame. For Shinya and Fournier it is unknown; Habel et al. describe that work only as using uniform-thickness beams for tree structures. 3) Claims made by sources. Stam calls Shinya and Fournier the closest model to his own and says their foliage work was improved by Weber and Penn; both are Stam's statements, not ours. Habel et al. group Ota et al., Zioma and Sousa as heuristic approaches that ignore tree physics, and place Shinya and Fournier among full simulations; that sorting is theirs. A text search of the full texts of Weber and Penn, Stam, Habel et al., Zioma and Sousa found no priority claim to being first. 4) Earlier work that could not be ruled in or out. Reeves and Blau (1985) mention trees and a field of grass blowing in the breeze in an abstract, which is an earlier vegetation-in-wind statement, but it concerns grass, gives no mechanism and does not describe moving trees. Oppenheimer (1986) has fractal trees with real-time parameter changes; its abstract does not mention wind and the full text could not be opened. Nothing older than 1992 on wind and trees was found, but the search was limited and full texts from before 1992 were not available, so an earlier source may exist. 5) Procedural skeletons are older than this timeline. Weber and Penn discuss earlier tree models, and Stam points to de Reffye et al. and Prusinkiewicz for tree geometry. This entry does not trace that history. 6) Left out to stay within seven events. Diener et al. (2009): record confirmed, abstract only, a precomputed modal basis rather than a branch rig. SpeedTree: the wind documentation describes branches at each wind level swaying together with their descendants, which matches this mechanic in a commercial tool, but the page carries only a 2023 copyright and a version 9 reference, so it does not show when the feature appeared. 7) Dates. Crossref and OpenAlex date Shinya and Fournier to May 1992, while Stam's reference list gives September 1992; only the year is relied on. GPU Gems 3 is dated from Habel et al.'s references, not from the publisher. 8) Heart of the Light: the game's itch.io page refused automated access, so the event cites the public repository and its licence file instead. 9) Method. PDFs were opened with WebFetch, but its reader could not decode them, so the saved bytes were converted with pdftotext. WebFetch's reader altered several sentences, so every quote below was checked against the raw page, PDF or API text. In the Weber and Penn quotes, the subscripts in sway_x and sway_y appear flattened as swayx and swayy, as in the extracted text. The OpenAlex abstracts are stored as word-position indexes and were rebuilt into plain text, so a reviewer opening those URLs sees the index, not a sentence."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to make trees move in the wind",
+      "a": "Paste this: Build the tree from branches that each know their parent. Move parents first, bend every branch at its base, more towards the twigs, and start it from where its parent is now. Wind strength only changes how far it moves, never the pace."
+    },
+    {
+      "q": "why do my trees whip when the wind changes",
+      "a": "Wind strength is probably changing the pace of the movement, so every change throws all the branches out of step at once. Tell your AI to keep the pace fixed and let wind strength change only how far the tree moves."
+    },
+    {
+      "q": "should each branch sway on its own",
+      "a": "Each bends a little on its own, but it has to start from where its parent is. Otherwise branches slide along the trunk instead of being carried by it."
+    },
+    {
+      "q": "how do leaves follow branches",
+      "a": "A leaf remembers its branch, a point along it and a distance to the side. Its place is worked out from the branch every frame, so it rides along without keeping anything of its own."
+    }
+  ],
+  "provenance": {
+    "method": "A general, cleaned-up version of a technique the project's owner wrote and published under the MIT licence, with earlier published work listed under history. The starting values are our own and checked in our tests.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "wind-rigged-tree"
+}

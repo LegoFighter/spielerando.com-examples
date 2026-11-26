@@ -1,0 +1,78 @@
+{
+  "slug": "recipe-discovery",
+  "name": "Recipe Discovery",
+  "model": {
+    "states": [
+      {
+        "id": "blank",
+        "name": "Nothing found",
+        "start": true
+      },
+      {
+        "id": "hinted",
+        "name": "Hint showing"
+      },
+      {
+        "id": "growing",
+        "name": "Some found"
+      },
+      {
+        "id": "complete",
+        "name": "All found",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "blank",
+        "to": "blank",
+        "on": "wrong mix"
+      },
+      {
+        "from": "blank",
+        "to": "hinted",
+        "on": "hint appears"
+      },
+      {
+        "from": "blank",
+        "to": "growing",
+        "on": "first find"
+      },
+      {
+        "from": "hinted",
+        "to": "hinted",
+        "on": "still stuck"
+      },
+      {
+        "from": "hinted",
+        "to": "growing",
+        "on": "a find"
+      },
+      {
+        "from": "hinted",
+        "to": "complete",
+        "on": "last find"
+      },
+      {
+        "from": "growing",
+        "to": "growing",
+        "on": "find or wrong mix"
+      },
+      {
+        "from": "growing",
+        "to": "hinted",
+        "on": "hint appears"
+      },
+      {
+        "from": "growing",
+        "to": "complete",
+        "on": "last find"
+      },
+      {
+        "from": "complete",
+        "to": "complete",
+        "on": "nothing left"
+      }
+    ]
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "slug": "health-and-damage",
+  "name": "Health and Damage",
+  "model": {
+    "states": [
+      {
+        "id": "healthy",
+        "name": "Open to hits",
+        "start": true
+      },
+      {
+        "id": "protected",
+        "name": "Protected"
+      },
+      {
+        "id": "down",
+        "name": "Down"
+      }
+    ],
+    "moves": [
+      {
+        "from": "healthy",
+        "to": "healthy",
+        "on": "nothing lands"
+      },
+      {
+        "from": "healthy",
+        "to": "protected",
+        "on": "a hit lands"
+      },
+      {
+        "from": "healthy",
+        "to": "down",
+        "on": "the hit is deadly"
+      },
+      {
+        "from": "protected",
+        "to": "protected",
+        "on": "protection goes on"
+      },
+      {
+        "from": "protected",
+        "to": "healthy",
+        "on": "protection ends"
+      },
+      {
+        "from": "down",
+        "to": "down",
+        "on": "stays down"
+      },
+      {
+        "from": "down",
+        "to": "protected",
+        "on": "revived, protected"
+      },
+      {
+        "from": "down",
+        "to": "healthy",
+        "on": "revived, no protection"
+      }
+    ]
+  }
+}

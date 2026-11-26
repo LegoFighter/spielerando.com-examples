@@ -1,0 +1,72 @@
+{
+  "slug": "fast-travel",
+  "name": "Fast Travel",
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Ready",
+        "start": true
+      },
+      {
+        "id": "fading",
+        "name": "On the way"
+      },
+      {
+        "id": "cooling",
+        "name": "Waiting"
+      },
+      {
+        "id": "blocked",
+        "name": "In a fight"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "fading",
+        "on": "journey starts"
+      },
+      {
+        "from": "fading",
+        "to": "cooling",
+        "on": "arrives, wait begins"
+      },
+      {
+        "from": "fading",
+        "to": "ready",
+        "on": "arrives, no wait"
+      },
+      {
+        "from": "fading",
+        "to": "blocked",
+        "on": "arrives in a fight"
+      },
+      {
+        "from": "cooling",
+        "to": "ready",
+        "on": "the wait is over"
+      },
+      {
+        "from": "cooling",
+        "to": "blocked",
+        "on": "a fight starts"
+      },
+      {
+        "from": "ready",
+        "to": "blocked",
+        "on": "a fight starts"
+      },
+      {
+        "from": "blocked",
+        "to": "ready",
+        "on": "the fight ends"
+      },
+      {
+        "from": "blocked",
+        "to": "cooling",
+        "on": "fight ends, wait left"
+      }
+    ]
+  }
+}

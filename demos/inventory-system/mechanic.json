@@ -1,0 +1,318 @@
+{
+  "format": "0.1",
+  "id": "gm:inventory-system",
+  "slug": "inventory-system",
+  "version": "0.1.0",
+  "name": "Inventory System",
+  "aliases": [
+    "Slot inventory",
+    "Item stacks",
+    "Backpack",
+    "Item container"
+  ],
+  "category": "inventory",
+  "summary": "An inventory system is a row of slots, and each slot is empty or holds a stack of one item. Moving, splitting and merging only shift items between slots, so nothing may appear or vanish. Watch the case where a slot acts on itself, the usual cause of duplicated items, and say what does not fit.",
+  "spec": {
+    "purpose": "A place for what the player carries, with limits that force choices and rules that never lose or copy an item.",
+    "state": [
+      {
+        "name": "slots",
+        "type": "(Stack | null)[]",
+        "description": "The slots in order. A stack is an item and a count of at least one."
+      },
+      {
+        "name": "rejected",
+        "type": "number",
+        "description": "How much of the last add did not fit, or the last remove could not take."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "slots",
+        "unit": "",
+        "default": 12,
+        "min": 1,
+        "max": 200,
+        "why": "How many slots the inventory has. Fewer slots make the player choose harder."
+      },
+      {
+        "name": "maxStack",
+        "unit": "items",
+        "default": 20,
+        "min": 1,
+        "max": 9999,
+        "why": "How many of one item fit in one slot. Smaller stacks fill the inventory sooner."
+      }
+    ],
+    "algorithm": "any action with two slots:\n  if a = b, or either is not a slot: do nothing\n\nmove(a, b):\n  swap the contents of a and b\n\nsplit(a, b, n):\n  needs a stack in a, an empty b, and 0 < n < count of a\n  a loses n, b gets n of the same item\n\nmerge(a, b):\n  needs stacks of the same item in a and b\n  moved = min(count of a, maxStack - count of b)\n  a loses moved, b gains moved\n  if a is empty now, clear it\n\nadd(item, n):\n  fill stacks of the item up to maxStack, then empty slots\n  report what is left as rejected\n\nremove(item, n):\n  if the total held is below n: take nothing, report n as rejected\n  else take n, clearing stacks that run out",
+    "invariants": [
+      {
+        "id": "move-conserves-items",
+        "statement": "Moving never changes how many of any item you have, whichever slots you pick."
+      },
+      {
+        "id": "split-conserves-items",
+        "statement": "Splitting never changes how many of any item you have, whichever slots and amount you pick."
+      },
+      {
+        "id": "merge-conserves-items",
+        "statement": "Merging never changes how many of any item you have, whichever slots and stack limit you pick."
+      },
+      {
+        "id": "stack-never-over-cap",
+        "statement": "Moving, splitting and merging never leave a stack above the stack limit, or a stack of nothing."
+      },
+      {
+        "id": "add-accounts-for-everything",
+        "statement": "What goes in plus what the game reports as not fitting is exactly what was offered."
+      },
+      {
+        "id": "remove-is-all-or-nothing",
+        "statement": "Taking items out takes the whole amount or nothing."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A stack dropped onto itself",
+        "problem": "The player drags a stack onto its own slot and the game forgets what it just did. Merging a stack with itself then creates items from nothing. This is a common way for duplicated items to appear.",
+        "fix": "Tell your AI: if both slots are the same one, do nothing at all, before anything else happens."
+      },
+      {
+        "title": "Splitting off the whole stack",
+        "problem": "Splitting off the full amount leaves a stack of zero, which looks like an item but holds nothing.",
+        "fix": "Tell your AI: only allow a split smaller than the stack, or clear the slot."
+      },
+      {
+        "title": "Items vanish when the inventory is full",
+        "problem": "Items beyond the last free slot disappear without a word.",
+        "fix": "Tell your AI: hand back what did not fit, so the game can leave it on the ground or refuse the pickup."
+      },
+      {
+        "title": "Two requests at once",
+        "problem": "In an online game, two requests can move the same stack, and one of them works from an old view of the slots.",
+        "fix": "Tell your AI: handle actions one at a time in one central place. This page does not cover online play."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "move-onto-empty-slot",
+        "given": "You have a stack and an empty slot",
+        "when": "you move the stack there",
+        "then": "the stack has moved and its old slot is empty"
+      },
+      {
+        "id": "move-onto-other-stack-swaps",
+        "given": "You have two stacks of different items",
+        "when": "you move one onto the other",
+        "then": "they swap places"
+      },
+      {
+        "id": "slot-paired-with-itself-does-nothing",
+        "given": "You have a stack",
+        "when": "you move, merge or split it onto its own slot",
+        "then": "nothing changes"
+      },
+      {
+        "id": "slot-off-the-end-does-nothing",
+        "given": "You have a stack",
+        "when": "you ask your AI to move it to a slot number that does not exist",
+        "then": "nothing changes"
+      },
+      {
+        "id": "split-leaves-something-behind",
+        "given": "You have a stack of 5",
+        "when": "you split off 2",
+        "then": "the slots hold 3 and 2, and trying to split off 5 or 0 does nothing"
+      },
+      {
+        "id": "split-needs-an-empty-slot",
+        "given": "You have a stack and a slot with something in it",
+        "when": "you try to split onto that slot",
+        "then": "nothing changes"
+      },
+      {
+        "id": "merge-stops-at-the-cap",
+        "given": "You have stacks of 15 and 10 of one item, and a stack limit of 20",
+        "when": "you merge the first onto the second",
+        "then": "they hold 5 and 20"
+      },
+      {
+        "id": "merge-empties-the-slot-it-pours-out",
+        "given": "You have stacks of 4 and 10 of one item",
+        "when": "you merge the first onto the second",
+        "then": "the first slot is empty and the second holds 14"
+      },
+      {
+        "id": "merge-of-different-items-does-nothing",
+        "given": "You have stacks of two different items",
+        "when": "you merge one onto the other",
+        "then": "nothing changes"
+      },
+      {
+        "id": "add-fills-stacks-then-empty-slots-and-reports-the-rest",
+        "given": "You have two slots with a stack limit of 10, and one holds 8",
+        "when": "you pick up 20",
+        "then": "both hold 10, and the game reports 8 that did not fit"
+      },
+      {
+        "id": "remove-is-all-or-nothing",
+        "given": "You have two stacks of 3",
+        "when": "you ask to take out 7, then 4",
+        "then": "the first try takes nothing and reports 7, the second takes 4"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "crafting-system",
+        "order": "Check the whole recipe first, then take and give in one go.",
+        "note": "Half-done steps are where items get lost."
+      },
+      {
+        "with": "loot-table",
+        "order": "Roll first, then add the drop to the inventory. If it does not fit, the game must say so.",
+        "note": "A full inventory must never make a drop vanish without a word."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 1974,
+      "work": "Dungeons & Dragons, Volume 1: Men & Magic (Gygax and Arneson, Tactical Studies Rules)",
+      "note": "Tabletop rules that list the weight of carried items and tie the total load to a character's movement rate. It is a paper bookkeeping system: the player tracks what the character carries, and a heavier load slows the character down. The rulebook was read in an unofficial copy, which is not linked here.",
+      "sources": [
+        {
+          "title": "Dungeons & Dragons (1974), Wikipedia, bibliographic reference",
+          "url": "https://en.wikipedia.org/wiki/Dungeons_%26_Dragons_(1974)",
+          "accessed": "2026-11-02"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 1974,
+        "work": "Dungeons & Dragons, Volume 1: Men & Magic (Gygax and Arneson, Tactical Studies Rules)",
+        "note": "Tabletop rules that list the weight of carried items and tie the total load to a character's movement rate. It is a paper bookkeeping system: the player tracks what the character carries, and a heavier load slows the character down. The rulebook was read in an unofficial copy, which is not linked here.",
+        "sources": [
+          {
+            "title": "Dungeons & Dragons (1974), Wikipedia, bibliographic reference",
+            "url": "https://en.wikipedia.org/wiki/Dungeons_%26_Dragons_(1974)",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1977,
+        "work": "Adventure (Colossal Cave), Don Woods's expansion of Will Crowther's game",
+        "note": "Jerz's study of the code shows that Crowther's version had take and drop style verbs but no command to list possessions. Woods added an INVENTORY verb that prints what the player is carrying. The 1977 date comes from Jerz, and Woods agrees with it after earlier estimating 1976.",
+        "sources": [
+          {
+            "title": "Somewhere Nearby is Colossal Cave: Examining Will Crowther's Original 'Adventure' in Code and in Kentucky (Dennis G. Jerz, Digital Humanities Quarterly, 2007)",
+            "url": "https://dhq.digitalhumanities.org/vol/1/2/000009/000009.html",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1987,
+        "work": "Dungeon Master (FTL Games)",
+        "note": "Each character has a screen showing a figure with body slots, hands, packs and pockets, and the player drags objects onto it with the mouse. Jimmy Maher describes this as the paper-doll layout later common in computer RPGs. Carried weight also feeds into stamina.",
+        "sources": [
+          {
+            "title": "Dungeon Master, Part 2: The Playing of (Jimmy Maher, The Digital Antiquarian, 2015)",
+            "url": "https://www.filfre.net/2015/12/dungeon-master-part-2-the-playing-of/",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Dungeon Master, Part 1: The Making of (Jimmy Maher, The Digital Antiquarian, 2015)",
+            "url": "https://www.filfre.net/2015/12/dungeon-master-part-1-the-making-of/",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1989,
+        "work": "Sweet Home (Capcom, Famicom)",
+        "note": "Horror RPG in which a limited inventory is part of the survival pressure, and items can be dropped and later retrieved by other party members. Sourced from Wikipedia only, which cites GameSpot, Famitsu and others; those were not opened.",
+        "sources": [
+          {
+            "title": "Sweet Home (video game), Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Sweet_Home_(video_game)",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1996,
+        "work": "Resident Evil (Capcom) and Diablo (Blizzard North)",
+        "note": "Two games from the same year that the Journal of Geek Studies names as the probable popularizers of the visual grid inventory, where space itself is the limit. Resident Evil adds safe-room item boxes for spare items and took its limited inventory from Sweet Home. The Diablo pitch of 1994 lists inventory screens among its art needs but does not describe a grid.",
+        "sources": [
+          {
+            "title": "The Two-Dimensional Knapsack Problem, or how to optimize your inventory to fight zombies (João Vitor Tomotani, Journal of Geek Studies, 2022)",
+            "url": "https://jgeekstudies.org/2022/11/26/the-two-dimensional-knapsack-problem-or-how-to-optimize-your-inventory-to-fight-zombies/",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Resident Evil (1996 video game), Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Resident_Evil_(1996_video_game)",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Diablo game concept (Condor, Inc., 1994), hosted by David Brevik",
+            "url": "http://www.graybeardgames.com/download/diablo_pitch.pdf",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2005,
+        "work": "Resident Evil 4 (Capcom)",
+        "note": "Weapons, ammunition and healing items share a grid drawn as an attaché case, and the case can be upgraded for more room. Sourced from Wikipedia only; no developer statement was found.",
+        "sources": [
+          {
+            "title": "Resident Evil 4, Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Resident_Evil_4",
+            "accessed": "2026-11-02"
+          }
+        ]
+      }
+    ],
+    "notes": "Strength of the sources: the 1974 rulebook, Jerz's peer-reviewed code study and Maher's game history are strong. Sweet Home and Resident Evil 4 rest on Wikipedia only, and the 1996 grid claim rests on one Journal of Geek Studies article, a lighter piece with references. The 1974 event is a tabletop load rule, not a computer screen. The earliest computer example documented here is Adventure in 1977; PLATO games and other pre-1977 computer RPGs were not documented, so an earlier computer example may exist. Source claims: Maher calls Dungeon Master 'the debut' of the paper-doll approach to inventory in CRPGs. That is his claim, and no other source was checked against it. The Journal of Geek Studies hedges its point with 'probably' and says popularized, not invented. Could not document where the grid inventory began. Giant Bomb's user-edited concept page lists Captive, X-COM: UFO Defense, System Shock 2, Diablo and many others but gives no dates and no history, and no stronger source was found, so a grid inventory earlier than Diablo stays undocumented here. Could not document: inventory or equipment layouts in Wizardry and Ultima from 1981. The Digital Antiquarian post on Wizardry that was opened does not cover them. The Journal of Geek Studies dates Colossal Cave to Crowther in 1976, while Jerz places Crowther's work in the 1975-76 academic year and Woods's in 1977; Jerz is preferred. The rulebook was read in an unofficial copy with some lines missing; that copy is not linked here. Carrying capacities and grid sizes are left out on purpose."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add an inventory",
+      "a": "Paste this: Add an inventory with a list of slots, where each slot is empty or holds an item and a count. Make every change one single action on that list, and do nothing unless the two slots of an action are different and exist."
+    },
+    {
+      "q": "how do item duplication bugs happen",
+      "a": "Often a slot gets paired with itself: the game reads both slots, writes both, and the second write wipes out the first. Any action on two slots should do nothing when they are the same."
+    },
+    {
+      "q": "should an inventory use slots or weight",
+      "a": "Slots are simple to show and force a choice per item. Weight suits games about carrying things. Slots with a stack limit are the usual place to start."
+    },
+    {
+      "q": "what happens when the inventory is full",
+      "a": "Nothing may vanish. The game should say what did not fit, then leave it on the ground or refuse the pickup."
+    }
+  ],
+  "provenance": {
+    "method": "We wrote this from the public design articles listed under history and from our own code and tests. The numbers are our own starting values, chosen and checked in our tests, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "inventory-system"
+}

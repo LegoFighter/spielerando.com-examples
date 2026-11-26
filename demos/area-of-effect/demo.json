@@ -1,0 +1,54 @@
+{
+  "slug": "area-of-effect",
+  "name": "Area of Effect",
+  "model": {
+    "states": [
+      {
+        "id": "warning",
+        "name": "Warning",
+        "start": true
+      },
+      {
+        "id": "active",
+        "name": "Active"
+      },
+      {
+        "id": "over",
+        "name": "Over",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "warning",
+        "to": "warning",
+        "on": "counting down"
+      },
+      {
+        "from": "warning",
+        "to": "active",
+        "on": "goes off"
+      },
+      {
+        "from": "warning",
+        "to": "over",
+        "on": "all within one long step"
+      },
+      {
+        "from": "active",
+        "to": "active",
+        "on": "ticking"
+      },
+      {
+        "from": "active",
+        "to": "over",
+        "on": "time is up"
+      },
+      {
+        "from": "over",
+        "to": "over",
+        "on": "nothing more"
+      }
+    ]
+  }
+}

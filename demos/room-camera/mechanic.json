@@ -1,0 +1,323 @@
+{
+  "format": "0.1",
+  "id": "gm:room-camera",
+  "slug": "room-camera",
+  "version": "0.1.0",
+  "name": "Room Camera",
+  "aliases": [
+    "Screen-by-screen camera",
+    "Fixed-screen camera",
+    "Room transition"
+  ],
+  "category": "movement",
+  "summary": "A room camera cuts the world into screen-sized rooms and shows the one the character is in. It does not follow the character inside a room. When the character crosses into the next room, the camera slides over in a set time. When the character lands far away, the screen fades out, moves, and fades in.",
+  "spec": {
+    "purpose": "Showing one whole room at a time gives the designer full control of what the player sees, makes puzzles and ambushes fair, and removes the need for the camera to guess. The player always knows where the edges are.",
+    "state": [
+      {
+        "name": "col",
+        "type": "number",
+        "description": "The column of the room being shown, or slid to. It can be negative."
+      },
+      {
+        "name": "row",
+        "type": "number",
+        "description": "The row of the room being shown, or slid to. It can be negative."
+      },
+      {
+        "name": "x",
+        "type": "number",
+        "description": "Where the camera is, sideways. The middle of the view."
+      },
+      {
+        "name": "y",
+        "type": "number",
+        "description": "Where the camera is, up and down. The middle of the view."
+      },
+      {
+        "name": "fromX",
+        "type": "number",
+        "description": "Where a slide began, sideways."
+      },
+      {
+        "name": "fromY",
+        "type": "number",
+        "description": "Where a slide began, up and down."
+      },
+      {
+        "name": "timer",
+        "type": "number",
+        "description": "How long the slide or the fade has been going, in seconds."
+      },
+      {
+        "name": "cover",
+        "type": "number",
+        "description": "How black the screen is during a fade, from 0 (clear) to 1 (black)."
+      },
+      {
+        "name": "mode",
+        "type": "string",
+        "description": "Settled, sliding or cutting."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "roomWidth",
+        "unit": "units",
+        "default": 16,
+        "min": 4,
+        "max": 64,
+        "why": "The width of one room, the same as the width of the screen. Every room is the same size."
+      },
+      {
+        "name": "roomHeight",
+        "unit": "units",
+        "default": 9,
+        "min": 3,
+        "max": 36,
+        "why": "The height of one room, the same as the height of the screen."
+      },
+      {
+        "name": "slideTime",
+        "unit": "s",
+        "default": 0.5,
+        "min": 0.1,
+        "max": 2,
+        "why": "How long the slide from one room to the next takes. Half a second is quick enough not to feel like a wait and slow enough to see where you went."
+      },
+      {
+        "name": "cutTime",
+        "unit": "s",
+        "default": 0.4,
+        "min": 0.1,
+        "max": 2,
+        "why": "The whole fade for a far jump: black by the half, clear again at the end."
+      },
+      {
+        "name": "margin",
+        "unit": "units",
+        "default": 0.4,
+        "min": 0,
+        "max": 2,
+        "why": "How far into the next room the character must be before the camera goes, and how far back to come back. It stops a camera that flips when the character stands on a doorway."
+      }
+    ],
+    "algorithm": "room of a position, for each direction: floor(position / room size)\n  the character stays in the current room until it is margin units outside it\n\neach tick:\n  settled:\n    if the character is still in the current room: nothing\n    if the wanted room is more than one room away (diagonals count as one): start a fade\n    otherwise: start a slide to the wanted room\n  sliding:\n    if the character is now more than one room from the room being slid to: start a fade\n    timer += dt\n    camera = start + (centre of the room - start) * smooth(timer / slideTime)\n    when timer >= slideTime: camera = exactly the centre of the room, settled\n  cutting:\n    timer += dt\n    cover = rises to 1 by half the cut time, falls to 0 by the end\n    at half the cut time: room = the room the character is in now, camera = its centre\n    when timer >= cutTime: settled",
+    "invariants": [
+      {
+        "id": "settled-means-on-a-room",
+        "statement": "When the camera has settled, it sits exactly on the centre of a room."
+      },
+      {
+        "id": "slide-stays-between-its-ends",
+        "statement": "During a slide, the camera is always between where it started and the centre of the new room, however long the frame."
+      },
+      {
+        "id": "margin-before-a-slide",
+        "statement": "A slide only starts when the character is at least the margin outside the old room."
+      },
+      {
+        "id": "black-stays-in-range",
+        "statement": "The fade is always between clear and black."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Rooms at negative positions",
+        "problem": "Cutting off the decimals instead of rounding down puts the positions from minus one to one into the same room, so the room at the origin is twice as wide, and the camera jumps strangely there.",
+        "fix": "Tell your AI: find the room by rounding down, never by cutting off the decimals."
+      },
+      {
+        "title": "Standing on a doorway",
+        "problem": "A character standing exactly on the border, or moving a little back and forth over it, makes the camera slide to one room and back, again and again.",
+        "fix": "Tell your AI: let the character go a small distance into the next room before the camera goes, and the same distance back before it returns."
+      },
+      {
+        "title": "The corner",
+        "problem": "A character that passes a corner between four rooms can trigger two slides in a row, one sideways and one up, and the camera zigzags.",
+        "fix": "Tell your AI: work out the room for both directions together and slide once, straight to it."
+      },
+      {
+        "title": "A far jump",
+        "problem": "A slide to a room ten rooms away sweeps through every room between at a crazy speed, or takes too long if the time is stretched with the distance.",
+        "fix": "Tell your AI: for anything more than one room away, fade out, move and fade in."
+      },
+      {
+        "title": "A long frame",
+        "problem": "If the slide moves a fixed amount per frame, a long frame goes past the new room and the camera overshoots, or the time depends on the frame rate.",
+        "fix": "Tell your AI: measure the slide in time, and put the camera exactly on the room at the end."
+      },
+      {
+        "title": "Running on during a slide",
+        "problem": "The character keeps running during a slide and is already in the room after the next one when it ends. If the game forgets this, the camera stays one room behind.",
+        "fix": "Tell your AI: when a slide ends, look at the character again and slide on if it is in another room."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "inside-a-room-the-camera-stays",
+        "given": "The character moves around inside one room",
+        "when": "Three seconds pass",
+        "then": "The camera does not move and stays exactly on the centre of the room"
+      },
+      {
+        "id": "crossing-into-the-next-room-starts-a-slide",
+        "given": "The character is in the first room and steps half a unit into the room on the right",
+        "when": "One tick passes",
+        "then": "A slide to the room on the right begins, and the camera has not moved yet"
+      },
+      {
+        "id": "a-slide-takes-the-set-time",
+        "given": "A slide has begun",
+        "when": "Half the slide time passes, and then the rest",
+        "then": "In the middle the camera is about halfway, and the slide ends after the full slide time"
+      },
+      {
+        "id": "the-camera-ends-exactly-on-the-room",
+        "given": "A slide ends",
+        "when": "You look at the camera",
+        "then": "It sits exactly on the centre of the new room"
+      },
+      {
+        "id": "hovering-on-the-border-does-not-flicker",
+        "given": "The character moves back and forth over the border by less than the margin",
+        "when": "Three seconds pass",
+        "then": "The camera never starts a slide, in either room"
+      },
+      {
+        "id": "negative-coordinates-have-rooms-too",
+        "given": "The character stands just left of the origin",
+        "when": "You ask for its room, and then it crosses to the right of the origin",
+        "then": "The first room has the number minus one, and the camera slides to room zero"
+      },
+      {
+        "id": "a-far-jump-cuts-instead-of-sliding",
+        "given": "The character appears six rooms away",
+        "when": "The cut runs",
+        "then": "The screen goes black, the camera moves while it is black, the screen clears again, and no slide happens in between"
+      },
+      {
+        "id": "the-diagonal-corner-slides-once",
+        "given": "The character crosses the corner between four rooms",
+        "when": "The slide ends",
+        "then": "There was exactly one slide, straight to the room diagonally across"
+      },
+      {
+        "id": "a-long-time-step-does-not-overshoot",
+        "given": "A slide has begun",
+        "when": "One tick lasts two seconds",
+        "then": "The camera sits exactly on the new room"
+      },
+      {
+        "id": "running-through-rooms-slides-from-room-to-room",
+        "given": "The character runs across several rooms at 20 units per second",
+        "when": "Four seconds pass",
+        "then": "The camera slides room by room without a fade, and when the character stops it shows the room it is in"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "settled",
+        "name": "Settled",
+        "start": true
+      },
+      {
+        "id": "sliding",
+        "name": "Sliding"
+      },
+      {
+        "id": "cutting",
+        "name": "Fading"
+      }
+    ],
+    "moves": [
+      {
+        "from": "settled",
+        "to": "sliding",
+        "on": "enters next room"
+      },
+      {
+        "from": "sliding",
+        "to": "settled",
+        "on": "slide is done"
+      },
+      {
+        "from": "settled",
+        "to": "cutting",
+        "on": "lands far away"
+      },
+      {
+        "from": "sliding",
+        "to": "cutting",
+        "on": "lands far away"
+      },
+      {
+        "from": "cutting",
+        "to": "settled",
+        "on": "fade is done"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "knockback",
+        "order": "Do not let a push carry the character into the next room during a slide.",
+        "note": "A push over a border starts a slide and a stun at once. Protection keeps the character from being hit again right after the slide."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "camera-look-ahead",
+        "issue": "A look ahead inside a room would show a strip of the next room or empty space.",
+        "resolution": "Use one of them. In a game with rooms, set the look distance to zero."
+      },
+      {
+        "with": "camera-dead-zone",
+        "issue": "A box that lets the camera drift inside the room fights the fixed view.",
+        "resolution": "Use the dead zone in open levels and the room camera in room-based ones."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add a room camera",
+      "a": "Paste this: Add a room camera: cut the world into rooms of 16 by 9 units, show the room the character is in, and slide to the next room in half a second when the character is 0.4 units into it. For a room more than one away, fade out, move and fade in. Find rooms by rounding down."
+    },
+    {
+      "q": "how does a screen-by-screen camera work",
+      "a": "The world is a grid of rooms the size of the screen. The camera sits in the middle of the current room and stays there. It moves only when the character walks into another room, by sliding across."
+    },
+    {
+      "q": "why does my room camera jump back and forth at the door",
+      "a": "The character is standing on the border and the room changes with every tiny move. Make the character go a small distance into the next room before the camera goes, and the same distance back before it returns."
+    },
+    {
+      "q": "why is my room at the origin twice as big",
+      "a": "The room is probably found by cutting off decimals. Numbers just below zero then land in room zero, together with those just above. Use rounding down."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "room-camera"
+}

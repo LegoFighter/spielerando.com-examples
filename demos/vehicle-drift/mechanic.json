@@ -1,0 +1,354 @@
+{
+  "format": "0.1",
+  "id": "gm:vehicle-drift",
+  "slug": "vehicle-drift",
+  "version": "0.1.0",
+  "name": "Vehicle Drift",
+  "aliases": [
+    "Drifting",
+    "Powerslide",
+    "Handbrake turn"
+  ],
+  "category": "movement",
+  "summary": "A drift lets a vehicle point one way while travelling another. Split the speed into the part along the nose and the part across it, let grip wear down the sideways part, and drop the grip while the handbrake is held. Make grip a value that moves, not a switch, so slides start and end smoothly.",
+  "spec": {
+    "purpose": "Drifting makes turning a skill instead of a steering wheel: the player trades speed for a tighter turn and a long, controlled slide. It is the difference between a vehicle that feels like it is on rails and one that feels like it has weight.",
+    "state": [
+      {
+        "name": "x",
+        "type": "number",
+        "description": "Sideways position on the ground."
+      },
+      {
+        "name": "y",
+        "type": "number",
+        "description": "Forward position on the ground."
+      },
+      {
+        "name": "heading",
+        "type": "number",
+        "description": "The direction the nose points, in radians."
+      },
+      {
+        "name": "vx",
+        "type": "number",
+        "description": "Speed in the sideways direction of the ground, the way the vehicle really travels."
+      },
+      {
+        "name": "vy",
+        "type": "number",
+        "description": "Speed in the forward direction of the ground, the way the vehicle really travels."
+      },
+      {
+        "name": "grip",
+        "type": "number",
+        "description": "The grip in force right now. It moves towards its goal and never jumps."
+      },
+      {
+        "name": "mode",
+        "type": "string",
+        "description": "Gripping, drifting or regaining grip."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "maxSpeed",
+        "unit": "units/s",
+        "default": 22,
+        "min": 6,
+        "max": 60,
+        "why": "The fastest the vehicle goes in any direction. It counts the slide too, or a drifting vehicle ends up faster than a straight one."
+      },
+      {
+        "name": "accel",
+        "unit": "units/s²",
+        "default": 20,
+        "min": 4,
+        "max": 80,
+        "why": "How hard full throttle pushes. At this value the vehicle reaches drift speed in about half a second."
+      },
+      {
+        "name": "drag",
+        "unit": "1/s",
+        "default": 0.8,
+        "min": 0.1,
+        "max": 4,
+        "why": "How fast the vehicle slows down with no throttle. It stops the vehicle rolling for ever."
+      },
+      {
+        "name": "turnRate",
+        "unit": "rad/s",
+        "default": 2.4,
+        "min": 0.5,
+        "max": 6,
+        "why": "How fast the nose turns at full steering. A little over a third of a full circle per second."
+      },
+      {
+        "name": "driftTurnBoost",
+        "unit": "",
+        "default": 1.4,
+        "min": 1,
+        "max": 2.5,
+        "why": "How much quicker the nose turns during a drift. It lets the player rotate into a corner, which is much of the point."
+      },
+      {
+        "name": "gripNormal",
+        "unit": "1/s",
+        "default": 12,
+        "min": 6,
+        "max": 40,
+        "why": "How fast sideways speed dies while the tyres hold. At this value a slide is gone in about a quarter of a second."
+      },
+      {
+        "name": "gripDrift",
+        "unit": "1/s",
+        "default": 1.6,
+        "min": 0,
+        "max": 5,
+        "why": "The same while drifting. Low values give a long, wild slide, high values a short and tame one. Zero never lets the slide die."
+      },
+      {
+        "name": "gripChange",
+        "unit": "1/s²",
+        "default": 100,
+        "min": 5,
+        "max": 1000,
+        "why": "How fast the grip moves from one value to the other. If it jumps at once, drifts start and end with a jerk."
+      },
+      {
+        "name": "driftStartSpeed",
+        "unit": "units/s",
+        "default": 8,
+        "min": 4,
+        "max": 30,
+        "why": "The speed needed to start a drift. Below it the handbrake only slows the vehicle, because a slow slide looks like a bug."
+      },
+      {
+        "name": "driftEndSpeed",
+        "unit": "units/s",
+        "default": 4,
+        "min": 1,
+        "max": 20,
+        "why": "A drift ends when the speed falls below this. Keeping it under the start speed stops a drift from flickering on and off at one speed."
+      }
+    ],
+    "algorithm": "each tick:\n  speed = length of velocity\n  mode:\n    gripping:  handbrake held and speed >= driftStartSpeed -> drifting\n    drifting:  handbrake let go, or speed < driftEndSpeed -> regaining\n    regaining: handbrake held and speed >= driftStartSpeed -> drifting\n               otherwise grip back at full -> gripping\n  goal = gripDrift while drifting, otherwise gripNormal\n  grip moves towards goal by gripChange * dt, never past it\n\n  turn the nose by steering * turnRate * dt\n    * driftTurnBoost while drifting\n    * a share that grows from 0 to 1 as forward speed goes from 0 to 2\n    * -1 when moving backwards\n\n  forward = speed along the nose, side = speed across it\n  forward += throttle * accel * dt, then fades by drag, then is kept in range\n  side fades by e^(-grip * dt)\n  velocity = forward and side put back together\n  if the speed is over maxSpeed: shrink the velocity to maxSpeed\n  position += velocity * dt",
+    "invariants": [
+      {
+        "id": "never-over-the-top-speed",
+        "statement": "The vehicle's real speed, sideways part included, never goes over the maximum."
+      },
+      {
+        "id": "drift-needs-speed",
+        "statement": "A drift never starts below the start speed."
+      },
+      {
+        "id": "grip-moves-smoothly",
+        "statement": "Grip never changes by more than the set rate allows in one tick, and always stays between the two grip values."
+      },
+      {
+        "id": "no-jump-back",
+        "statement": "A drift never goes straight to gripping. It always passes through regaining grip."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Grip as a switch",
+        "problem": "If grip jumps between the two values, the vehicle snaps straight the moment the handbrake is let go, and the sideways speed turns into forward speed in one frame. It feels like hitting a wall.",
+        "fix": "Tell your AI: let the grip value move towards its goal at a set rate, never jump."
+      },
+      {
+        "title": "Slide dies at the wrong rate",
+        "problem": "Multiplying the sideways speed by a fixed share each frame makes the slide last twice as long at half the frame rate.",
+        "fix": "Tell your AI: shrink the sideways speed by e to the power of minus grip times the time step."
+      },
+      {
+        "title": "The slide breaks the speed limit",
+        "problem": "The forward speed is capped, but the slide adds a sideways part. Together they are faster than the cap, and a drifting vehicle outruns a straight one.",
+        "fix": "Tell your AI: put the cap on the whole speed, not only on the forward part."
+      },
+      {
+        "title": "Flicker at the threshold",
+        "problem": "If one speed both starts and ends a drift, a vehicle at that speed switches on and off every frame.",
+        "fix": "Tell your AI: end a drift at a lower speed than the one that starts it."
+      },
+      {
+        "title": "Spinning on the spot",
+        "problem": "Steering that works at a standstill makes a parked vehicle spin like a top.",
+        "fix": "Tell your AI: let steering grow with forward speed, from nothing at rest to full at a low speed."
+      },
+      {
+        "title": "Backing up",
+        "problem": "With the same steering rule, reversing turns the nose the wrong way compared with the wheels, and steering feels flipped.",
+        "fix": "Tell your AI: turn the other way when the vehicle moves backwards."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "holding-the-handbrake-at-speed-starts-a-drift",
+        "given": "Your vehicle drives at 15 units per second",
+        "when": "The player holds the handbrake",
+        "then": "A drift starts"
+      },
+      {
+        "id": "handbrake-too-slow-does-nothing",
+        "given": "Your vehicle drives at 5 units per second",
+        "when": "The player holds the handbrake",
+        "then": "No drift starts and the grip stays as it was"
+      },
+      {
+        "id": "grip-kills-the-sideways-slide",
+        "given": "Your vehicle slides sideways at 6 units per second while driving forward",
+        "when": "A second passes with the tyres holding",
+        "then": "The sideways speed is almost gone"
+      },
+      {
+        "id": "drift-keeps-sideways-speed",
+        "given": "Your vehicle drives straight with its nose turned a little to the side",
+        "when": "A third of a second passes, once with the handbrake and once without",
+        "then": "With the handbrake it still slides clearly sideways, without it the slide is gone"
+      },
+      {
+        "id": "releasing-lets-grip-return-gradually",
+        "given": "Your vehicle is in a drift",
+        "when": "The player lets go of the handbrake",
+        "then": "Grip starts to come back but is not at full on the first tick, and gripping resumes only once it is full"
+      },
+      {
+        "id": "slow-drift-ends-by-itself",
+        "given": "Your vehicle drifts and has slowed to 3 units per second",
+        "when": "The handbrake is still held",
+        "then": "The drift ends"
+      },
+      {
+        "id": "no-flicker-at-the-threshold",
+        "given": "Your vehicle drives at 6 units per second, between the end speed and the start speed",
+        "when": "The handbrake is held, once while drifting and once while gripping",
+        "then": "The drifting vehicle keeps drifting, the gripping vehicle does not start"
+      },
+      {
+        "id": "speed-never-passes-the-top-speed",
+        "given": "Your vehicle has full throttle for fifteen seconds and steers left and right with the handbrake going on and off",
+        "when": "You look at its speed on every tick",
+        "then": "It never goes over the maximum speed"
+      },
+      {
+        "id": "steering-needs-speed",
+        "given": "A parked vehicle, and one rolling at 15 units per second",
+        "when": "Both get full steering",
+        "then": "The parked one does not turn, the rolling one turns at the turn rate"
+      },
+      {
+        "id": "steering-flips-when-backing-up",
+        "given": "Your vehicle rolls backwards",
+        "when": "The player steers to the positive side",
+        "then": "The nose turns to the negative side"
+      },
+      {
+        "id": "drifting-turns-the-nose-further",
+        "given": "Two vehicles at the same speed, one drifting",
+        "when": "Both get full steering for one tick",
+        "then": "The drifting one turns by the boost factor more"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "grip",
+        "name": "Gripping",
+        "start": true
+      },
+      {
+        "id": "drift",
+        "name": "Drifting"
+      },
+      {
+        "id": "regain",
+        "name": "Regaining grip"
+      }
+    ],
+    "moves": [
+      {
+        "from": "grip",
+        "to": "drift",
+        "on": "handbrake at speed"
+      },
+      {
+        "from": "drift",
+        "to": "regain",
+        "on": "let go, or too slow"
+      },
+      {
+        "from": "regain",
+        "to": "grip",
+        "on": "grip is full again"
+      },
+      {
+        "from": "regain",
+        "to": "drift",
+        "on": "handbrake again"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "stamina-system",
+        "order": "Spend a little of a boost meter during the drift, and give it back when the drift ends.",
+        "note": "Our tests here do not cover the two together."
+      },
+      {
+        "with": "knockback",
+        "order": "Apply the push to the real velocity, not to the nose direction.",
+        "note": "A hit then sends the vehicle sideways and the grip pulls it back into line."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "camera-look-ahead",
+        "issue": "In a drift the nose and the real direction differ, so the camera may look ahead in the wrong one and the player cannot see where the vehicle is going.",
+        "resolution": "Give the camera the real direction of travel, not the way the nose points."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add drifting to a car game",
+      "a": "Paste this: Add drifting: split the car's speed into a part along the nose and a part across it, shrink the part across by a grip value, and while the handbrake is held at speed let the grip move down to a low value. Move the grip, do not switch it."
+    },
+    {
+      "q": "how does drifting work in a racing game",
+      "a": "The car points one way and travels another. Normally the tyres kill the sideways part of the speed within a fraction of a second. In a drift that grip is much lower, so the sideways part lasts and the car slides around the corner."
+    },
+    {
+      "q": "why does my car snap straight when i let go of the drift button",
+      "a": "Your grip probably jumps back to full at once. Let it move at a set rate instead, so the sideways speed fades over a few frames."
+    },
+    {
+      "q": "why is my car faster when it drifts",
+      "a": "The speed limit is probably only on the forward part, and the slide adds to it. Put the limit on the whole speed."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "vehicle-drift"
+}

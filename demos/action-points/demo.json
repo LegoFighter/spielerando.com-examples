@@ -1,0 +1,53 @@
+{
+  "slug": "action-points",
+  "name": "Action Points",
+  "model": {
+    "states": [
+      {
+        "id": "fresh",
+        "name": "Fresh turn",
+        "start": true
+      },
+      {
+        "id": "mid",
+        "name": "Mid turn"
+      },
+      {
+        "id": "out",
+        "name": "Out of points"
+      }
+    ],
+    "moves": [
+      {
+        "from": "fresh",
+        "to": "mid",
+        "on": "spends some points"
+      },
+      {
+        "from": "fresh",
+        "to": "out",
+        "on": "spends it all"
+      },
+      {
+        "from": "mid",
+        "to": "out",
+        "on": "spends the rest"
+      },
+      {
+        "from": "mid",
+        "to": "fresh",
+        "on": "new turn or full undo"
+      },
+      {
+        "from": "out",
+        "to": "mid",
+        "on": "takes points back"
+      },
+      {
+        "from": "out",
+        "to": "fresh",
+        "on": "new turn or full undo"
+      }
+    ]
+  }
+}

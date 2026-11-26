@@ -1,0 +1,57 @@
+{
+  "slug": "variable-jump-height",
+  "name": "Variable-Height Jump",
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "full",
+        "name": "Full rise"
+      },
+      {
+        "id": "slow",
+        "name": "Slow rise"
+      },
+      {
+        "id": "falling",
+        "name": "Falling"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "full",
+        "on": "press and hold"
+      },
+      {
+        "from": "ground",
+        "to": "slow",
+        "on": "quick tap"
+      },
+      {
+        "from": "ground",
+        "to": "falling",
+        "on": "walks off the edge"
+      },
+      {
+        "from": "full",
+        "to": "slow",
+        "on": "button up, or slowing"
+      },
+      {
+        "from": "slow",
+        "to": "falling",
+        "on": "reaches the top"
+      },
+      {
+        "from": "falling",
+        "to": "ground",
+        "on": "lands"
+      }
+    ]
+  }
+}

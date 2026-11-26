@@ -1,0 +1,62 @@
+{
+  "slug": "cover-system",
+  "name": "Cover System",
+  "model": {
+    "states": [
+      {
+        "id": "open",
+        "name": "In the open",
+        "start": true
+      },
+      {
+        "id": "entering",
+        "name": "Stepping in"
+      },
+      {
+        "id": "covered",
+        "name": "Behind cover"
+      },
+      {
+        "id": "peeking",
+        "name": "Peeking"
+      }
+    ],
+    "moves": [
+      {
+        "from": "open",
+        "to": "entering",
+        "on": "cover button held"
+      },
+      {
+        "from": "entering",
+        "to": "covered",
+        "on": "step is done"
+      },
+      {
+        "from": "entering",
+        "to": "open",
+        "on": "button let go"
+      },
+      {
+        "from": "covered",
+        "to": "peeking",
+        "on": "peek pressed"
+      },
+      {
+        "from": "covered",
+        "to": "open",
+        "on": "leaves or cover breaks"
+      },
+      {
+        "from": "peeking",
+        "to": "covered",
+        "on": "peek is over"
+      },
+      {
+        "from": "peeking",
+        "to": "open",
+        "on": "leaves cover"
+      }
+    ]
+  }
+}

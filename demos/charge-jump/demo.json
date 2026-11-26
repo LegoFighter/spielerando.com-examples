@@ -1,0 +1,67 @@
+{
+  "slug": "charge-jump",
+  "name": "Charge Jump",
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Ready",
+        "start": true
+      },
+      {
+        "id": "charging",
+        "name": "Charging"
+      },
+      {
+        "id": "full",
+        "name": "Fully charged"
+      },
+      {
+        "id": "air",
+        "name": "In the air"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "charging",
+        "on": "presses and holds"
+      },
+      {
+        "from": "ready",
+        "to": "air",
+        "on": "taps or walks off"
+      },
+      {
+        "from": "charging",
+        "to": "full",
+        "on": "charge fills up"
+      },
+      {
+        "from": "charging",
+        "to": "ready",
+        "on": "charge is cancelled"
+      },
+      {
+        "from": "charging",
+        "to": "air",
+        "on": "lets go or ground ends"
+      },
+      {
+        "from": "full",
+        "to": "ready",
+        "on": "charge is cancelled"
+      },
+      {
+        "from": "full",
+        "to": "air",
+        "on": "lets go or ground ends"
+      },
+      {
+        "from": "air",
+        "to": "ready",
+        "on": "lands"
+      }
+    ]
+  }
+}

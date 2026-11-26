@@ -1,0 +1,101 @@
+{
+  "format": "0.1",
+  "id": "gm:oxygen-meter",
+  "slug": "oxygen-meter",
+  "version": "0.1.0",
+  "name": "Oxygen Meter",
+  "aliases": ["Breath meter", "Air meter", "Underwater breath", "Drowning timer"],
+  "category": "resources",
+  "summary": "An oxygen meter is a bar that empties while the character's head is under water and refills quickly in the air. A short grace time lets a quick dip cost nothing. When the bar is empty, drowning hurts the character on a steady beat until they come up for air.",
+  "spec": {
+    "purpose": "Oxygen puts a clock on every dive. The player weighs how much farther to swim against how much air is left, so deep water feels risky without a sudden death.",
+    "state": [
+      { "name": "oxygen", "type": "number", "description": "The meter, from zero to maxOxygen." },
+      { "name": "underFor", "type": "number", "description": "How long the head has been under water without a break, in seconds." },
+      { "name": "hurtLeft", "type": "number", "description": "Time until the next drowning hit, in seconds." },
+      { "name": "damage", "type": "number", "description": "Damage dealt by the last tick. Above zero means the player was hurt; the health bar itself lives elsewhere." },
+      { "name": "submerged", "type": "boolean", "description": "Whether the head was under water in the last tick." },
+      { "name": "low", "type": "boolean", "description": "The meter is at or below the warning level." }
+    ],
+    "parameters": [
+      { "name": "maxOxygen", "unit": "units", "default": 100, "min": 10, "max": 1000, "why": "How big the full meter is. Together with the drain speed it sets how long a dive can last. At the starting values that is 20 seconds, a length that lets a player cross a small lake in one breath." },
+      { "name": "drainRate", "unit": "units/s", "default": 5, "min": 1, "max": 20, "why": "How fast the meter empties under water. It is never zero, because a meter that does not empty would make the whole feature pointless." },
+      { "name": "refillRate", "unit": "units/s", "default": 50, "min": 5, "max": 500, "why": "How fast the meter fills in the air. Filling much faster than draining keeps swimming back and forth to the surface fun instead of a chore. It is never zero, because the player could be trapped at a low level for good." },
+      { "name": "warnFraction", "unit": "share of full", "default": 0.25, "min": 0.1, "max": 0.5, "why": "The share of the meter at which the warning starts. A quarter gives the player about five seconds of notice to turn around." },
+      { "name": "diveGrace", "unit": "s", "default": 0.5, "min": 0, "max": 2, "why": "How long the head can stay under before the meter starts to drain. It keeps waves, wading and quick dips from costing air." },
+      { "name": "hurtInterval", "unit": "s", "default": 1, "min": 0.25, "max": 5, "why": "The time between two drowning hits. A full second gives the player a real chance to escape after the air runs out." },
+      { "name": "hurtDamage", "unit": "health", "default": 10, "min": 1, "max": 50, "why": "How much one drowning hit takes. Ten out of a hundred means ten seconds of drowning at the starting values before a full health bar is gone." }
+    ],
+    "algorithm": "each tick:\n  oxygen = min(oxygen, maxOxygen)\n  if head is in the air:\n    oxygen = min(maxOxygen, oxygen + refillRate * dt)\n    underFor = 0; hurtLeft = hurtInterval; damage = 0\n  else:\n    underFor = underFor + dt\n    drainTime = min(dt, max(0, underFor - diveGrace))\n    oxygen = max(0, oxygen - drainRate * drainTime)\n    damage = 0\n    if oxygen = 0 and it was already 0 last tick:\n      hurtLeft = hurtLeft - dt\n      while hurtLeft <= 0: damage = damage + hurtDamage; hurtLeft = hurtLeft + hurtInterval\n    else:\n      hurtLeft = hurtInterval\n  low = oxygen <= maxOxygen * warnFraction",
+    "invariants": [
+      { "id": "stays-in-bounds", "statement": "The meter never goes below empty or above full, whatever the player does." },
+      { "id": "only-drains-under-water", "statement": "The meter never drops while the head is in the air, and never rises while it is under water." },
+      { "id": "grace-is-free", "statement": "Time under water within the grace costs no air at all." },
+      { "id": "damage-needs-empty", "statement": "Drowning damage only happens with the head under water and the meter empty, and always in whole hits." },
+      { "id": "first-hit-waits", "statement": "The first hit never lands in the same moment the air runs out." },
+      { "id": "frame-rate-free", "statement": "The same time spent drowning takes the same number of hits at any frame rate." },
+      { "id": "air-stops-damage", "statement": "A breath of air stops the damage and starts the next drowning from a full beat." }
+    ],
+    "edgeCases": [
+      { "title": "Waves flicker the meter", "problem": "At the water line, waves push the head in and out many times a second. The meter jumps up and down, and a warning sound stutters.", "fix": "Tell your AI: wait a short grace time with the head under before the meter starts to drain, and count a breath of air as a clean reset." },
+      { "title": "Damage depends on the frame rate", "problem": "Damage is dealt once per frame or once per counted second on a slow computer, so a fast machine drowns the player twice as fast.", "fix": "Tell your AI: run drowning on a timer in seconds, and when one slow frame covers several beats, deal every hit that is due." },
+      { "title": "Drowning comes with no warning", "problem": "The bar looks fine and then the player is suddenly hurt. They cannot tell how long they had.", "fix": "Tell your AI: switch to a low state at about a quarter of the meter, and show it with a sound or a flashing bar, so the player can still turn around." },
+      { "title": "Feet in the water count as diving", "problem": "Wading through shallow water drains air, or a head resting in an air pocket of a cave keeps draining, because the check used the feet or the middle of the body.", "fix": "Tell your AI: check the position of the head only. Head in the air means breathing, even when the rest of the body is deep in the water." },
+      { "title": "A smaller meter than the air held", "problem": "A power-up that made the meter bigger wears off, and the player holds more air than the meter can show. The bar draws past its end.", "fix": "Tell your AI: cut the held air back to the current maximum at the start of every tick." }
+    ],
+    "conformance": [
+      { "id": "drains-after-the-grace", "given": "A full meter of 100 and a grace of half a second", "when": "the head stays under water for 3 seconds", "then": "the meter shows 87.5, because only 2.5 seconds of it drained, at 5 per second" },
+      { "id": "quick-dip-costs-nothing", "given": "A full meter", "when": "the head goes under for half a second, comes up, and goes under for half a second again", "then": "the meter is still at 100" },
+      { "id": "refills-at-the-surface", "given": "A meter at 40", "when": "the head stays in the air for 1 second", "then": "the meter shows 90, because it fills 50 per second" },
+      { "id": "refill-stops-at-full", "given": "A meter at 90", "when": "the head stays in the air for a bit more than a fifth of a second", "then": "the meter stops at exactly 100" },
+      { "id": "warning-at-a-quarter", "given": "A meter just above 25, with the head under water", "when": "the meter drains to 25 or lower", "then": "the low warning turns on, and it stays off while the meter is higher" },
+      { "id": "meter-stops-at-zero", "given": "A meter at 1, with the head under water", "when": "a tick would drain more than what is left", "then": "the meter stops at exactly zero and the character is drowning" },
+      { "id": "first-hit-waits-a-full-beat", "given": "A meter that has just reached zero under water", "when": "the next second passes", "then": "no damage is dealt until the full second is over, and then the first hit lands" },
+      { "id": "drowning-hurts-on-the-beat", "given": "An empty meter and a head under water", "when": "3 seconds pass", "then": "the character is hurt exactly three times, for 10 each, 30 in all" },
+      { "id": "surfacing-stops-the-damage", "given": "A drowning character a quarter of a second before the next hit", "when": "the head reaches the air", "then": "no hit lands, the meter starts to fill, and going back under starts a fresh full second" },
+      { "id": "long-frame-still-hurts-twice", "given": "A drowning character", "when": "one slow tick of 2.5 seconds goes by", "then": "two hits land together, 20 in all, with half a second left until the next one" }
+    ]
+  },
+  "model": {
+    "states": [
+      { "id": "air", "name": "In the air", "start": true },
+      { "id": "dive", "name": "Holding breath" },
+      { "id": "low", "name": "Running low" },
+      { "id": "drown", "name": "Drowning" }
+    ],
+    "moves": [
+      { "from": "air", "to": "dive", "on": "head goes under" },
+      { "from": "dive", "to": "low", "on": "meter hits warning" },
+      { "from": "low", "to": "drown", "on": "meter is empty" },
+      { "from": "dive", "to": "air", "on": "head breaks surface" },
+      { "from": "low", "to": "air", "on": "head breaks surface" },
+      { "from": "drown", "to": "air", "on": "head breaks surface" },
+      { "from": "air", "to": "low", "on": "dives with little air" },
+      { "from": "dive", "to": "drown", "on": "meter runs dry fast" },
+      { "from": "air", "to": "drown", "on": "dives with no air" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "stamina-system", "order": "Let the water decide first how fast each one drains.", "note": "Swimming hard can use up stamina and air together, so the player has two clocks to read. Keep the warnings apart so they are not mixed up." }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": { "earliestDocumented": null, "timeline": [], "notes": "Where this mechanic comes from has not been researched yet." },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "how does an oxygen meter work in a game", "a": "A bar drains while the head is under water and refills in the air. When it is empty, the character is hurt on a regular beat until they come up for air." },
+    { "q": "how long should the player be able to hold their breath", "a": "Start with about 20 seconds, with a warning at the last five. Shorter makes every dive a rush, longer makes the meter a formality." },
+    { "q": "how much damage should drowning do", "a": "Start with one hit a second that takes a tenth of full health. That leaves about ten seconds to escape, which feels tense and fair." },
+    { "q": "what do i tell my ai to add an oxygen meter", "a": "Paste this: Add an oxygen meter. It drains only while the head is under water, after half a second of grace. It fills quickly in the air. At a quarter left, show a warning. When empty, hurt the player once a second until they reach the air." }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "oxygen-meter"
+}

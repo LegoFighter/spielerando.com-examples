@@ -1,0 +1,450 @@
+{
+  "format": "0.1",
+  "id": "gm:season-track",
+  "slug": "season-track",
+  "version": "0.1.0",
+  "name": "Season Track",
+  "aliases": [
+    "Battle pass",
+    "Season pass",
+    "Reward track",
+    "Tier ladder"
+  ],
+  "category": "progression",
+  "summary": "A season track is a ladder of reward tiers that fills with experience during a limited season. A free lane pays everyone, and a paid lane pays extra. Tiers are claimed one by one in any order. When the season ends, earning stops, and a short window remains for claiming what was earned.",
+  "spec": {
+    "purpose": "A season gives playing a clear shape: a visible ladder to climb, a deadline that makes today matter, and a reason to come back until the end.",
+    "state": [
+      {
+        "name": "xp",
+        "type": "number",
+        "description": "Experience earned this season, from zero to the top of the ladder."
+      },
+      {
+        "name": "topXp",
+        "type": "number",
+        "description": "The experience at the top of the ladder, which is tiers times xpPerTier."
+      },
+      {
+        "name": "premium",
+        "type": "boolean",
+        "description": "The player owns the paid lane."
+      },
+      {
+        "name": "claimedFree",
+        "type": "list of booleans",
+        "description": "For each tier, whether its free reward is taken."
+      },
+      {
+        "name": "claimedPremium",
+        "type": "list of booleans",
+        "description": "For each tier, whether its paid reward is taken."
+      },
+      {
+        "name": "day",
+        "type": "number",
+        "description": "The newest day number seen. It never goes down."
+      },
+      {
+        "name": "endDay",
+        "type": "number",
+        "description": "The day the season ends. Earning stops from this day on."
+      },
+      {
+        "name": "closeDay",
+        "type": "number",
+        "description": "The day the claim window ends. Nothing can be claimed from this day on."
+      },
+      {
+        "name": "coins",
+        "type": "number",
+        "description": "The total of all rewards taken."
+      },
+      {
+        "name": "paid",
+        "type": "number",
+        "description": "What the last call paid. Zero means nothing was given."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "tiers",
+        "unit": "tiers",
+        "default": 30,
+        "min": 5,
+        "max": 100,
+        "why": "How many rungs the ladder has. Too few and each one feels like a big jump, too many and the top is out of sight."
+      },
+      {
+        "name": "xpPerTier",
+        "unit": "xp",
+        "default": 1000,
+        "min": 100,
+        "max": 10000,
+        "why": "How much experience one tier costs. With a season of 56 days, the default means the top is reached by playing a bit more than half an hour a day."
+      },
+      {
+        "name": "seasonLength",
+        "unit": "days",
+        "default": 56,
+        "min": 7,
+        "max": 120,
+        "why": "How long earning is possible. Eight weeks is long enough to relax and short enough to feel urgent."
+      },
+      {
+        "name": "claimGraceDays",
+        "unit": "days",
+        "default": 7,
+        "min": 0,
+        "max": 30,
+        "why": "How many days after the season ends the player can still take what they earned. It spares people who were away on the last day."
+      },
+      {
+        "name": "rewardPerTier",
+        "unit": "coins",
+        "default": 50,
+        "min": 1,
+        "max": 1000,
+        "why": "What a free reward pays. It is the same on every tier here, so the ladder is easy to read. Make tiers differ in your game by giving some an item instead."
+      },
+      {
+        "name": "premiumMultiplier",
+        "unit": "x",
+        "default": 2,
+        "min": 1,
+        "max": 5,
+        "why": "How many times more a paid reward pays than a free one. The paid lane must feel clearly better, but the free lane must still feel worth playing."
+      }
+    ],
+    "algorithm": "tier reached = min(tiers, floor(xp / xpPerTier))\nseason state by day:\n  day >= closeDay          closed\n  day >= endDay            claim window only\n  xp = tiers * xpPerTier   top reached, season still running\n  otherwise                running\n\nearn n xp:    only while running or at the top; n must be a finite number above 0\n              xp = min(xp + n, tiers * xpPerTier)\nbuy paid lane: only while running or at the top, and only once\nclaim tier k on a lane:\n  refused if the season is closed, k is not a whole number from 1 to tiers,\n  k is above the tier reached, the reward is already taken,\n  or the lane is paid and not owned\n  else mark it taken and pay rewardPerTier (times premiumMultiplier on the paid lane)\nevery call first moves day to max(day, floor(given day))",
+    "invariants": [
+      {
+        "id": "xp-in-range",
+        "statement": "Experience never goes down and never goes above the top of the ladder."
+      },
+      {
+        "id": "claim-needs-tier",
+        "statement": "A reward can only be taken when its tier has been reached."
+      },
+      {
+        "id": "claim-once",
+        "statement": "Every reward on every lane can be taken once and never twice."
+      },
+      {
+        "id": "paid-lane-needs-pass",
+        "statement": "The paid lane pays nothing to a player who does not own it."
+      },
+      {
+        "id": "no-earning-after-end",
+        "statement": "Once the season has ended, experience stops, and once the window has closed, nothing can be taken."
+      },
+      {
+        "id": "coins-match-claims",
+        "statement": "The total of coins is exactly the sum of the rewards taken."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "One big gain crosses many tiers",
+        "problem": "A bonus event gives 7,300 experience at once. Code that unlocks only the next tier leaves the player stuck on tier 1 with six rewards missing.",
+        "fix": "Tell your AI: never store the tier. Keep the experience and work out the tier from it every time it is needed."
+      },
+      {
+        "title": "Buying the paid lane late",
+        "problem": "A player buys the paid lane on tier 12. If only the tiers from now on pay extra, they feel cheated, and support gets the complaints.",
+        "fix": "Tell your AI: when the paid lane is bought, every tier already reached becomes claimable on it at once."
+      },
+      {
+        "title": "Claiming only in order",
+        "problem": "The code lets the player take tier 5 only after tiers 1 to 4. One reward that is hard to show, or one skipped on purpose, blocks the whole ladder.",
+        "fix": "Tell your AI: keep one taken-flag per tier and lane, and allow any reached tier in any order."
+      },
+      {
+        "title": "The last-day rush",
+        "problem": "A player earns the last tiers a minute before the season ends and then cannot take them, because the claim closed with the season.",
+        "fix": "Tell your AI: stop earning at the end, but keep claiming open for a few more days."
+      },
+      {
+        "title": "Rewards that overflow",
+        "problem": "A player keeps earning experience at the top. If the number grows without limit, the next tier is worked out past the end of the ladder and reads a reward that does not exist.",
+        "fix": "Tell your AI: cap the experience at the top of the ladder, and refuse any tier number outside 1 to the last tier."
+      },
+      {
+        "title": "Bad numbers and double taps",
+        "problem": "An award of minus 50 or of a missing value, or a double tap on claim, takes experience away or pays a reward twice.",
+        "fix": "Tell your AI: accept only finite experience above zero, and mark the reward as taken in the same step that pays it."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "xp-makes-tiers",
+        "given": "A new season with 1,000 experience per tier",
+        "when": "the player earns 2,500",
+        "then": "tier 2 is reached and 500 is on the way to tier 3"
+      },
+      {
+        "id": "big-gain-crosses-many-tiers",
+        "given": "A new season",
+        "when": "the player earns 7,300 in one go",
+        "then": "tier 7 is reached, and tier 3 can be claimed at once"
+      },
+      {
+        "id": "xp-stops-at-the-top",
+        "given": "A ladder of 30 tiers",
+        "when": "the player earns 100,000",
+        "then": "the experience stops at 30,000 and the tier is 30"
+      },
+      {
+        "id": "free-reward-pays-once",
+        "given": "Tier 1 is reached",
+        "when": "the player claims its free reward twice",
+        "then": "the first pays 50 coins and the second pays nothing"
+      },
+      {
+        "id": "unreached-tier-is-refused",
+        "given": "The player is on tier 2",
+        "when": "they claim tier 3, or tier 0, or tier 31",
+        "then": "nothing is paid"
+      },
+      {
+        "id": "paid-lane-needs-the-pass",
+        "given": "Tier 4 is reached and the paid lane is not owned",
+        "when": "the player claims the paid reward of tier 2",
+        "then": "nothing is paid"
+      },
+      {
+        "id": "buying-late-unlocks-old-tiers",
+        "given": "Tier 5 is reached",
+        "when": "the player buys the paid lane and claims the paid reward of tier 2",
+        "then": "they get 100 coins"
+      },
+      {
+        "id": "claims-in-any-order",
+        "given": "Tier 6 is reached",
+        "when": "the player claims tier 5, then tier 1, then tier 3",
+        "then": "each pays 50 coins, 150 in all"
+      },
+      {
+        "id": "no-earning-after-the-end",
+        "given": "The season is 56 days long",
+        "when": "the player earns experience on day 56",
+        "then": "the experience does not change"
+      },
+      {
+        "id": "claim-window-then-closed",
+        "given": "The season ended and the player reached tier 3",
+        "when": "they claim on day 62, and another reward on day 63",
+        "then": "day 62 pays, and day 63 pays nothing because the window closed on day 63"
+      },
+      {
+        "id": "no-buying-after-the-end",
+        "given": "The season has ended",
+        "when": "the player tries to buy the paid lane",
+        "then": "it is refused"
+      },
+      {
+        "id": "bad-numbers-change-nothing",
+        "given": "A player with 1,500 experience",
+        "when": "the game awards -50, 0 or a value that is not a number",
+        "then": "the experience stays 1,500"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "running",
+        "name": "Season running",
+        "start": true
+      },
+      {
+        "id": "top",
+        "name": "Top reached"
+      },
+      {
+        "id": "claiming",
+        "name": "Claim window"
+      },
+      {
+        "id": "closed",
+        "name": "Closed",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "running",
+        "to": "top",
+        "on": "reaches the top tier"
+      },
+      {
+        "from": "running",
+        "to": "claiming",
+        "on": "season ends"
+      },
+      {
+        "from": "running",
+        "to": "closed",
+        "on": "window passes unseen"
+      },
+      {
+        "from": "top",
+        "to": "claiming",
+        "on": "season ends"
+      },
+      {
+        "from": "top",
+        "to": "closed",
+        "on": "window passes unseen"
+      },
+      {
+        "from": "claiming",
+        "to": "closed",
+        "on": "window ends"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "experience-and-levels",
+        "order": "Keep the two ladders apart.",
+        "note": "A player level lasts for the whole game, while the season ladder starts again each season. Feed both from the same events, but never share one number between them."
+      },
+      {
+        "with": "daily-rewards",
+        "order": "Give both their own clock check.",
+        "note": "Both depend on the day. Use the same trusted day number for both, so they cannot disagree about whether it is the same day."
+      },
+      {
+        "with": "currency-wallet",
+        "order": "Pay into the wallet when a claim is accepted.",
+        "note": "The wallet owns the balance. The track only decides whether and how much to pay, and remembers what was taken."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 2013,
+      "work": "The International 3 Compendium in Dota 2 (Valve)",
+      "note": "A paid digital book for Valve's 2013 tournament, with cosmetic items and an XP boost. A quarter of sales went to the prize pool, and stretch goals unlocked more rewards as the pool grew. PC Gamer says history credits it as the battle pass's first major iteration. It had no personal level track yet: rewards hung on the shared prize pool.",
+      "sources": [
+        {
+          "title": "It's been 10 years since Valve invented the battle pass and changed gaming forever (Mike Stubbs, PC Gamer, 2023-07-19)",
+          "url": "https://www.pcgamer.com/its-been-10-years-since-valve-invented-the-battle-pass-and-changed-gaming-forever",
+          "accessed": "2026-11-26"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 2013,
+        "work": "The International 3 Compendium in Dota 2 (Valve)",
+        "note": "A paid digital book for Valve's 2013 tournament, with cosmetic items and an XP boost. A quarter of sales went to the prize pool, and stretch goals unlocked more rewards as the pool grew. PC Gamer says history credits it as the battle pass's first major iteration. It had no personal level track yet: rewards hung on the shared prize pool.",
+        "sources": [
+          {
+            "title": "It's been 10 years since Valve invented the battle pass and changed gaming forever (Mike Stubbs, PC Gamer, 2023-07-19)",
+            "url": "https://www.pcgamer.com/its-been-10-years-since-valve-invented-the-battle-pass-and-changed-gaming-forever",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2014,
+        "work": "The International 2014 Compendium in Dota 2 (Valve)",
+        "note": "The next Compendium added levels unlocked by playing or paying, 1000 of them, with rewards along the way, while some rewards stayed tied to the prize pool. PC Gamer calls this the more recognisable form.",
+        "sources": [
+          {
+            "title": "It's been 10 years since Valve invented the battle pass and changed gaming forever (Mike Stubbs, PC Gamer, 2023-07-19)",
+            "url": "https://www.pcgamer.com/its-been-10-years-since-valve-invented-the-battle-pass-and-changed-gaming-forever",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2015,
+        "work": "Gun Mettle Campaign Pass in Team Fortress 2 (Valve)",
+        "note": "Valve's pass for another game gave access to new maps and offered daily challenges that granted cosmetic items when completed.",
+        "sources": [
+          {
+            "title": "It's been 10 years since Valve invented the battle pass and changed gaming forever (Mike Stubbs, PC Gamer, 2023-07-19)",
+            "url": "https://www.pcgamer.com/its-been-10-years-since-valve-invented-the-battle-pass-and-changed-gaming-forever",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2016,
+        "work": "Dota 2 Battle Pass (Valve)",
+        "note": "The name Battle Pass arrived in Dota 2. PC Gamer says it was essentially the same as the years before, with more cosmetics and bonuses, but it set firmer expectations.",
+        "sources": [
+          {
+            "title": "It's been 10 years since Valve invented the battle pass and changed gaming forever (Mike Stubbs, PC Gamer, 2023-07-19)",
+            "url": "https://www.pcgamer.com/its-been-10-years-since-valve-invented-the-battle-pass-and-changed-gaming-forever",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2017,
+        "work": "Fortnite Battle Royale, Season 2 (Epic Games)",
+        "note": "Season 2, launched in December 2017, brought a battle pass with cosmetics and currency at each new tier. Playing enough to unlock everything earned enough currency to get the next pass. PC Gamer says this was many people's first exposure to the idea.",
+        "sources": [
+          {
+            "title": "It's been 10 years since Valve invented the battle pass and changed gaming forever (Mike Stubbs, PC Gamer, 2023-07-19)",
+            "url": "https://www.pcgamer.com/its-been-10-years-since-valve-invented-the-battle-pass-and-changed-gaming-forever",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2023,
+        "work": "Dota 2 (Valve)",
+        "note": "Valve said it would stop making battle passes for Dota 2, because the battle pass season left the rest of the year feeling barren by comparison.",
+        "sources": [
+          {
+            "title": "It's been 10 years since Valve invented the battle pass and changed gaming forever (Mike Stubbs, PC Gamer, 2023-07-19)",
+            "url": "https://www.pcgamer.com/its-been-10-years-since-valve-invented-the-battle-pass-and-changed-gaming-forever",
+            "accessed": "2026-11-26"
+          }
+        ]
+      }
+    ],
+    "notes": "Researched for the origins page on the battle pass. PC Gamer (Mike Stubbs, 19 July 2023) is the most detailed source opened, and every event here rests on it. The answer depends on the definition: a paid item with rewards tied to an event fits 2013, a personal level track fits 2014, the product name fits 2016, and the form most players know points to Fortnite in December 2017, which is about popularity, not priority. PC Gamer also names Chinese mobile games as early adopters outside Valve, with an example from a GameRefinery report, but gives no date, so it is not in the timeline. CS:GO operations of 2014 and 2015 had a pass with a journal and exclusive loot boxes, which PC Gamer says never became full battle passes; they are left out for that reason. No earlier game with such a system was found, which describes this search and does not prove that none exists."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how does a battle pass work in a game",
+      "a": "Playing earns experience, and each full block of experience unlocks the next tier. Every tier holds a reward on a free lane and often a better one on a paid lane, until the season ends."
+    },
+    {
+      "q": "how long should a game season be",
+      "a": "Eight weeks is a good start. Shorter seasons feel like a chore to keep up with, and longer ones lose the sense that today matters."
+    },
+    {
+      "q": "what happens to the paid lane when a player buys it late",
+      "a": "Everything they have already reached unlocks on the paid lane at once. Otherwise buying late feels like a trap, and people stop buying."
+    },
+    {
+      "q": "what do i tell my ai to add a season pass",
+      "a": "Paste this: Add a season track with 30 tiers, 1,000 experience per tier, a free lane and a paid lane that pays double. Work out the tier from the experience, allow claiming in any order, unlock old tiers on the paid lane when it is bought, stop earning after 56 days and keep claiming open for 7 more."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "season-track"
+}

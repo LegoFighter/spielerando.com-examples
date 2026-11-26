@@ -1,0 +1,57 @@
+{
+  "slug": "camera-look-ahead",
+  "name": "Camera Look-Ahead",
+  "model": {
+    "states": [
+      {
+        "id": "centred",
+        "name": "Centred",
+        "start": true
+      },
+      {
+        "id": "leading",
+        "name": "Looking ahead"
+      },
+      {
+        "id": "holding",
+        "name": "Holding the look"
+      },
+      {
+        "id": "returning",
+        "name": "Coming back"
+      }
+    ],
+    "moves": [
+      {
+        "from": "centred",
+        "to": "leading",
+        "on": "starts moving"
+      },
+      {
+        "from": "leading",
+        "to": "holding",
+        "on": "stops"
+      },
+      {
+        "from": "holding",
+        "to": "leading",
+        "on": "moves again"
+      },
+      {
+        "from": "holding",
+        "to": "returning",
+        "on": "hold time is over"
+      },
+      {
+        "from": "returning",
+        "to": "leading",
+        "on": "moves again"
+      },
+      {
+        "from": "returning",
+        "to": "centred",
+        "on": "look is back in middle"
+      }
+    ]
+  }
+}

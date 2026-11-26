@@ -1,0 +1,53 @@
+{
+  "slug": "currency-wallet",
+  "name": "Currency Wallet",
+  "model": {
+    "states": [
+      {
+        "id": "empty",
+        "name": "Empty",
+        "start": true
+      },
+      {
+        "id": "some",
+        "name": "Some coins"
+      },
+      {
+        "id": "full",
+        "name": "At the limit"
+      }
+    ],
+    "moves": [
+      {
+        "from": "empty",
+        "to": "some",
+        "on": "earns some coins"
+      },
+      {
+        "from": "empty",
+        "to": "full",
+        "on": "earns a fortune"
+      },
+      {
+        "from": "some",
+        "to": "full",
+        "on": "reaches the limit"
+      },
+      {
+        "from": "some",
+        "to": "empty",
+        "on": "spends everything"
+      },
+      {
+        "from": "full",
+        "to": "some",
+        "on": "spends some coins"
+      },
+      {
+        "from": "full",
+        "to": "empty",
+        "on": "spends everything"
+      }
+    ]
+  }
+}

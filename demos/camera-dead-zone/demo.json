@@ -1,0 +1,53 @@
+{
+  "slug": "camera-dead-zone",
+  "name": "Camera Dead Zone",
+  "model": {
+    "states": [
+      {
+        "id": "resting",
+        "name": "At rest",
+        "start": true
+      },
+      {
+        "id": "following",
+        "name": "Following"
+      },
+      {
+        "id": "pinned",
+        "name": "Held at edge"
+      }
+    ],
+    "moves": [
+      {
+        "from": "resting",
+        "to": "following",
+        "on": "leaves the box"
+      },
+      {
+        "from": "following",
+        "to": "resting",
+        "on": "back in the box"
+      },
+      {
+        "from": "following",
+        "to": "pinned",
+        "on": "reaches the screen edge"
+      },
+      {
+        "from": "pinned",
+        "to": "following",
+        "on": "eases off the edge"
+      },
+      {
+        "from": "resting",
+        "to": "pinned",
+        "on": "jumps far away"
+      },
+      {
+        "from": "pinned",
+        "to": "resting",
+        "on": "jumps back inside"
+      }
+    ]
+  }
+}

@@ -1,0 +1,240 @@
+{
+  "format": "0.1",
+  "id": "gm:grid-backpack",
+  "slug": "grid-backpack",
+  "version": "0.1.0",
+  "name": "Grid Backpack",
+  "aliases": [
+    "Grid inventory",
+    "Shape inventory",
+    "Spatial inventory",
+    "Packing puzzle bag"
+  ],
+  "category": "inventory",
+  "summary": "A grid backpack is a rectangle of cells where each item covers a rectangle of its own, so a long sword takes more room than a ring. An item can sit anywhere it is wholly inside and covers no cell another item covers. Placing, moving and turning are checked first and change nothing when they do not fit.",
+  "spec": {
+    "purpose": "Shape turns carrying into a puzzle. The player decides what to take, and also how to pack it, so a full bag is a question of fitting things together, not only of counting them.",
+    "state": [
+      {
+        "name": "items",
+        "type": "Placed[]",
+        "description": "Every item in the bag: its id, how many cells wide and tall it is, and the cell of its top-left corner, counted from zero."
+      },
+      {
+        "name": "outcome",
+        "type": "string",
+        "description": "What the last action did: it worked, there was no room, or it was ignored because it made no sense."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "width",
+        "unit": "cells",
+        "default": 8,
+        "min": 1,
+        "max": 20,
+        "why": "How many cells wide the bag is. Eight is wide enough to fit a long item beside a few small ones and still fit on a screen."
+      },
+      {
+        "name": "height",
+        "unit": "cells",
+        "default": 5,
+        "min": 1,
+        "max": 20,
+        "why": "How many cells tall the bag is. Five rows make forty cells, enough to hold a handful of mixed items while tight enough that packing matters."
+      },
+      {
+        "name": "allowTurn",
+        "unit": "0 or 1",
+        "default": 1,
+        "min": 0,
+        "max": 1,
+        "why": "With 1, an item may be turned a quarter, swapping its width and height. This makes packing kinder. With 0 every item keeps its shape, which suits items that must stay upright."
+      }
+    ],
+    "algorithm": "fits(rect, ignoring?): rect lies wholly inside the grid, and\n  for every other item (not `ignoring`): the two rectangles share no cell\n  two rectangles share a cell when a.x < b.x + b.w and b.x < a.x + a.w and the same for y\n\nplace(id, w, h, x, y): ignore if the id is taken, a size is not a whole number of at least 1, or x or y is not whole\n  else add it if it fits, otherwise report no-room\n\nauto(id, w, h): ignore on the same grounds\n  try the item as it is at every cell, row by row from the top left, then left to right\n  if allowTurn is 1 and w differs from h: then try it turned, in the same order\n  take the first spot that fits; if none, report no-room\n\nmove(id, x, y): the item may use cells it already covers: check fits with the item itself left out\n  if it fits, update the position; otherwise change nothing\n\nturn(id): swap w and h and keep the top-left corner; ignore for squares or when allowTurn is 0\n  check with the item itself left out; if it does not fit, change nothing\n\nremove(id): delete the item; ignore if there is none",
+    "invariants": [
+      {
+        "id": "inside-the-grid",
+        "statement": "Every item lies wholly inside the grid, always."
+      },
+      {
+        "id": "no-shared-cells",
+        "statement": "No two items cover the same cell."
+      },
+      {
+        "id": "unique-ids",
+        "statement": "No two items share an id, so each can be found, moved and removed on its own."
+      },
+      {
+        "id": "refused-means-unchanged",
+        "statement": "When an action does not fit or makes no sense, every item stays exactly where it was."
+      },
+      {
+        "id": "shape-is-kept",
+        "statement": "Moving never changes an item's size, and turning only swaps its width and height."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "An item blocked by itself",
+        "problem": "The player nudges a long item one cell to the right. Most of the cells it wants are the ones it already covers, so a check against every item, itself included, says the way is blocked.",
+        "fix": "Tell your AI: when moving or turning an item, leave that item out of the overlap check."
+      },
+      {
+        "title": "Half off the edge",
+        "problem": "The player drops a wide item with its corner on the last column. Only the corner cell is checked, it is inside, and the item hangs off the side of the bag.",
+        "fix": "Tell your AI: check the whole rectangle, the far edge included, not only the top-left corner."
+      },
+      {
+        "title": "Room in total but not in one piece",
+        "problem": "Four cells are free, but they are scattered. A game that only compares the free count with the size of the item says there is room, then fails to place it.",
+        "fix": "Tell your AI: look for an actual spot where the whole shape fits. Say plainly that there is no room, however many cells are free."
+      },
+      {
+        "title": "A failed move loses the item",
+        "problem": "The game lifts the item out of the grid to try the new spot. The new spot is taken, the code gives up, and the item was never put back.",
+        "fix": "Tell your AI: check the new spot first and only then change the item. Never lift it out before knowing it fits."
+      },
+      {
+        "title": "Turning around the wrong corner",
+        "problem": "A tall item is turned and the game keeps its centre. The item now sticks out past the edge by half a cell, or lands on cells that were never checked.",
+        "fix": "Tell your AI: keep the top-left corner where it is, swap the sides, and check the new rectangle in full."
+      },
+      {
+        "title": "The same item put in twice",
+        "problem": "A pickup arrives twice, or a drag is repeated. Two entries with one id exist, and removing one removes both, or neither.",
+        "fix": "Tell your AI: refuse to place an item whose id is already in the bag."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "place-in-free-space",
+        "given": "An empty bag of 8 by 5 cells",
+        "when": "you place a sword 1 wide and 3 tall at column 2, row 1, and a shield 2 by 2 at column 3, row 0",
+        "then": "both sit where you put them, 7 cells are used and 33 are free"
+      },
+      {
+        "id": "overlap-refused",
+        "given": "A 2 by 2 item at the top left",
+        "when": "you place another 2 by 2 item one cell right and one down, and then one that only touches its edge",
+        "then": "the first is refused and the bag stays as it was; the one that only touches is placed"
+      },
+      {
+        "id": "off-the-edge-refused",
+        "given": "An empty bag of 8 by 5 cells",
+        "when": "you place an item so that any part is outside, such as 2 wide at column 7, 2 tall at row 4, a corner at column 8 or row 5, a negative position, or 9 wide",
+        "then": "every one is refused. The bottom-right corner exactly, a 2 by 2 item at column 6, row 3, is placed"
+      },
+      {
+        "id": "auto-finds-first-free-spot",
+        "given": "A bag with a 3 by 1 item in the top left corner",
+        "when": "you add a 2 by 2 item and then a 5 by 1 item automatically",
+        "then": "the 2 by 2 goes right of the first item at column 3, row 0, and the 5 by 1 goes to column 0, row 2, the first row where five cells in a row are free"
+      },
+      {
+        "id": "auto-turns-item-when-needed",
+        "given": "A bag 3 cells wide and 5 tall",
+        "when": "you add a 5 by 1 item automatically",
+        "then": "it is turned to stand upright at the top left. An item that already fits is never turned"
+      },
+      {
+        "id": "auto-without-turning-when-off",
+        "given": "A bag 3 cells wide and 5 tall with turning switched off",
+        "when": "you add a 5 by 1 item automatically",
+        "then": "there is no room and the bag stays empty"
+      },
+      {
+        "id": "move-ignores-its-own-cells",
+        "given": "A 3 by 1 item at the top left",
+        "when": "you move it one cell to the right",
+        "then": "it moves, even though two of the three cells it needs are cells it already covers"
+      },
+      {
+        "id": "failed-move-keeps-item-where-it-was",
+        "given": "A 2 by 2 item at the top left and another at column 4",
+        "when": "you move the first to column 3, where it would overlap, or to a spot off the bag",
+        "then": "both moves are refused and the item stays where it was"
+      },
+      {
+        "id": "rotate-needs-room",
+        "given": "A 3 by 1 item at the top left",
+        "when": "you turn it with free space below, then with a small item right under its corner, and turn a 1 by 3 item in the last column, which would be 3 wide there",
+        "then": "the first turn gives a 1 by 3 item; the blocked turn and the one that would run off the right side are refused and the item keeps its shape"
+      },
+      {
+        "id": "duplicate-id-refused",
+        "given": "A bag that holds an item called a",
+        "when": "you place or add another item called a",
+        "then": "it is ignored and the bag is as it was"
+      },
+      {
+        "id": "zero-or-fractional-size-refused",
+        "given": "A bag with one item",
+        "when": "you place an item with a width of zero, a negative height, a fractional size or position, or no name",
+        "then": "each is ignored and the bag is as it was"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "item-stacking",
+        "order": "A stack takes one rectangle. Decide the stack rule first, then place the stack in the grid.",
+        "note": "A stack that grows must not grow into a second cell without a check, or it overlaps its neighbour."
+      },
+      {
+        "with": "weight-limit",
+        "order": "Check weight for the whole pickup, then look for a spot in the grid.",
+        "note": "A bag can have free cells and no weight left, or the other way round. Report which one stopped the pickup."
+      },
+      {
+        "with": "loot-table",
+        "order": "Roll the drop first, then try to place each piece in the grid.",
+        "note": "What does not fit stays in the world. Never delete a drop because the shape did not fit."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": [
+      "inventory-system"
+    ]
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add a grid inventory",
+      "a": "Paste this: Add a bag that is a grid of 8 by 5 cells. Each item covers a rectangle. An item may only be placed wholly inside the grid on cells nobody else covers. Moving and turning must ignore the item's own cells, and a failed action must leave everything exactly as it was."
+    },
+    {
+      "q": "why can't i move an item one cell in my grid inventory",
+      "a": "The check probably counts the item's own cells as blocked. When you move an item, leave it out of the check, since the cells it covers now will be free once it moves."
+    },
+    {
+      "q": "how big should a grid backpack be",
+      "a": "Eight by five is a good start. Make the biggest item about a third of the bag's long side, so it fits with room for others. If every item fits easily, make the bag smaller."
+    },
+    {
+      "q": "should items be allowed to turn in a grid inventory",
+      "a": "Usually yes. Turning makes packing kinder, and the player does not feel stuck by an item that almost fits. Switch it off only when items must stay upright, such as long tools hung on a rack."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "grid-backpack"
+}

@@ -1,0 +1,483 @@
+{
+  "format": "0.1",
+  "id": "gm:procedural-dungeons",
+  "slug": "procedural-dungeons",
+  "version": "0.1.0",
+  "name": "Procedural Dungeons",
+  "aliases": [
+    "Random dungeons",
+    "Generated levels",
+    "Seeded maps"
+  ],
+  "category": "world",
+  "summary": "A procedural dungeon is made from a seed number, so the same seed always gives the same dungeon. Rooms are placed without touching, joined left to right so all of it can be reached, then checked. A failed dungeon is made again from the same random sequence, and after enough failures a plain, safe one is used.",
+  "spec": {
+    "purpose": "A new dungeon every run keeps a game fresh without a level designer for every floor. A seed makes it repeatable, so a player can share a run and you can replay a bug, and a check makes sure no dungeon is ever impossible to finish.",
+    "state": [
+      {
+        "name": "phase",
+        "type": "placing, linking, checking or ready",
+        "description": "Which part of the job is being done."
+      },
+      {
+        "name": "seed",
+        "type": "number",
+        "description": "The number the whole dungeon comes from. Same seed, same dungeon."
+      },
+      {
+        "name": "rng",
+        "type": "number",
+        "description": "Where the random sequence is right now. It is saved in the state, so a half-made dungeon can be saved and carried on."
+      },
+      {
+        "name": "attempt",
+        "type": "number",
+        "description": "Which try this is, counting from 1."
+      },
+      {
+        "name": "rooms",
+        "type": "list of rooms",
+        "description": "The rooms placed so far, each with a position and a size."
+      },
+      {
+        "name": "links",
+        "type": "list of pairs",
+        "description": "Which rooms are joined by a corridor."
+      },
+      {
+        "name": "grid",
+        "type": "rows of cells",
+        "description": "The finished dungeon, wall or floor in every cell. Empty until it is ready."
+      },
+      {
+        "name": "fallback",
+        "type": "boolean",
+        "description": "The plain dungeon was used because every try failed."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "width",
+        "unit": "cells",
+        "default": 40,
+        "min": 20,
+        "max": 80,
+        "why": "How wide the dungeon is. Forty cells leaves room for about eight rooms with space to walk between them."
+      },
+      {
+        "name": "height",
+        "unit": "cells",
+        "default": 24,
+        "min": 14,
+        "max": 50,
+        "why": "How tall the dungeon is. Wider than tall fits a screen better."
+      },
+      {
+        "name": "roomCount",
+        "unit": "rooms",
+        "default": 8,
+        "min": 3,
+        "max": 20,
+        "why": "How many rooms to try for. The dungeon may end up with fewer if they do not fit, but never fewer than about three fifths of this."
+      },
+      {
+        "name": "maxRoomSize",
+        "unit": "cells",
+        "default": 8,
+        "min": 4,
+        "max": 12,
+        "why": "The longest side a room can have. Rooms are never smaller than 3 cells. Bigger rooms make fewer, roomier dungeons."
+      },
+      {
+        "name": "minExitDistance",
+        "unit": "cells",
+        "default": 25,
+        "min": 5,
+        "max": 100,
+        "why": "How far the exit must be from the start along the paths. A dungeon where the exit is next door is dull."
+      },
+      {
+        "name": "maxAttempts",
+        "unit": "tries",
+        "default": 20,
+        "min": 1,
+        "max": 100,
+        "why": "How many dungeons to try before the plain one is used. Twenty is plenty on a normal map and still finishes quickly."
+      }
+    ],
+    "algorithm": "start: the random sequence is the seed\n\nplacing, one try per step:\n  pick a size and a position at random inside the walls at the edge\n  keep the room only if it keeps one cell of wall between it and every other room\n  done when there are roomCount rooms or 30 tries per wanted room are used\n  then sort the rooms from left to right\n\nlinking, one corridor per step:\n  join each room to the next in line, so everything is connected\n  with four rooms or more, add one extra corridor between two rooms that are not neighbours, for a loop\n\nchecking:\n  draw the rooms and corridors\n  good if there are enough rooms, every floor cell can be reached from the start room, and the farthest room is at least minExitDistance away\n  if good: the start is the first room and the exit the farthest one\n  if not good and there are tries left: next attempt, clear the rooms, carry on with the same random sequence\n  if not good and no tries are left: use the plain dungeon, a straight row of small rooms joined in a line\n\nready: nothing changes any more",
+    "invariants": [
+      {
+        "id": "same-seed-same-dungeon",
+        "statement": "The same seed and the same settings always make exactly the same dungeon."
+      },
+      {
+        "id": "everything-can-be-reached",
+        "statement": "Every floor cell of a finished dungeon can be walked to from the start."
+      },
+      {
+        "id": "rooms-fit-and-stay-apart",
+        "statement": "Every room is inside the walls at the edge, and no two rooms touch."
+      },
+      {
+        "id": "the-job-always-ends",
+        "statement": "Making a dungeon always finishes, with the plain dungeon if nothing else worked."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Using the clock for randomness",
+        "problem": "If the dungeon is made from the clock or a global random generator, the same seed gives a different dungeon each time and bugs cannot be replayed.",
+        "fix": "Tell your AI: keep the random sequence inside the dungeon's own state and start it from the seed, never from the clock."
+      },
+      {
+        "title": "Starting again with the same seed",
+        "problem": "A failed dungeon that is retried from the same seed fails in exactly the same way, for ever.",
+        "fix": "Tell your AI: when a try fails, carry on with the next numbers of the same sequence, not the seed again."
+      },
+      {
+        "title": "A dungeon that cannot be finished",
+        "problem": "Rooms joined by chance can leave a part cut off, and an exit placed at random can be right next to the start.",
+        "fix": "Tell your AI: join the rooms in a line first, then check that every floor cell can be reached and that the exit is far enough."
+      },
+      {
+        "title": "A job that never ends",
+        "problem": "If the demands cannot be met on a small map, trying again and again never finishes and the game hangs on a loading screen.",
+        "fix": "Tell your AI: count the tries, and after the last one use a plain dungeon that always works."
+      },
+      {
+        "title": "Rooms too big for the map",
+        "problem": "A room that is bigger than the map allows has no place to go, and the random pick of a position breaks.",
+        "fix": "Tell your AI: cut the biggest room size down to what fits inside the walls before picking."
+      },
+      {
+        "title": "Too many rooms wished for",
+        "problem": "A small map with a large wish for rooms never reaches it, and a dungeon with two rooms is hardly a dungeon.",
+        "fix": "Tell your AI: stop placing after a fixed number of tries per room, and count a dungeon as too small below about three fifths of the wish."
+      },
+      {
+        "title": "Odd seeds",
+        "problem": "A seed of zero, a negative number or a broken value can turn the random sequence into the same number every time.",
+        "fix": "Tell your AI: turn the seed into a whole number first, and use zero for anything that is not a number."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "the-same-seed-gives-the-same-dungeon",
+        "given": "The default settings",
+        "when": "You make a dungeon twice from seed 7",
+        "then": "Both dungeons are exactly the same"
+      },
+      {
+        "id": "different-seeds-give-different-dungeons",
+        "given": "The default settings",
+        "when": "You make dungeons from seeds 1 to 20",
+        "then": "At least 18 of them are different"
+      },
+      {
+        "id": "every-floor-cell-can-be-reached",
+        "given": "Dungeons from seeds 1 to 30",
+        "when": "You walk out from the start room over the floor",
+        "then": "Every floor cell is reached"
+      },
+      {
+        "id": "rooms-stay-inside-the-edges-and-never-touch",
+        "given": "Dungeons from seeds 100 to 129",
+        "when": "You check every room",
+        "then": "Each is inside the walls at the edge, none touches another, and there are never more than eight"
+      },
+      {
+        "id": "the-exit-is-far-from-the-start",
+        "given": "The default settings and a wanted distance of 25",
+        "when": "You measure the path from the start to the exit",
+        "then": "It is at least 25 cells"
+      },
+      {
+        "id": "the-job-always-ends-even-when-the-demands-cannot-be-met",
+        "given": "A wanted exit distance of 100 on a map of 40 by 24, and three tries",
+        "when": "You make a dungeon",
+        "then": "It ends after the third try with the plain dungeon"
+      },
+      {
+        "id": "a-failed-try-goes-on-with-the-same-random-sequence",
+        "given": "A try that failed the check",
+        "when": "The next try starts",
+        "then": "It carries on with the random sequence instead of going back to the seed, and makes different rooms"
+      },
+      {
+        "id": "the-plain-dungeon-is-always-a-good-one",
+        "given": "Two different seeds that both fall back to the plain dungeon",
+        "when": "You compare them",
+        "then": "They are the same, and every floor cell can be reached"
+      },
+      {
+        "id": "no-more-rooms-than-wished",
+        "given": "A wish for 3, 5 or 12 rooms",
+        "when": "You make ten dungeons for each",
+        "then": "None has more rooms than the wish"
+      },
+      {
+        "id": "a-half-made-dungeon-can-be-saved-and-continued",
+        "given": "A dungeon that is part way through being made",
+        "when": "You save it, load it again and finish it",
+        "then": "It ends exactly as if it had never been saved"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "placing",
+        "name": "Placing rooms",
+        "start": true
+      },
+      {
+        "id": "linking",
+        "name": "Joining rooms"
+      },
+      {
+        "id": "checking",
+        "name": "Checking"
+      },
+      {
+        "id": "ready",
+        "name": "Ready",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "placing",
+        "to": "linking",
+        "on": "enough rooms"
+      },
+      {
+        "from": "linking",
+        "to": "checking",
+        "on": "all joined"
+      },
+      {
+        "from": "checking",
+        "to": "placing",
+        "on": "failed, try again"
+      },
+      {
+        "from": "checking",
+        "to": "ready",
+        "on": "good dungeon"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "loot-table",
+        "order": "Make the dungeon first, then roll what lies in each room from the same seed.",
+        "note": "Use a separate random sequence for loot, started from the same seed, so changing the loot never changes the rooms."
+      },
+      {
+        "with": "minimap-and-fog-of-war",
+        "order": "Finish the dungeon before the first cell is shown.",
+        "note": "Start the map blank and let the player uncover the finished dungeon, so the map never shows a half-made one."
+      },
+      {
+        "with": "enemy-patrol-and-chase",
+        "order": "Place the guards after the check, using the rooms and the distances it found.",
+        "note": "Keep guards away from the start room and give them patrol routes along the corridors that join the rooms."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 1978,
+      "work": "Beneath Apple Manor (Don Worth, The Software Factory, Apple II)",
+      "note": "The player sets the number of rooms per level, and the game builds a new dungeon full of monsters and treasure. Summerville and Mateas (2016) give it as the earliest known generation of video game levels, and The CRPG Addict calls it a roguelike two years before Rogue. Its generator grew out of the random maze generator of Dragon Maze, a maze game for the Apple II, per Wikipedia citing Craddock.",
+      "sources": [
+        {
+          "title": "Game 79: Beneath Apple Manor (1978) (The CRPG Addict, 2012-12)",
+          "url": "https://crpgaddict.blogspot.com/2012/12/game-79-beneath-apple-manor-1978.html",
+          "accessed": "2026-11-26"
+        },
+        {
+          "title": "Beneath Apple Manor (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Beneath_Apple_Manor",
+          "accessed": "2026-11-26"
+        },
+        {
+          "title": "Super Mario as a String: Platformer Level Generation Via LSTMs (Adam Summerville and Michael Mateas, arXiv, 2016)",
+          "url": "https://arxiv.org/pdf/1603.00930",
+          "accessed": "2026-11-26"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 1975,
+        "work": "pedit5 (PLATO)",
+        "note": "Precursor: the dungeon has a fixed layout, but monster encounters and treasure are randomly generated. Developed in late 1975 according to Wikipedia.",
+        "sources": [
+          {
+            "title": "Pedit5 (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Pedit5",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1978,
+        "work": "Beneath Apple Manor (Don Worth, The Software Factory, Apple II)",
+        "note": "The player sets the number of rooms per level, and the game builds a new dungeon full of monsters and treasure. Summerville and Mateas (2016) give it as the earliest known generation of video game levels, and The CRPG Addict calls it a roguelike two years before Rogue. Its generator grew out of the random maze generator of Dragon Maze, a maze game for the Apple II, per Wikipedia citing Craddock.",
+        "sources": [
+          {
+            "title": "Game 79: Beneath Apple Manor (1978) (The CRPG Addict, 2012-12)",
+            "url": "https://crpgaddict.blogspot.com/2012/12/game-79-beneath-apple-manor-1978.html",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Beneath Apple Manor (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Beneath_Apple_Manor",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Super Mario as a String: Platformer Level Generation Via LSTMs (Adam Summerville and Michael Mateas, arXiv, 2016)",
+            "url": "https://arxiv.org/pdf/1603.00930",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1980,
+        "work": "Akalabeth",
+        "note": "The player types a lucky number that seeds the random numbers, so the same number gives the same game, down to the starting character.",
+        "sources": [
+          {
+            "title": "Akalabeth (Jimmy Maher, The Digital Antiquarian, 2011-12-18)",
+            "url": "https://www.filfre.net/?p=314",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1980,
+        "work": "Rogue (Michael Toy and Glenn Wichman)",
+        "note": "Craddock writes that some early algorithms put the stairs down in rooms the player could not reach; in the game Wichman describes, every level is nine rooms in a three-by-three grid. Wichman (1997) says the program should build the dungeon so that even its creators could be surprised, and Toy says a game where you knew everything was never going to be fun.",
+        "sources": [
+          {
+            "title": "Dungeon Hacks, chapter 2, excerpt (David L. Craddock, Episodic Content, 2016-06-10)",
+            "url": "https://episodiccontentmag.com/2016/06/10/rogue_chapter2/",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "A Brief History of Rogue (Glenn R. Wichman, 1997)",
+            "url": "https://www.wichman.org/roguehistory.html",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Interview with Michael Toy, in Procedural Content Generation in Games (Shaker, Togelius and Nelson, Springer, 2016)",
+            "url": "https://www.pcgbook.com/interviews.pdf",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1982,
+        "work": "River Raid (Carol Shaw, Activision, Atari 2600)",
+        "note": "A pseudorandom number generator decides the width of the river, with a fixed seed so every game shows the same river. Shaw says the game had only 4 kilobytes of ROM, and that such generators had been used to place objects but not to make the landscape.",
+        "sources": [
+          {
+            "title": "Interview with Carol Shaw (Benj Edwards, Vintage Computing and Gaming, 2011-10-12)",
+            "url": "https://www.vintagecomputing.com/index.php/archives/800",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "River Raid (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/River_Raid",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1984,
+        "work": "Elite",
+        "note": "Galaxies are worked out from numbers instead of stored. David Braben recalls 'We don't need to store this. We can just generate it', and says 2 to the power of 48 galaxies were cut to eight to be more plausible. Guinness gives it the record for procedural generation in a video game, which the earlier events here contradict unless the record means a generated universe.",
+        "sources": [
+          {
+            "title": "How computing legend David Braben schemed to create Elite: Dangerous and Raspberry Pi (Dean Takahashi, GamesBeat, 2016-07-07)",
+            "url": "https://gamesbeat.com/how-computing-legend-david-braben-schemed-to-create-elite-dangerous-and-raspberry-pi/",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "First use of procedural generation in a videogame (Guinness World Records)",
+            "url": "https://www.guinnessworldrecords.com/world-records/first-use-of-procedural-generation-in-a-video-game/",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2008,
+        "work": "Spelunky (Derek Yu)",
+        "note": "Hand-made pieces put together by a generator: each level is a 4 by 4 grid of rooms whose layouts come from templates. Yu says his generator was based on one of his roguelike prototypes.",
+        "sources": [
+          {
+            "title": "Constructive generation methods for dungeons and levels (Noor Shaker and others, Procedural Content Generation in Games, chapter 3)",
+            "url": "https://www.pcgbook.com/chapter03.pdf",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Road to the IGF: Derek Yu's Spelunky (Mike Rose, Game Developer, 2012-03-05)",
+            "url": "https://www.gamedeveloper.com/business/road-to-the-igf-derek-yu-s-i-spelunky-i-",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2014,
+        "work": "No Man's Sky, before its release",
+        "note": "Sean Murray writes that every planet is defined by a single 64-bit seed, giving 18,446,744,073,709,551,616 possible planets.",
+        "sources": [
+          {
+            "title": "No Man's Sky: a whole universe to explore (Sean Murray, PlayStation Blog, 2014-08-26)",
+            "url": "https://blog.playstation.com/2014/08/26/no-mans-sky-a-whole-universe-to-explore/",
+            "accessed": "2026-11-26"
+          }
+        ]
+      }
+    ],
+    "notes": "Researched for the origins page on procedural generation. The answer depends on the definition: random contents in a hand-made map (pedit5, 1975), a random maze each game (Dragon Maze, for which no date was found), a new dungeon each game (Beneath Apple Manor, 1978, the earliest documented here), a world kept as a seed (Akalabeth, 1980; River Raid, 1982), or a universe generated instead of stored (Elite, 1984, which Guinness names). Braben's 2016 memory that procedural generation 'didn't exist back then' does not fit the earlier events. Wikipedia says Worth claims neither he nor the makers of Rogue knew the other game, citing a blog comment that could not be opened; The CRPG Addict doubts it. On the reason for generating, Wikipedia's roguelike article points to limited memory, while Rogue's own authors give surprise and replay; Shaw and Braben give memory and storage for River Raid and Elite. Akalabeth is dated 1980 after The Digital Antiquarian; other sources say it was made in 1979."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i make random dungeons that are always possible to finish",
+      "a": "Place rooms at random, join them in a line from left to right, and check the result: every floor cell reachable and the exit far from the start. If the check fails, try again from the next random numbers. After a set number of tries, use a plain dungeon that always works."
+    },
+    {
+      "q": "what is a seed and why does a dungeon need one",
+      "a": "A seed is the starting number of the random sequence. The same seed always gives the same dungeon, so players can share a run and you can replay a bug. Never use the clock inside the dungeon maker."
+    },
+    {
+      "q": "why does my random dungeon sometimes trap the player",
+      "a": "Rooms joined by chance can leave a part cut off. Join every room to the next one in a line first, add loops afterwards, and test that every floor cell can be reached from the start."
+    },
+    {
+      "q": "what do i tell my ai to add procedural dungeons",
+      "a": "Paste this: Add procedural dungeons made from a seed. The random sequence lives in the state, never the clock. Place up to 8 rooms of 3 to 8 cells that do not touch, join them from left to right plus one loop, then check that every floor cell can be reached and the exit is at least 25 cells from the start. If it fails, carry on with the same sequence. After 20 tries use a plain row of rooms."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "procedural-dungeons"
+}

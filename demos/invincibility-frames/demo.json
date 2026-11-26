@@ -1,0 +1,59 @@
+{
+  "slug": "invincibility-frames",
+  "name": "Invincibility Frames",
+  "model": {
+    "states": [
+      {
+        "id": "vulnerable",
+        "name": "Open to hits",
+        "start": true
+      },
+      {
+        "id": "protected",
+        "name": "Protected"
+      },
+      {
+        "id": "down",
+        "name": "Down",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "vulnerable",
+        "to": "vulnerable",
+        "on": "no hit"
+      },
+      {
+        "from": "vulnerable",
+        "to": "protected",
+        "on": "takes a hit"
+      },
+      {
+        "from": "vulnerable",
+        "to": "down",
+        "on": "hit takes the last health"
+      },
+      {
+        "from": "protected",
+        "to": "protected",
+        "on": "hits are ignored"
+      },
+      {
+        "from": "protected",
+        "to": "vulnerable",
+        "on": "protection runs out"
+      },
+      {
+        "from": "protected",
+        "to": "down",
+        "on": "piercing hit finishes"
+      },
+      {
+        "from": "down",
+        "to": "down",
+        "on": "stays down"
+      }
+    ]
+  }
+}

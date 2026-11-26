@@ -1,0 +1,334 @@
+{
+  "format": "0.1",
+  "id": "gm:hitbox-and-hurtbox",
+  "slug": "hitbox-and-hurtbox",
+  "version": "0.1.0",
+  "name": "Hitbox and Hurtbox",
+  "aliases": [
+    "Hit detection",
+    "Collision boxes",
+    "Attack box",
+    "Damage zone"
+  ],
+  "category": "combat",
+  "summary": "A hitbox is the invisible shape of an attack, and a hurtbox is the invisible shape of a body that can be hurt. An attack lands when the two overlap while the attack is active. Each swing hits each target once, and a wind-up and a recovery keep fights fair and readable.",
+  "spec": {
+    "purpose": "Fights feel fair when what hurts matches what the player sees. Keeping the shape of an attack apart from the shape of a body lets you tune each without changing how the characters look.",
+    "state": [
+      {
+        "name": "swinging",
+        "type": "boolean",
+        "description": "An attack is under way."
+      },
+      {
+        "name": "time",
+        "type": "number",
+        "description": "Seconds since the swing began. It only means something while swinging."
+      },
+      {
+        "name": "facing",
+        "type": "1 or -1",
+        "description": "The side the swing goes to, fixed when it begins: 1 right, -1 left."
+      },
+      {
+        "name": "hit",
+        "type": "list of ids",
+        "description": "The targets this swing has already hit."
+      },
+      {
+        "name": "landed",
+        "type": "list of ids",
+        "description": "The targets hit on the last tick. Use it to deal the damage."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "startupTime",
+        "unit": "s",
+        "default": 0.12,
+        "min": 0.04,
+        "max": 1,
+        "why": "The wind-up before the attack can hurt anyone. It gives the other side time to see the blow coming. Under 0.1 seconds it can no longer be reacted to."
+      },
+      {
+        "name": "activeTime",
+        "unit": "s",
+        "default": 0.1,
+        "min": 0.04,
+        "max": 1,
+        "why": "How long the attack can hurt. Short makes it precise and hard, long makes it forgiving. It must last at least a couple of frames, or a hit can slip through between two frames."
+      },
+      {
+        "name": "recoveryTime",
+        "unit": "s",
+        "default": 0.3,
+        "min": 0.04,
+        "max": 2,
+        "why": "The time after the blow in which the attacker is stuck. It is the price of missing, and the chance for the other side to strike back."
+      },
+      {
+        "name": "reach",
+        "unit": "units",
+        "default": 1.4,
+        "min": 0.1,
+        "max": 5,
+        "why": "How far the attack box reaches. It should be a bit more than the weapon looks, so near misses feel like hits rather than cheats."
+      },
+      {
+        "name": "hitHeight",
+        "unit": "units",
+        "default": 1,
+        "min": 0.1,
+        "max": 4,
+        "why": "How tall the attack box is. A box as tall as the body hits anything standing in front, and a low one lets a jump pass over."
+      },
+      {
+        "name": "offset",
+        "unit": "units",
+        "default": 0.2,
+        "min": 0,
+        "max": 2,
+        "why": "The gap between the middle of the attacker and the start of the attack box. It stops the attack from hitting things standing behind or inside the attacker."
+      }
+    ],
+    "algorithm": "a box is a centre (x, y) and a width and height; two boxes overlap when they share area,\n  so boxes that only touch do not overlap, and a box with no width or height overlaps nothing\n\neach tick, with an attack button press, a position, a facing and the targets' boxes:\n  if idle and pressed: start a swing, time = 0, facing = the facing now, hit = []\n  if idle and not pressed: nothing\n  from = time, to = time + dt\n  the swing can hurt on this tick when the span from..to reaches into the active window\n    (startupTime to startupTime + activeTime)\n  if it can:\n    attack box = centre at x + facing * (offset + reach / 2), y; width reach; height hitHeight\n    landed = every target whose box overlaps it and is not in hit\n    hit = hit + landed\n  time = to\n  if time >= startupTime + activeTime + recoveryTime: the swing is over, back to idle, hit = []\n\nthe swing's side is kept from when it began; the attack box follows the attacker's position each tick",
+    "invariants": [
+      {
+        "id": "hurts-only-in-the-active-window",
+        "statement": "An attack never hurts anyone during its wind-up or its recovery."
+      },
+      {
+        "id": "only-real-overlaps",
+        "statement": "Only a target whose box really overlaps the attack box is hit. Touching edges are a miss."
+      },
+      {
+        "id": "once-per-swing",
+        "statement": "One swing hits each target at most once, however long the boxes overlap."
+      },
+      {
+        "id": "side-is-kept",
+        "statement": "The side a swing goes to stays the same until it ends, whatever the player does with the stick."
+      },
+      {
+        "id": "swing-always-ends",
+        "statement": "Every swing ends after wind-up, active time and recovery, and the next one starts clean."
+      },
+      {
+        "id": "no-skipping",
+        "statement": "Even a very long frame cannot jump over the active window without checking for hits."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The hit that lands every frame",
+        "problem": "The boxes overlap for six frames in a row. The code deals damage on each of them, so one swing does six times the damage.",
+        "fix": "Tell your AI: write down which targets a swing has hit, and skip those until the swing ends."
+      },
+      {
+        "title": "A long frame skips the hit",
+        "problem": "On a slow device one frame lasts longer than the active window. The code checks only at the end of the frame, the window is already over, and the blow goes through the enemy.",
+        "fix": "Tell your AI: check for hits on every frame whose time span touches the active window, not only on frames that end inside it."
+      },
+      {
+        "title": "The box turns around late",
+        "problem": "The attack box always sits in front of the character, so turning mid-swing flips the whole attack to the other side, or the box stays right while the picture faces left.",
+        "fix": "Tell your AI: read the facing once when the swing starts, mirror the box from it, and keep it until the swing ends."
+      },
+      {
+        "title": "Touching counts as a hit",
+        "problem": "Two boxes that exactly touch are counted as overlapping. A player standing at the very tip of the reach gets hit by something that looks a pixel short.",
+        "fix": "Tell your AI: use a strict overlap, with less-than and not less-or-equal, and ignore boxes with no size."
+      },
+      {
+        "title": "The attacker hits themselves",
+        "problem": "The attack box starts inside the attacker's own body box, so every swing hurts the one who swings.",
+        "fix": "Tell your AI: never put the attacker in the list of targets, and start the attack box a little in front of the body."
+      },
+      {
+        "title": "A button press in the middle of a swing",
+        "problem": "The player taps attack again during the swing. The code starts a new swing at once, which clears the list of hits, so the same enemy is hit twice within one blow.",
+        "fix": "Tell your AI: ignore the button until the swing is over, or remember the press for the moment it ends."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "hit-lands-in-the-active-window",
+        "given": "A target stands in front of the attacker, inside the reach",
+        "when": "the attacker swings",
+        "then": "the target is hit on the 8th frame, once the wind-up is over, and not before"
+      },
+      {
+        "id": "no-hit-in-wind-up-or-recovery",
+        "given": "One target that stands in the reach only during the wind-up, and another that steps in only after the active time is over",
+        "when": "the attacker swings",
+        "then": "neither is hit"
+      },
+      {
+        "id": "one-hit-per-target-per-swing",
+        "given": "A target that stays inside the reach for the whole swing",
+        "when": "the swing runs to its end",
+        "then": "the target is hit exactly once"
+      },
+      {
+        "id": "two-targets-both-hit",
+        "given": "Two targets stand in the reach",
+        "when": "the attacker swings once",
+        "then": "both are hit, once each, on the same frame"
+      },
+      {
+        "id": "box-mirrors-with-facing",
+        "given": "A target stands on each side of the attacker",
+        "when": "the attacker swings to the right, and then to the left",
+        "then": "only the target on the swing's side is hit each time"
+      },
+      {
+        "id": "side-is-fixed-for-the-swing",
+        "given": "A target on the right and one on the left",
+        "when": "the attacker swings right, and the stick flips to the left in the middle of the swing",
+        "then": "only the right target is hit"
+      },
+      {
+        "id": "touching-is-a-miss",
+        "given": "A target whose edge exactly touches the end of the attack box, or the top of it",
+        "when": "the attacker swings",
+        "then": "the target is not hit"
+      },
+      {
+        "id": "long-frame-cannot-skip-the-window",
+        "given": "A target in the reach",
+        "when": "the attacker swings and one frame lasts a whole second",
+        "then": "the target is still hit, and the swing is over"
+      },
+      {
+        "id": "new-swing-hits-again",
+        "given": "A target that was hit by a swing that has ended",
+        "when": "the attacker swings again",
+        "then": "the target is hit again, once"
+      },
+      {
+        "id": "press-during-swing-is-ignored",
+        "given": "A swing in progress with the target already hit",
+        "when": "the player presses attack again",
+        "then": "the swing does not restart and the target is not hit again"
+      },
+      {
+        "id": "box-without-size-is-never-hit",
+        "given": "A target whose box has no width, or no height, or a negative one",
+        "when": "the attacker swings at it",
+        "then": "it is never hit"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "idle",
+        "name": "Ready",
+        "start": true
+      },
+      {
+        "id": "startup",
+        "name": "Wind-up"
+      },
+      {
+        "id": "active",
+        "name": "Active"
+      },
+      {
+        "id": "recovery",
+        "name": "Recovery"
+      }
+    ],
+    "moves": [
+      {
+        "from": "idle",
+        "to": "startup",
+        "on": "presses attack"
+      },
+      {
+        "from": "startup",
+        "to": "active",
+        "on": "wind-up is over"
+      },
+      {
+        "from": "active",
+        "to": "recovery",
+        "on": "active time is over"
+      },
+      {
+        "from": "recovery",
+        "to": "idle",
+        "on": "recovery is over"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "health-and-damage",
+        "order": "Deal the damage from the list of targets hit, after the whole tick is checked.",
+        "note": "The boxes only say who was hit. How much it hurts, and whether the target dies, belongs to health."
+      },
+      {
+        "with": "knockback",
+        "order": "Push the targets after they are hit, away from the attacker.",
+        "note": "Use the side the swing went to, not where the target stands, so a hit from the left always pushes right."
+      },
+      {
+        "with": "dodge-roll",
+        "order": "Take the hurtbox out of the list while the roll protects.",
+        "note": "Invulnerability is simply a body that has no box for a short time. The attack goes on and finds nothing."
+      },
+      {
+        "with": "combo-system",
+        "order": "Let each step of the combo start its own swing.",
+        "note": "Every step has its own times and its own box, and its own list of hits, so the same target can be hit once by each step."
+      },
+      {
+        "with": "parry",
+        "order": "Check the parry window before the hit is dealt.",
+        "note": "A parry changes what a hit does, not whether the boxes overlap. Find the hit first, then ask the defender what happens."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what is the difference between a hitbox and a hurtbox",
+      "a": "A hitbox belongs to an attack and says where it can hurt. A hurtbox belongs to a body and says where it can be hurt. A hit happens when one overlaps the other."
+    },
+    {
+      "q": "why does my attack hit an enemy several times",
+      "a": "The boxes overlap for many frames and every frame counts as a hit. Write down who a swing has already hit and skip them until the swing ends."
+    },
+    {
+      "q": "how big should a hitbox be compared to the sprite",
+      "a": "Make the attack box slightly bigger than the weapon looks and the body box slightly smaller than the character. Both mistakes favour the player, so close calls feel fair."
+    },
+    {
+      "q": "what do i tell my ai to add hit detection",
+      "a": "Paste this: Add attack boxes and body boxes. A swing has a wind-up of 0.12 seconds, 0.1 seconds in which it can hurt, and 0.3 seconds of recovery. It hits each target once per swing, mirrors the box by the side it started on, and checks every frame that touches the active time."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "hitbox-and-hurtbox"
+}

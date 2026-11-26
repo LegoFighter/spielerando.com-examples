@@ -1,0 +1,224 @@
+{
+  "format": "0.1",
+  "id": "gm:item-stacking",
+  "slug": "item-stacking",
+  "version": "0.1.0",
+  "name": "Item Stacking",
+  "aliases": [
+    "Stack limit",
+    "Stackable items",
+    "Item stacks",
+    "Merge and split stacks"
+  ],
+  "category": "inventory",
+  "summary": "Item stacking decides how identical items share a slot. Each item has its own limit, so arrows may pile up to forty while a sword always takes a slot alone. A pickup tops up unfinished stacks first, then opens new ones. Whatever does not fit is reported back, never thrown away.",
+  "spec": {
+    "purpose": "Stack limits turn a bag into a set of choices: small piles for rare things, big piles for common things, and a clear answer every time an item arrives and there is not enough room.",
+    "state": [
+      {
+        "name": "slots",
+        "type": "(Stack | null)[]",
+        "description": "The slots in order. A stack is an item name, a count of at least one, and the limit for that item."
+      },
+      {
+        "name": "rejected",
+        "type": "number",
+        "description": "How much of the last pickup did not fit. Zero means everything went in."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "slots",
+        "unit": "",
+        "default": 8,
+        "min": 1,
+        "max": 200,
+        "why": "How many slots the bag has. Eight is small enough that a few unfinished stacks already hurt, which is when the player first feels the stack rules."
+      },
+      {
+        "name": "defaultLimit",
+        "unit": "items",
+        "default": 16,
+        "min": 1,
+        "max": 9999,
+        "why": "The limit for an item that does not bring its own. Sixteen is easy to read at a glance and big enough that a stack feels like a pile. Set it to 1 and nothing stacks unless the item says so."
+      }
+    ],
+    "algorithm": "add(item, count, limit):\n  refuse (change nothing) unless count is a whole number above zero\n  limit = the item's limit if it is a whole number of at least 1, else defaultLimit\n  left = count\n  for each slot in order:\n    if it holds this item and is below its own limit:\n      move = min(left, its limit - its count); fill it by move; left = left - move\n  for each empty slot in order:\n    move = min(left, limit); open a stack of move; left = left - move\n  rejected = left\n\nmerge(from, to): do nothing if the slots are the same, missing, empty, or hold different items\n  move = min(from.count, to.limit - to.count); if move = 0 do nothing\n  the target gains move; the source loses move and empties at zero\n\nsplit(from, to, count): do nothing unless the target is empty and 0 < count < from.count\n  splitHalf uses count = ceil(from.count / 2), so the new stack gets the larger half\n\ntidy: go through the slots in order; pour each stack into the earliest stack of the same item\n  that has room; keep what is left as a new stack; then pack all stacks to the front",
+    "invariants": [
+      {
+        "id": "nothing-appears-or-vanishes",
+        "statement": "Merging, splitting and tidying never change how many of any item the bag holds."
+      },
+      {
+        "id": "pickup-adds-up",
+        "statement": "After a pickup, what went in plus what was reported as not fitting equals what was offered."
+      },
+      {
+        "id": "never-over-the-limit",
+        "statement": "No stack that the rules built holds more than its limit, and none holds fewer than one."
+      },
+      {
+        "id": "whole-numbers-only",
+        "statement": "Every count is a whole number. Half an item never exists."
+      },
+      {
+        "id": "refused-means-unchanged",
+        "statement": "An action that cannot apply, such as one slot used twice or a slot that does not exist, changes nothing."
+      },
+      {
+        "id": "tidy-leaves-one-open-stack",
+        "statement": "After tidying, each item has at most one unfinished stack, and all empty slots are at the back."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The pickup fits only in part",
+        "problem": "Thirty arrows arrive and only twenty fit. If the game takes all thirty and cuts the stack back to its limit, ten arrows silently vanish. If it refuses all thirty, the player cannot even take what would fit.",
+        "fix": "Tell your AI: take as many as fit, and tell the game exactly how many were left over, so it can keep them on the ground."
+      },
+      {
+        "title": "Merging a stack past its limit",
+        "problem": "Ten and ten herbs with a limit of sixteen: a merge that adds the two counts makes a stack of twenty, which breaks the limit. A merge that deletes the source loses four herbs.",
+        "fix": "Tell your AI: move only as many as the target has room for, and leave the rest in the source slot."
+      },
+      {
+        "title": "Items that never stack",
+        "problem": "A sword has a limit of one. If the pickup code tops up any stack of the same name without looking at the limit, two swords end up in one slot.",
+        "fix": "Tell your AI: every stack carries its own limit, and a stack at its limit is never topped up."
+      },
+      {
+        "title": "A limit that was changed later",
+        "problem": "A patch lowers the limit of herbs from 30 to 16 while a player holds a stack of 30. A check that fixes the stack back down deletes fourteen herbs.",
+        "fix": "Tell your AI: never remove items to enforce a new limit. Leave the old stack as it is and let it take no more."
+      },
+      {
+        "title": "Half a stack of one",
+        "problem": "Splitting a stack of one in half either makes a stack of zero or a stack of half an item. Both break the count.",
+        "fix": "Tell your AI: a split needs at least two items, a whole number, and an empty target slot. Otherwise do nothing."
+      },
+      {
+        "title": "A broken limit from the item data",
+        "problem": "An item arrives with a limit of zero, a minus number, or a fraction. A stack of limit zero can never hold anything, and the item is stuck outside.",
+        "fix": "Tell your AI: if an item's limit is not a whole number of at least one, use the default limit instead."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "add-tops-up-before-new-stack",
+        "given": "A bag with a stack of 38 arrows and a stack of 10 arrows, both with a limit of 40, and an empty slot in between",
+        "when": "you pick up 5 arrows",
+        "then": "the first stack rises to 40, the second to 13, and the empty slot stays empty"
+      },
+      {
+        "id": "add-reports-leftover",
+        "given": "A bag with two empty slots and an ore limit of 10",
+        "when": "you pick up 30 ore",
+        "then": "two stacks of 10 are made and 10 ore is reported as not fitting"
+      },
+      {
+        "id": "unstackable-never-share",
+        "given": "An empty bag and swords with a limit of 1",
+        "when": "you pick up 3 swords and then try to merge one stack into another",
+        "then": "each sword has its own slot and the merge does nothing"
+      },
+      {
+        "id": "merge-moves-only-what-fits",
+        "given": "Two stacks of 10 herbs with a limit of 16",
+        "when": "you merge the first onto the second",
+        "then": "the second holds 16 and the first keeps 4"
+      },
+      {
+        "id": "merge-different-items-refused",
+        "given": "A stack of herbs next to a stack of rope",
+        "when": "you merge the herbs onto the rope",
+        "then": "nothing changes"
+      },
+      {
+        "id": "split-needs-room-to-spare",
+        "given": "A stack of 5 herbs",
+        "when": "you split it onto an occupied slot, split all 5 of them, or split a stack of only one",
+        "then": "nothing changes each time"
+      },
+      {
+        "id": "split-half-rounds-up",
+        "given": "A stack of 7 herbs and an empty slot",
+        "when": "you split it in half",
+        "then": "the new stack holds 4 and the old one keeps 3"
+      },
+      {
+        "id": "tidy-keeps-every-item",
+        "given": "A messy bag with herbs of 10, 10 and 5 spread over three slots, rope in between, and gaps",
+        "when": "you tidy the bag",
+        "then": "the herbs become 16 and 9, the rope stays at 3, all stacks sit at the front, and tidying a second time changes nothing"
+      },
+      {
+        "id": "fractional-count-refused",
+        "given": "A bag with 3 herbs",
+        "when": "you pick up 2.5 herbs, zero herbs, minus 4 herbs, or split off 1.5",
+        "then": "the bag stays exactly as it was"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "inventory-system",
+        "order": "Stacking is the rule inside each slot. The inventory decides which slot gets the item and where the leftover goes.",
+        "note": "Keep one place that knows the limits, so the bag and the pickup code never disagree."
+      },
+      {
+        "with": "weight-limit",
+        "order": "Check the weight for the whole pickup first, then stack what is allowed in.",
+        "note": "A pickup may be cut short by weight, by slots, or by both. Report the smaller amount that fits."
+      },
+      {
+        "with": "loot-table",
+        "order": "Roll the drop first, then offer it to the bag.",
+        "note": "Drops with a leftover must be kept in the world, not deleted."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": [
+      "grid-backpack"
+    ]
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what is a good stack size for items in a game",
+      "a": "Match it to how the item is used. Things you burn through, like arrows or herbs, can go to a few dozen. Rare or powerful things should stay low, even at one. Sixteen is a handy first guess."
+    },
+    {
+      "q": "what do i tell my ai to add item stacks",
+      "a": "Paste this: Items stack up to a limit that each item brings along. A pickup fills unfinished stacks first, then opens new slots, and tells me how many did not fit. Merging moves only what the target has room for. Never delete items to enforce a limit."
+    },
+    {
+      "q": "what happens to items that do not fit in the bag",
+      "a": "They stay outside. The pickup takes what fits and reports the rest, so the game can leave it on the ground or in the chest. Deleting the leftover is the usual way players lose items."
+    },
+    {
+      "q": "why does splitting a stack need an empty slot",
+      "a": "The new stack has to go somewhere. Putting it onto another stack is a merge, and putting it on a different item would swap them. Asking for an empty slot keeps the action simple and predictable."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "item-stacking"
+}

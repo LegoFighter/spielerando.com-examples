@@ -1,0 +1,303 @@
+{
+  "format": "0.1",
+  "id": "gm:bad-luck-protection",
+  "slug": "bad-luck-protection",
+  "version": "0.1.0",
+  "name": "Bad Luck Protection",
+  "aliases": [
+    "Pity timer",
+    "Pity system",
+    "Drop guarantee",
+    "Anti-streak protection"
+  ],
+  "category": "inventory",
+  "summary": "Bad luck protection keeps a player from going empty-handed for ever. The chance of a rare prize starts low and stays flat for a while. After that it rises with every miss, until one last try is certain. Only a hit sets the count of misses back to zero.",
+  "spec": {
+    "purpose": "A pure chance can hand some players a hundred misses in a row while others win at once. A rising chance and a certain last try give every player a fair worst case, and the rare prize still feels like luck.",
+    "state": [
+      {
+        "name": "misses",
+        "type": "number",
+        "description": "Misses in a row since the last hit. This is the one number that drives the chance."
+      },
+      {
+        "name": "tries",
+        "type": "number",
+        "description": "All tries so far."
+      },
+      {
+        "name": "hits",
+        "type": "number",
+        "description": "All hits so far."
+      },
+      {
+        "name": "hit",
+        "type": "boolean",
+        "description": "The last try was a hit."
+      },
+      {
+        "name": "lastChance",
+        "type": "number",
+        "description": "The chance the last try was made at, from 0 to 1."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "baseChance",
+        "unit": "",
+        "default": 0.02,
+        "min": 0.001,
+        "max": 0.5,
+        "why": "The chance of a hit on a fresh counter, as a share of one. 0.02 is 2 in 100. It is never zero, or a player with a fresh counter could not win before the rise starts."
+      },
+      {
+        "name": "softStart",
+        "unit": "",
+        "default": 40,
+        "min": 0,
+        "max": 500,
+        "why": "How many misses in a row leave the chance at its base. Until then a miss costs nothing extra. At 40 with a base of 0.02, about 55 players in 100 have won before the rise begins."
+      },
+      {
+        "name": "softStep",
+        "unit": "",
+        "default": 0.02,
+        "min": 0,
+        "max": 0.5,
+        "why": "What each further miss adds to the chance. 0.02 adds 2 points per miss. At 0 the chance never rises, and only the certain last try protects."
+      },
+      {
+        "name": "hardCap",
+        "unit": "",
+        "default": 60,
+        "min": 2,
+        "max": 500,
+        "why": "The try number that is certain, so the longest dry spell a player can have. Choose the longest wait you would accept, and keep it above the soft start, or the rise never begins."
+      }
+    ],
+    "algorithm": "chance after m misses in a row:\n  if m + 1 >= hardCap: 1                # the last allowed try is certain\n  else: min(1, baseChance + softStep * max(0, m - softStart))\n\neach try (roll is 0 up to just below 1):\n  c = chance after misses\n  hit = (c >= 1) or (roll < c)           # a certain try ignores the roll\n  if hit: misses = 0\n  else: misses += 1",
+    "invariants": [
+      {
+        "id": "never-past-the-cap",
+        "statement": "A player never goes more than hardCap tries without a hit, whatever the rolls are."
+      },
+      {
+        "id": "chance-only-rises",
+        "statement": "Each extra miss leaves the chance the same or higher, and the chance is always more than zero and never more than one."
+      },
+      {
+        "id": "only-a-hit-resets",
+        "statement": "A hit sets the count of misses to zero, a miss adds exactly one, and nothing else changes the count."
+      },
+      {
+        "id": "certain-ignores-the-roll",
+        "statement": "When the chance is one, the try hits whatever the roll is, even a roll that is not a number."
+      },
+      {
+        "id": "worked-from-the-count",
+        "statement": "The chance comes from the count of misses alone, so it cannot drift or pile up past one."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Any drop resets the count",
+        "problem": "The count is shared by every prize. A common drop resets it, so the player who is waiting for the rare prize never gets protected.",
+        "fix": "Tell your AI: keep one count for each protected prize, and reset it only when that prize drops."
+      },
+      {
+        "title": "The sure hit comes one try late",
+        "problem": "The code makes the try after the cap certain instead of the try at the cap. A player with a cap of 60 waits for try 61, and the promise on the box is wrong.",
+        "fix": "Tell your AI: with a cap of 60, after 59 misses in a row the next try, number 60, is the certain one."
+      },
+      {
+        "title": "The chance drifts or goes past 100 percent",
+        "problem": "The code adds a step to the last chance after every miss. Small rounding errors pile up, and with a big step the chance climbs past one, which can break later checks.",
+        "fix": "Tell your AI: work the chance out from the count of misses each time, and cap it at one."
+      },
+      {
+        "title": "A lucky early hit does not reset the count",
+        "problem": "Only the certain try resets the count. A player who wins by luck at try 5 still carries 4 misses, and gets the rising chance far too soon for the next prize.",
+        "fix": "Tell your AI: every hit, lucky or certain, sets the count back to zero."
+      },
+      {
+        "title": "The count is lost when the game closes",
+        "problem": "The count lives only while the game runs. A player who has missed 50 times closes the game and starts again at zero, and the protection means nothing.",
+        "fix": "Tell your AI: save the count with the player's game, and load it back before the first try."
+      },
+      {
+        "title": "A new cap below the old count",
+        "problem": "An update lowers the cap from 60 to 30, and a player already has 45 misses. The code looks for exactly try 30 and never finds it, so the player gets no protection at all.",
+        "fix": "Tell your AI: make a try certain when the count is at or above the cap minus one, not only when it is exactly equal."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "base-chance-at-the-start",
+        "given": "A fresh counter with a base chance of 2 percent",
+        "when": "you roll 0.0199 and then, on another fresh counter, 0.02",
+        "then": "the first is a hit and the second a miss"
+      },
+      {
+        "id": "chance-stays-flat-then-rises",
+        "given": "A base of 2 percent, a flat stretch of 40 misses and a step of 2 points",
+        "when": "you look at the chance after 40, 41, 50 and 58 misses",
+        "then": "it is 2, 4, 22 and 38 percent"
+      },
+      {
+        "id": "guarantee-on-the-last-try",
+        "given": "The cap is 60 and you have missed 59 times in a row",
+        "when": "you try the 60th time with the worst roll there is, 1, or not a number",
+        "then": "it hits, and one try earlier with the same bad roll it does not"
+      },
+      {
+        "id": "hit-resets-the-count",
+        "given": "You have missed 45 times in a row",
+        "when": "the next try hits",
+        "then": "the count of misses is zero and the chance is back to 2 percent"
+      },
+      {
+        "id": "an-early-lucky-hit-also-resets",
+        "given": "You have missed 10 times in a row",
+        "when": "the next try hits by plain luck",
+        "then": "the count of misses is zero too"
+      },
+      {
+        "id": "a-miss-adds-one",
+        "given": "A fresh counter",
+        "when": "you miss 3 times",
+        "then": "the count is 3, with 3 tries and no hits"
+      },
+      {
+        "id": "odd-roll-is-a-miss",
+        "given": "A fresh counter",
+        "when": "the roll is not a number, or 1, or 5",
+        "then": "it is a miss, because the chance is only 2 percent"
+      },
+      {
+        "id": "chance-never-above-one",
+        "given": "A base of 50 percent and a step of 50 points",
+        "when": "you look at the chance after 1 miss, and after 400",
+        "then": "it is 100 percent both times, and never more"
+      },
+      {
+        "id": "protection-lifts-the-average",
+        "given": "The starting values, where a plain 2 percent takes 50 tries on average",
+        "when": "you work out the average wait exactly",
+        "then": "it is between 31 and 32 tries, and about 1 player in 190 needs the certain last try"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "normal",
+        "name": "Base chance",
+        "start": true
+      },
+      {
+        "id": "rising",
+        "name": "Chance rising"
+      },
+      {
+        "id": "guaranteed",
+        "name": "Next try sure"
+      }
+    ],
+    "moves": [
+      {
+        "from": "normal",
+        "to": "normal",
+        "on": "hit or miss"
+      },
+      {
+        "from": "normal",
+        "to": "rising",
+        "on": "misses pile up"
+      },
+      {
+        "from": "normal",
+        "to": "guaranteed",
+        "on": "cap comes close"
+      },
+      {
+        "from": "rising",
+        "to": "rising",
+        "on": "another miss"
+      },
+      {
+        "from": "rising",
+        "to": "normal",
+        "on": "a hit"
+      },
+      {
+        "from": "rising",
+        "to": "guaranteed",
+        "on": "cap comes close"
+      },
+      {
+        "from": "guaranteed",
+        "to": "normal",
+        "on": "the sure hit"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "loot-table",
+        "order": "Roll the table first. Then check the miss count for the protected prize, and override the result with that prize when its try is certain.",
+        "note": "Count a miss only for tries that could have given the prize, not for tries on a different table."
+      },
+      {
+        "with": "item-rarity",
+        "order": "Protect one tier, usually the top one. The count watches that tier, and a certain try picks it without rolling.",
+        "note": "When luck and protection are both in play, protection wins. A certain try is never made less certain by luck."
+      },
+      {
+        "with": "crafting-system",
+        "order": "Count each failed upgrade attempt on the item it belongs to. A certain attempt succeeds before materials are taken.",
+        "note": "Tell the player how close they are to the sure try, or the protection feels like a secret."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how does bad luck protection work in games",
+      "a": "The game counts misses in a row. The chance stays flat for a while, then rises with every miss, and after a set number of tries the next one always wins. A win sets the count back to zero."
+    },
+    {
+      "q": "how many tries before a guaranteed drop",
+      "a": "Pick the longest dry spell you would accept, usually 1.5 to 3 times the average wait without protection. With a 2 percent chance the average is 50, so a cap of 60 to 150 is a good range."
+    },
+    {
+      "q": "does bad luck protection change the real drop rate",
+      "a": "Yes. With the starting values a plain 2 percent chance takes 50 tries on average, and with protection it takes about 31. Set the base chance with that in mind, or the prize becomes too common."
+    },
+    {
+      "q": "what do i tell my ai to add bad luck protection",
+      "a": "Paste this: Count misses in a row for the rare prize. The chance is 2 percent for the first 40 misses, then rises 2 points per miss, and the 60th try always hits. Any hit sets the count to zero, and the count is saved with the game."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "bad-luck-protection"
+}

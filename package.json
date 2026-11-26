@@ -1,0 +1,17 @@
+{
+  "name": "spielerando-examples",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Playable pixel art demos of game mechanics from spielerando.com, each driven by tested code",
+  "type": "module",
+  "scripts": {
+    "start": "node serve.mjs",
+    "test": "node --experimental-transform-types --no-warnings --test test/*.test.ts demos/*/reference.test.ts recipes/*/code.test.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

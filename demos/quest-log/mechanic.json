@@ -1,0 +1,364 @@
+{
+  "format": "0.1",
+  "id": "gm:quest-log",
+  "slug": "quest-log",
+  "version": "0.1.0",
+  "name": "Quest Log",
+  "aliases": [
+    "Journal",
+    "Mission log",
+    "Task list",
+    "Objective tracker"
+  ],
+  "category": "narrative",
+  "summary": "A quest log keeps a list of quests with goals that count up. Game events add to every active quest that wants them, progress stops at the goal, a quest with a hand-in waits for the player, optional goals never block, and the log always points at one quest being worked on.",
+  "spec": {
+    "purpose": "A quest log tells the player what they are doing and how far they are. It has to be right at every moment: the numbers count what the player did, finished quests stay finished, the tracker never points at something that is over, and a long list of tasks stays small enough to manage.",
+    "state": [
+      {
+        "name": "quests",
+        "type": "list",
+        "description": "Every quest with its status (not taken, in progress, ready to report, finished or failed) and how far each goal has come."
+      },
+      {
+        "name": "tracked",
+        "type": "text",
+        "description": "The quest the log shows first, or none."
+      },
+      {
+        "name": "focus",
+        "type": "text",
+        "description": "The quest the last action was about."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "maxActive",
+        "unit": "quests",
+        "default": 5,
+        "min": 1,
+        "max": 30,
+        "why": "How many quests can be open in the log at once, counting those waiting for a hand-in. Five is what a player can keep in their head. With more, they stop reading the log."
+      },
+      {
+        "name": "keepProgressOnAbandon",
+        "unit": "",
+        "default": 0,
+        "min": 0,
+        "max": 1,
+        "why": "Zero starts a quest from nothing when it is taken again, so abandoning never costs less than finishing. One keeps what was done, which is kinder, but lets a player park a half finished quest."
+      }
+    ],
+    "algorithm": "accept(quest):\n  refused unless the quest is open\n  refused if its required quest is not done\n  refused if the log already holds maxActive quests (waiting for hand-in counts)\n  quest = active; if its goals are already met (kept progress), it is ready or done at once\n  if nothing is tracked, track it\n\nevent(name, amount):\n  amount = whole part of amount; ignored below 1 or if not a number\n  for every active quest with a goal for this event:\n    progress = min(need, progress + amount)\n    if every needed goal is met: ready (if it has a hand-in) or done\n  for a quest waiting for hand-in, only optional goals count\n  ignored if no goal changed\n\nhandIn(quest): ready -> done, otherwise refused\nabandon(quest): active or ready -> open; progress back to zero unless keepProgressOnAbandon = 1\nfail(quest): active or ready -> failed; nothing counts for it any more\nretry(quest): failed -> open with progress zero\ntrack(quest): only an active or ready quest can be tracked\n\nafter every change:\n  if the tracked quest is not active or ready, track the next one that is, or none",
+    "invariants": [
+      {
+        "id": "progress-stays-within-the-goal",
+        "statement": "A goal is never counted below zero or above what it needs."
+      },
+      {
+        "id": "log-never-overflows",
+        "statement": "The number of quests in progress or waiting for a hand-in never goes above the limit."
+      },
+      {
+        "id": "finished-stays-finished",
+        "statement": "A finished quest never changes again."
+      },
+      {
+        "id": "tracker-points-at-live-work",
+        "statement": "The tracked quest is always one being worked on, or none if there is none."
+      },
+      {
+        "id": "needed-goals-before-done",
+        "statement": "A quest is ready or done only when every needed goal is met."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A goal counts past its limit",
+        "problem": "A goal that needs five pieces of wood can show seven if the count is added without a limit, and a screen that reads 7 of 5 looks like a bug.",
+        "fix": "Tell your AI: hold every goal at its limit, and handle a goal that is already full as no change."
+      },
+      {
+        "title": "Deeds from before the quest",
+        "problem": "A player who killed wolves before taking the wolf quest expects them to count, or expects them not to. Games that do it by accident confuse both kinds of player.",
+        "fix": "Tell your AI: decide it and write it down. Here events before taking a quest are lost, and the quest starts at zero."
+      },
+      {
+        "title": "One deed that serves two quests",
+        "problem": "If the first quest that wants an event takes it, a second quest for the same deed never moves.",
+        "fix": "Tell your AI: give every active quest with a matching goal the event."
+      },
+      {
+        "title": "An optional goal that comes too late",
+        "problem": "A quest without a hand-in is finished the moment its needed goals are met, so an optional goal done a moment later is lost, and the player feels cheated.",
+        "fix": "Tell your AI: give quests that have optional goals a hand-in, and keep counting the optional goals until it."
+      },
+      {
+        "title": "A quest abandoned when it was ready",
+        "problem": "With progress kept, taking the quest again can leave it open with all its goals met and no way to finish it.",
+        "fix": "Tell your AI: check the goals when a quest is taken, and make it ready or done at once if they are met."
+      },
+      {
+        "title": "The tracker points at a finished quest",
+        "problem": "When the tracked quest ends, the log still shows it, or shows nothing although other quests are open.",
+        "fix": "Tell your AI: after every change, move the tracker to the next quest in progress, or to none."
+      },
+      {
+        "title": "A failed quest that keeps counting",
+        "problem": "Events keep adding to a failed quest, and a retry starts with progress from before the failure.",
+        "fix": "Tell your AI: count events only for quests in progress, and clear the progress on a retry."
+      },
+      {
+        "title": "A full log that cannot be left",
+        "problem": "If quests waiting for a hand-in do not count toward the limit, a player can pile up more quests than the log can show.",
+        "fix": "Tell your AI: count quests waiting for a hand-in as taking a place."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "accepting-starts-the-quest",
+        "given": "A quest nobody has taken",
+        "when": "The player takes it",
+        "then": "It is in progress, all goals are at zero, it is tracked, and taking it a second time is refused"
+      },
+      {
+        "id": "progress-is-capped-at-the-goal",
+        "given": "A goal that needs 5 pieces of wood",
+        "when": "7 pieces come in at once",
+        "then": "The goal reads 5, and more wood afterwards changes nothing"
+      },
+      {
+        "id": "goals-in-any-order",
+        "given": "A quest with two needed goals",
+        "when": "They are met in one order, or in the other",
+        "then": "Both times the quest is finished, and with only one goal met it is still in progress"
+      },
+      {
+        "id": "quest-without-hand-in-completes-at-once",
+        "given": "A quest without a hand-in and one goal still open",
+        "when": "The last goal is met",
+        "then": "The quest is finished and no longer tracked"
+      },
+      {
+        "id": "quest-with-hand-in-waits-for-the-player",
+        "given": "A quest with a hand-in and its needed goals met",
+        "when": "The last goal is met, and later the player hands it in",
+        "then": "It is ready to report first and only finished after the hand-in; handing in too early is refused"
+      },
+      {
+        "id": "optional-goal-does-not-block",
+        "given": "A quest with an optional goal",
+        "when": "The needed goals are met without the optional one",
+        "then": "The quest is ready, and an optional goal met first does not finish it alone"
+      },
+      {
+        "id": "optional-goal-can-still-be-done-while-waiting",
+        "given": "A quest ready to report",
+        "when": "The optional goal is met, and more of a needed goal comes in",
+        "then": "The optional goal counts, and the needed goal stays at its limit"
+      },
+      {
+        "id": "event-for-a-quest-not-taken-is-lost",
+        "given": "A quest nobody has taken",
+        "when": "Its event happens twice, and then the player takes the quest",
+        "then": "The events changed nothing and the quest starts at zero"
+      },
+      {
+        "id": "one-event-counts-for-every-quest-that-wants-it",
+        "given": "Two quests in progress that both want the same event",
+        "when": "The event happens twice",
+        "then": "Both quests move by two"
+      },
+      {
+        "id": "active-limit",
+        "given": "A log limit of 2 with two quests in progress",
+        "when": "The player takes a third, then one of the two is ready to report, and the third is tried again",
+        "then": "Both tries are refused, and after the hand-in the third can be taken"
+      },
+      {
+        "id": "prerequisite-must-be-done",
+        "given": "A quest that needs another one finished first",
+        "when": "The player takes it before, while the other is only ready to report, and after the other is finished",
+        "then": "The first two tries are refused and the last one works"
+      },
+      {
+        "id": "abandon-resets-progress",
+        "given": "A quest with some progress",
+        "when": "The player gives it up and takes it again",
+        "then": "It is open, not tracked and its progress is zero"
+      },
+      {
+        "id": "abandon-can-keep-progress",
+        "given": "Keeping progress is on",
+        "when": "The player gives up a quest and takes it again",
+        "then": "Its progress is kept, and a quest given up while ready to report is ready again at once"
+      },
+      {
+        "id": "failed-quest-can-be-retried",
+        "given": "A quest in progress",
+        "when": "It fails",
+        "then": "Nothing counts for it, taking it directly is refused, a retry makes it open with zero progress, and then it can be taken"
+      },
+      {
+        "id": "finished-quest-stays-finished",
+        "given": "A finished quest",
+        "when": "The player tries to take, give up, fail, retry, hand in or track it, or an event for it comes in",
+        "then": "None of it changes anything"
+      },
+      {
+        "id": "tracking-follows-the-quests-being-worked-on",
+        "given": "Two quests in progress with one tracked",
+        "when": "The tracked one is finished, and later the other fails",
+        "then": "The log moves to the other one, and then to none; a quest that is not in progress cannot be tracked"
+      },
+      {
+        "id": "broken-events-are-ignored",
+        "given": "A quest in progress",
+        "when": "An event comes in with an amount of 0, below 0, not a number or a fraction below 1",
+        "then": "It is ignored; an amount of 2.9 counts as 2 and a missing amount as 1"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "open",
+        "name": "Not taken",
+        "start": true
+      },
+      {
+        "id": "active",
+        "name": "In progress"
+      },
+      {
+        "id": "ready",
+        "name": "Ready to report"
+      },
+      {
+        "id": "done",
+        "name": "Finished",
+        "end": true
+      },
+      {
+        "id": "failed",
+        "name": "Failed"
+      }
+    ],
+    "moves": [
+      {
+        "from": "open",
+        "to": "active",
+        "on": "player accepts"
+      },
+      {
+        "from": "open",
+        "to": "ready",
+        "on": "accepts with goals met"
+      },
+      {
+        "from": "active",
+        "to": "ready",
+        "on": "goals met, hand in"
+      },
+      {
+        "from": "active",
+        "to": "done",
+        "on": "all goals met"
+      },
+      {
+        "from": "ready",
+        "to": "done",
+        "on": "player hands in"
+      },
+      {
+        "from": "active",
+        "to": "open",
+        "on": "player abandons"
+      },
+      {
+        "from": "ready",
+        "to": "open",
+        "on": "player abandons"
+      },
+      {
+        "from": "active",
+        "to": "failed",
+        "on": "quest fails"
+      },
+      {
+        "from": "ready",
+        "to": "failed",
+        "on": "quest fails"
+      },
+      {
+        "from": "failed",
+        "to": "open",
+        "on": "player retries"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "branching-choices",
+        "order": "Update the log in the same step as the choice.",
+        "note": "If the player goes back, the log must go back with them, or it shows a quest they never took."
+      },
+      {
+        "with": "dialogue-system",
+        "order": "Offer the quest at the end of the line, take it when the player agrees.",
+        "note": "A hand-in is often a talk. Let the same line that thanks the player finish the quest."
+      },
+      {
+        "with": "experience-and-levels",
+        "order": "Give the reward in the step that finishes the quest.",
+        "note": "Reward once, when the quest becomes finished. A reward given on every update is paid several times."
+      },
+      {
+        "with": "multiple-endings",
+        "order": "Count finished quests into the scores in the same step.",
+        "note": "An ending that depends on quests should read the finished ones, not the ones the player happened to see."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i add a quest log to my game",
+      "a": "Paste this: Add a quest log. A quest has goals with a number each, and game events add to the goals of every quest in progress that wants them, never past the goal. A quest is finished when every needed goal is met, or ready to report if it has a hand-in. Optional goals never block. Allow 5 quests at once, count quests waiting for a hand-in, and keep a tracker on one quest in progress."
+    },
+    {
+      "q": "should quest progress count from before the player took the quest",
+      "a": "Either can work, but decide it. Not counting is simpler and safer, and the quest always starts at zero. Counting past deeds feels generous for things like items in the bag, but is confusing for kills."
+    },
+    {
+      "q": "how many quests should be active at once",
+      "a": "About five. It is what a player can remember, and what fits a screen. More, and the log becomes a chore. Keep a tracker on one so the player always knows what to do next."
+    },
+    {
+      "q": "what happens to quest progress when the player gives up a quest",
+      "a": "By default it starts from zero when taken again, so giving up is not cheaper than finishing. Keeping the progress is kinder, but check the goals when the quest is taken again, or a quest that was ready can come back stuck."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "quest-log"
+}

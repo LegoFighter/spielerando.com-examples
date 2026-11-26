@@ -1,0 +1,72 @@
+{
+  "slug": "oxygen-meter",
+  "name": "Oxygen Meter",
+  "model": {
+    "states": [
+      {
+        "id": "air",
+        "name": "In the air",
+        "start": true
+      },
+      {
+        "id": "dive",
+        "name": "Holding breath"
+      },
+      {
+        "id": "low",
+        "name": "Running low"
+      },
+      {
+        "id": "drown",
+        "name": "Drowning"
+      }
+    ],
+    "moves": [
+      {
+        "from": "air",
+        "to": "dive",
+        "on": "head goes under"
+      },
+      {
+        "from": "dive",
+        "to": "low",
+        "on": "meter hits warning"
+      },
+      {
+        "from": "low",
+        "to": "drown",
+        "on": "meter is empty"
+      },
+      {
+        "from": "dive",
+        "to": "air",
+        "on": "head breaks surface"
+      },
+      {
+        "from": "low",
+        "to": "air",
+        "on": "head breaks surface"
+      },
+      {
+        "from": "drown",
+        "to": "air",
+        "on": "head breaks surface"
+      },
+      {
+        "from": "air",
+        "to": "low",
+        "on": "dives with little air"
+      },
+      {
+        "from": "dive",
+        "to": "drown",
+        "on": "meter runs dry fast"
+      },
+      {
+        "from": "air",
+        "to": "drown",
+        "on": "dives with no air"
+      }
+    ]
+  }
+}

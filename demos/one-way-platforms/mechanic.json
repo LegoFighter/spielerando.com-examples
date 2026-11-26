@@ -1,0 +1,333 @@
+{
+  "format": "0.1",
+  "id": "gm:one-way-platforms",
+  "slug": "one-way-platforms",
+  "version": "0.1.0",
+  "name": "One-Way Platforms",
+  "aliases": [
+    "Jump-through platforms",
+    "Pass-through platforms",
+    "Semi-solid platforms"
+  ],
+  "category": "movement",
+  "summary": "A one-way platform is a ledge the character can jump up through from below and then stand on from above. It catches only a character that was above the top before the move and is coming down, checked along the whole move so fast falls cannot skip it. Down plus jump drops through.",
+  "spec": {
+    "purpose": "A ledge that is open from below and solid from above. It lets the player climb through platforms by jumping, stand on them, and drop back down on purpose, so a level can stack floors without walls and ceilings getting in the way.",
+    "state": [
+      {
+        "name": "y",
+        "type": "number",
+        "description": "Height of the feet, up is positive."
+      },
+      {
+        "name": "vy",
+        "type": "number",
+        "description": "Vertical speed, up is positive."
+      },
+      {
+        "name": "grounded",
+        "type": "boolean",
+        "description": "Standing on something at the end of the last tick."
+      },
+      {
+        "name": "onPlatform",
+        "type": "boolean",
+        "description": "The thing it stands on is the platform, not the solid ground."
+      },
+      {
+        "name": "dropping",
+        "type": "boolean",
+        "description": "Passing down through the platform on purpose, so it does not catch the character yet."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "jumpSpeed",
+        "unit": "units/s",
+        "default": 12,
+        "min": 4,
+        "max": 30,
+        "why": "How hard the character pushes off. It must be strong enough to rise above the platform, or the platform cannot be climbed."
+      },
+      {
+        "name": "dropSpeed",
+        "unit": "units/s",
+        "default": 3,
+        "min": 0,
+        "max": 10,
+        "why": "The little push downward when dropping through. It moves the feet off the top at once, so the drop looks like a drop and not a pause."
+      },
+      {
+        "name": "dropDepth",
+        "unit": "units",
+        "default": 0.3,
+        "min": 0.05,
+        "max": 1.5,
+        "why": "How far the feet must sink under the top before the platform can catch the character again. Too small and a thin platform catches it on the way down. Too large and a low platform is skipped."
+      },
+      {
+        "name": "gravity",
+        "unit": "units/s²",
+        "default": 32,
+        "min": 5,
+        "max": 120,
+        "why": "How fast a rise slows down."
+      },
+      {
+        "name": "maxFallSpeed",
+        "unit": "units/s",
+        "default": 20,
+        "min": 5,
+        "max": 60,
+        "why": "The fastest the character can fall. It also decides how thin a platform can be before a fast fall could skip it, if the platform is checked badly."
+      }
+    ],
+    "algorithm": "each tick:\n  surface = the platform if standing on it, else the solid ground\n  supported = grounded and the surface exists and is at or above the feet\n\n  if supported:\n    if not pressed: stand on the surface, return\n    if on the platform and down is held: vy = -dropSpeed, dropping = true\n    else: vy = jumpSpeed\n    start from the top of the surface\n\n  moved = y + vy * dt\n  if moving down or still (vy <= 0):\n    catches = platform exists and not dropping\n              and the feet were at or above the top before the move   # the old height, not the new\n              and moved is at or below the top                         # the whole move, not its end\n    if catches and the platform is above the ground: stand on the platform, return\n    if moved is at or below the ground: stand on the ground, dropping = false, return\n\n  if dropping and (the platform is gone or moved is more than dropDepth below its top):\n    dropping = false\n  y = moved, vy = max(vy - gravity * dt, -maxFallSpeed)",
+    "invariants": [
+      {
+        "id": "never-caught-from-below",
+        "statement": "A character that is moving up is never caught by the platform, and neither is one whose feet were below the top when the tick began."
+      },
+      {
+        "id": "never-falls-through-by-accident",
+        "statement": "A character that comes down onto the platform from above always stays on top, however fast it falls, unless it chose to drop."
+      },
+      {
+        "id": "drop-needs-both-buttons",
+        "statement": "A drop-through starts only from standing on the platform with down held and jump pressed."
+      },
+      {
+        "id": "drop-ends-on-its-own",
+        "statement": "A drop-through never lasts: it ends once the feet are clear of the platform or the character lands on the ground."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Looking only at where the feet are now",
+        "problem": "If the platform catches anything whose feet are at or just under its top, a jump that stops just short of the top gets snapped up onto it, as if the character was pulled by magic.",
+        "fix": "Tell your AI: catch the character only if its feet were at or above the top at the start of the move and are at or below it at the end."
+      },
+      {
+        "title": "A fast fall skips a thin platform",
+        "problem": "A character falling fast, or in a slow frame, can move from above the platform to below it in one tick. Checking only the end position never sees the platform.",
+        "fix": "Tell your AI: check the whole move from the old height to the new one, not only where it ends."
+      },
+      {
+        "title": "The drop lands again at once",
+        "problem": "With down plus jump the feet are still on the top for a moment, so the platform catches the character right away and nothing seems to happen.",
+        "fix": "Tell your AI: mark the character as dropping, ignore the platform while it is marked, and clear the mark once the feet are a margin below the top."
+      },
+      {
+        "title": "Feet exactly on the edge",
+        "problem": "A character whose feet are exactly at the top height, like one that stood there a tick ago, falls through if the check says strictly above instead of at or above.",
+        "fix": "Tell your AI: count equal as above when deciding where the feet were."
+      },
+      {
+        "title": "A platform right above the floor",
+        "problem": "Dropping through a platform that is lower than the margin has no room to clear it, so the mark could stay on after landing on the ground and make the next platform unreachable.",
+        "fix": "Tell your AI: clear the dropping mark on every landing, not only when the feet pass the margin."
+      },
+      {
+        "title": "Down alone drops the character",
+        "problem": "If holding down is enough, a player who holds down while landing on a platform falls straight through it, and crouching on a platform becomes impossible.",
+        "fix": "Tell your AI: ask for down and a fresh jump press together, so holding down alone never drops."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "jump-up-through-from-below-lands-on-top",
+        "given": "Your character stands on the ground below a platform",
+        "when": "Jump hard enough to rise above the platform",
+        "then": "The character passes up through it and lands on top when it comes back down"
+      },
+      {
+        "id": "rising-body-passes-through",
+        "given": "Your character is just under a platform and rising",
+        "when": "The next tick runs",
+        "then": "The character keeps rising and is not caught"
+      },
+      {
+        "id": "falling-body-lands-on-top",
+        "given": "Your character is falling just above a platform",
+        "when": "It reaches the platform",
+        "then": "The character stands on the platform"
+      },
+      {
+        "id": "feet-just-below-the-top-are-not-lifted-onto-it",
+        "given": "Your character is at the top of a jump, its feet a hair under the platform",
+        "when": "The next tick runs",
+        "then": "The character starts to fall and is not lifted onto the platform"
+      },
+      {
+        "id": "down-plus-jump-drops-through",
+        "given": "Your character stands on a platform with solid ground far below",
+        "when": "Hold down and press jump",
+        "then": "The character falls through the platform and lands on the ground"
+      },
+      {
+        "id": "down-without-jump-does-nothing",
+        "given": "Your character stands on a platform",
+        "when": "Hold down without pressing jump",
+        "then": "The character stays where it is"
+      },
+      {
+        "id": "jump-without-down-jumps-normally",
+        "given": "Your character stands on a platform",
+        "when": "Press jump without holding down",
+        "then": "The character jumps up"
+      },
+      {
+        "id": "down-plus-jump-on-solid-ground-is-a-normal-jump",
+        "given": "Your character stands on solid ground",
+        "when": "Hold down and press jump",
+        "then": "The character jumps up"
+      },
+      {
+        "id": "platform-counts-again-after-the-feet-are-clear",
+        "given": "Your character has dropped through a platform",
+        "when": "Its feet sink below the margin, and later it jumps up from the ground",
+        "then": "The drop is over and the platform catches the character from above again"
+      },
+      {
+        "id": "fast-fall-does-not-skip-the-platform",
+        "given": "Your character falls at top speed in a slow frame",
+        "when": "It moves from above the platform to below it in one tick",
+        "then": "The character lands on the platform"
+      },
+      {
+        "id": "walking-off-the-side-makes-it-fall",
+        "given": "Your character stands on a platform",
+        "when": "It moves past the platform's edge",
+        "then": "The character starts to fall"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "platform",
+        "name": "On the platform"
+      },
+      {
+        "id": "air",
+        "name": "In the air"
+      },
+      {
+        "id": "dropping",
+        "name": "Dropping through"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "air",
+        "on": "jumps"
+      },
+      {
+        "from": "platform",
+        "to": "air",
+        "on": "jumps or steps off"
+      },
+      {
+        "from": "platform",
+        "to": "dropping",
+        "on": "down plus jump"
+      },
+      {
+        "from": "platform",
+        "to": "ground",
+        "on": "drops onto the floor"
+      },
+      {
+        "from": "dropping",
+        "to": "air",
+        "on": "feet clear the top"
+      },
+      {
+        "from": "dropping",
+        "to": "ground",
+        "on": "lands on the ground"
+      },
+      {
+        "from": "air",
+        "to": "platform",
+        "on": "lands on top"
+      },
+      {
+        "from": "air",
+        "to": "ground",
+        "on": "lands on the ground"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "coyote-time",
+        "order": "Count the platform as ground when looking at the ledge.",
+        "note": "A late jump just after stepping off the side of a platform should still work, the same as off any ledge."
+      },
+      {
+        "with": "moving-platforms",
+        "order": "Move the platform first, then check the catch against its new top.",
+        "note": "A platform that moves also needs the old top to judge where the feet were. Keep both."
+      },
+      {
+        "with": "double-jump",
+        "order": "",
+        "note": "An air jump from below a platform passes through it like any rise, so a second jump can reach a platform a single one cannot."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "jump-buffering",
+        "issue": "A remembered jump fires on landing. If the player holds down, it becomes a drop-through right after landing on a platform.",
+        "resolution": "Let a remembered jump only jump, never drop. Drop only on a fresh press."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i make a platform you can jump through from below",
+      "a": "Paste this: Add one-way platforms: they catch the character only when its feet were at or above the top before the move, it is moving down, and the move ends at or below the top. Jumping up from below passes through. Pressing down plus jump drops through and ignores that platform until the feet are clear."
+    },
+    {
+      "q": "why does my character fall through a one way platform",
+      "a": "Most often the check looks only at where the feet end up, so a fast fall skips a thin platform. Check the whole move from the old height to the new one."
+    },
+    {
+      "q": "why does my character get pulled up onto a platform",
+      "a": "The check is asking where the feet are now. Ask where they were before the move. If they were below the top, the platform must not catch them."
+    },
+    {
+      "q": "how do i let the player drop down through a platform",
+      "a": "Ask for down and a fresh jump press together. Then mark the character as dropping, ignore the platform until the feet are a small margin below its top, and clear the mark on any landing."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "one-way-platforms"
+}

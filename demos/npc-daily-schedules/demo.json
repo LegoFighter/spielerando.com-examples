@@ -1,0 +1,97 @@
+{
+  "slug": "npc-daily-schedules",
+  "name": "NPC Daily Schedules",
+  "model": {
+    "states": [
+      {
+        "id": "working",
+        "name": "At a place",
+        "start": true
+      },
+      {
+        "id": "walking",
+        "name": "Walking"
+      },
+      {
+        "id": "hurrying",
+        "name": "Hurrying"
+      },
+      {
+        "id": "talking",
+        "name": "Talking"
+      }
+    ],
+    "moves": [
+      {
+        "from": "working",
+        "to": "working",
+        "on": "stays, or clock jumps"
+      },
+      {
+        "from": "working",
+        "to": "walking",
+        "on": "time to set off"
+      },
+      {
+        "from": "working",
+        "to": "hurrying",
+        "on": "already behind"
+      },
+      {
+        "from": "working",
+        "to": "talking",
+        "on": "player talks"
+      },
+      {
+        "from": "walking",
+        "to": "walking",
+        "on": "keeps walking"
+      },
+      {
+        "from": "walking",
+        "to": "working",
+        "on": "arrives or clock jumps"
+      },
+      {
+        "from": "walking",
+        "to": "talking",
+        "on": "player talks"
+      },
+      {
+        "from": "hurrying",
+        "to": "hurrying",
+        "on": "keeps hurrying"
+      },
+      {
+        "from": "hurrying",
+        "to": "working",
+        "on": "arrives or clock jumps"
+      },
+      {
+        "from": "hurrying",
+        "to": "talking",
+        "on": "player talks"
+      },
+      {
+        "from": "talking",
+        "to": "talking",
+        "on": "still talking"
+      },
+      {
+        "from": "talking",
+        "to": "working",
+        "on": "talk ends, stays"
+      },
+      {
+        "from": "talking",
+        "to": "walking",
+        "on": "talk ends, on time"
+      },
+      {
+        "from": "talking",
+        "to": "hurrying",
+        "on": "talk ends, behind"
+      }
+    ]
+  }
+}

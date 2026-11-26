@@ -1,0 +1,39 @@
+{
+  "slug": "multiple-endings",
+  "name": "Multiple Endings",
+  "model": {
+    "states": [
+      {
+        "id": "playing",
+        "name": "Story goes on",
+        "start": true
+      },
+      {
+        "id": "locked",
+        "name": "Ending locked in"
+      },
+      {
+        "id": "ended",
+        "name": "Story over",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "playing",
+        "to": "locked",
+        "on": "point of no return"
+      },
+      {
+        "from": "playing",
+        "to": "ended",
+        "on": "finishes or hero dies"
+      },
+      {
+        "from": "locked",
+        "to": "ended",
+        "on": "finishes or hero dies"
+      }
+    ]
+  }
+}

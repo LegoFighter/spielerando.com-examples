@@ -1,0 +1,317 @@
+{
+  "format": "0.1",
+  "id": "gm:mana-pool",
+  "slug": "mana-pool",
+  "version": "0.1.0",
+  "name": "Mana Pool",
+  "aliases": [
+    "Mana",
+    "Magic points",
+    "Spell points",
+    "Energy pool"
+  ],
+  "category": "resources",
+  "summary": "A mana pool is a store of magic that spells spend and time slowly refills. A spell costs its full price or does not happen at all. The pool refills at a steady rate, faster while the caster stands still, and it never refills in the same moment a spell is cast.",
+  "spec": {
+    "purpose": "A mana pool makes strong spells a choice about when, not just whether. The player spends in bursts and then has to play without magic while it comes back.",
+    "state": [
+      {
+        "name": "mana",
+        "type": "number",
+        "description": "What is in the pool, from zero to maxMana."
+      },
+      {
+        "name": "spent",
+        "type": "number",
+        "description": "What the last tick spent. Above zero means a spell went through."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "maxMana",
+        "unit": "units",
+        "default": 100,
+        "min": 10,
+        "max": 1000,
+        "why": "How big the full pool is. A bigger pool lets the player cast more spells in a row before they must wait."
+      },
+      {
+        "name": "regenRate",
+        "unit": "units/s",
+        "default": 4,
+        "min": 0.1,
+        "max": 50,
+        "why": "How fast the pool refills while moving about. At 4 an empty pool of 100 takes 25 seconds, slow enough that a spell is a real cost. It is never zero, because a pool that cannot refill would lock the caster out for good."
+      },
+      {
+        "name": "restBonus",
+        "unit": "x",
+        "default": 2.5,
+        "min": 1,
+        "max": 5,
+        "why": "How many times faster the refill is while standing still. It rewards pausing to recover. At 1 there is no bonus."
+      },
+      {
+        "name": "minCost",
+        "unit": "units",
+        "default": 1,
+        "min": 0.1,
+        "max": 10,
+        "why": "The least any spell can cost, whatever discounts apply. It is never zero, because free spells would never run out."
+      }
+    ],
+    "algorithm": "each tick:\n  price = max(minCost, cost) if cost is a number above 0, else 0\n  if price > 0 and price <= mana:\n    mana = mana - price                # the spell happens, no refill this tick\n    spent = price\n  else:\n    rate = regenRate * (restBonus if standing still else 1)\n    mana = min(maxMana, mana + rate * dt)\n    spent = 0\n\nprice after a discount = max(minCost, base * (1 - discount)), discount between 0 and 1\nwhen the pool shrinks: mana = min(mana, newMax). When it grows, mana stays.",
+    "invariants": [
+      {
+        "id": "mana-stays-in-range",
+        "statement": "The pool never drops below zero and never rises above its top."
+      },
+      {
+        "id": "spells-are-all-or-nothing",
+        "statement": "A spell takes exactly its price, or the pool is not touched by it at all. It never takes part of a price."
+      },
+      {
+        "id": "no-spell-below-the-minimum",
+        "statement": "No spell that goes through costs less than the minimum cost."
+      },
+      {
+        "id": "no-refill-while-casting",
+        "statement": "The pool never rises in the same moment a spell goes through."
+      },
+      {
+        "id": "always-refills",
+        "statement": "At every allowed setting an empty pool refills all the way, given time."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A spell you cannot pay for still goes off",
+        "problem": "With 5 mana left, a spell of 30 empties the pool and still happens, or the pool goes to minus 25. The player gets a spell they could not afford.",
+        "fix": "Tell your AI: check the price against the pool first. If it does not fit, cast nothing and spend nothing."
+      },
+      {
+        "title": "Discounts make spells free",
+        "problem": "Two discounts of 60 percent stack to 120 percent, and the price drops to zero or below. Spells become free, or even refill the pool.",
+        "fix": "Tell your AI: cap the total discount at 100 percent and give every spell a minimum price above zero."
+      },
+      {
+        "title": "A bigger pool starts out full",
+        "problem": "A ring raises the top from 100 to 300, and the game fills the pool to 300 at once. Putting the ring on and off becomes a free refill.",
+        "fix": "Tell your AI: when the top grows, leave the mana as it is. New room is not new mana."
+      },
+      {
+        "title": "The pool holds more than its top",
+        "problem": "The ring comes off while the pool holds 250 of a top of 100. The bar overflows, and the player casts 2 more spells for free.",
+        "fix": "Tell your AI: when the top shrinks, cut the mana down to it right away."
+      },
+      {
+        "title": "Refilling and spending in the same moment",
+        "problem": "The pool refills first and a spell is paid from the new amount. With 9 mana, a spell of 10 then works. Fast tapping gets a bit of free magic every frame.",
+        "fix": "Tell your AI: decide the spell from the pool as it was, and never refill in the same moment a spell goes through."
+      },
+      {
+        "title": "A price of zero or below",
+        "problem": "A broken formula hands over a price of minus 10, or not-a-number. The pool is raised by it, or turns into not-a-number and stays that way.",
+        "fix": "Tell your AI: treat a price as a spell only when it is a real number above zero. Anything else casts nothing."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "a-spell-takes-its-full-price",
+        "given": "Your pool is full at 100",
+        "when": "you cast a spell that costs 30",
+        "then": "the pool drops to 70 and the game counts 30 as spent"
+      },
+      {
+        "id": "a-spell-you-cannot-afford-does-not-happen",
+        "given": "Your pool holds 20",
+        "when": "you try a spell that costs 30",
+        "then": "nothing is spent and the pool does not drop"
+      },
+      {
+        "id": "the-exact-price-empties-the-pool",
+        "given": "Your pool holds exactly 30",
+        "when": "you cast a spell that costs 30",
+        "then": "the spell happens and the pool is exactly empty"
+      },
+      {
+        "id": "pool-refills-at-its-rate",
+        "given": "Your pool holds 10 and you keep moving",
+        "when": "two seconds go by",
+        "then": "the pool holds 18"
+      },
+      {
+        "id": "standing-still-refills-faster",
+        "given": "Your pool is low",
+        "when": "you wait two seconds once moving and once standing still",
+        "then": "standing still brings back 2.5 times as much"
+      },
+      {
+        "id": "refill-stops-at-full",
+        "given": "Your pool holds 99 of 100",
+        "when": "you wait a few seconds",
+        "then": "it stops at exactly 100"
+      },
+      {
+        "id": "no-refill-in-the-tick-of-a-spell",
+        "given": "Your pool holds 50 and you stand still",
+        "when": "you cast a spell for 10 after a long wait of 5 seconds",
+        "then": "the pool holds exactly 40, with no refill added"
+      },
+      {
+        "id": "discounts-never-make-spells-free",
+        "given": "A spell costs 20 and your discounts add up to 100 percent or more",
+        "when": "you cast it",
+        "then": "it still costs the minimum price"
+      },
+      {
+        "id": "shrinking-the-pool-cuts-the-mana-growing-it-does-not",
+        "given": "Your pool holds 80",
+        "when": "the top drops to 50, and in another case grows to 200",
+        "then": "the pool holds 50 in the first case and still 80 in the second"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "full",
+        "name": "Pool full",
+        "start": true
+      },
+      {
+        "id": "refill",
+        "name": "Refilling"
+      },
+      {
+        "id": "cast",
+        "name": "Just cast"
+      },
+      {
+        "id": "empty",
+        "name": "Pool empty"
+      }
+    ],
+    "moves": [
+      {
+        "from": "full",
+        "to": "full",
+        "on": "nothing cast"
+      },
+      {
+        "from": "full",
+        "to": "cast",
+        "on": "casts a spell"
+      },
+      {
+        "from": "full",
+        "to": "empty",
+        "on": "spends it all"
+      },
+      {
+        "from": "cast",
+        "to": "cast",
+        "on": "casts again"
+      },
+      {
+        "from": "cast",
+        "to": "refill",
+        "on": "pool starts refilling"
+      },
+      {
+        "from": "cast",
+        "to": "empty",
+        "on": "spends the last of it"
+      },
+      {
+        "from": "cast",
+        "to": "full",
+        "on": "refills in one go"
+      },
+      {
+        "from": "refill",
+        "to": "refill",
+        "on": "refilling goes on"
+      },
+      {
+        "from": "refill",
+        "to": "cast",
+        "on": "casts a spell"
+      },
+      {
+        "from": "refill",
+        "to": "empty",
+        "on": "spends the last of it"
+      },
+      {
+        "from": "refill",
+        "to": "full",
+        "on": "pool is full"
+      },
+      {
+        "from": "empty",
+        "to": "refill",
+        "on": "pool starts refilling"
+      },
+      {
+        "from": "empty",
+        "to": "full",
+        "on": "refills in one go"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "ability-cooldowns",
+        "order": "Spend mana first, then start the cooldown, and do neither if either one says no.",
+        "note": "Two limits on one spell make it feel deliberate: the cooldown spaces the spells out, the pool caps how many in total."
+      },
+      {
+        "with": "stamina-system",
+        "order": "Keep them as two separate bars with different refill speeds.",
+        "note": "Stamina is for the body and mana for the mind. If both refill the same way, one of them is a duplicate."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how does a mana system work in games",
+      "a": "A pool of points that spells spend and time refills. A spell costs its full price or does not happen. The refill is slow enough that the player has to choose which spells are worth it."
+    },
+    {
+      "q": "how fast should mana regenerate",
+      "a": "Start with a full refill in about 25 seconds of walking, and about 10 seconds standing still. Faster makes spells cheap, slower makes a fight feel like a single shot."
+    },
+    {
+      "q": "what happens when mana runs out",
+      "a": "Spells that cost more than what is left do not happen, and the player waits. Show this clearly, for example with a sound and a flash on the bar, so it never feels like a broken button."
+    },
+    {
+      "q": "what do i tell my ai to add a mana bar",
+      "a": "Paste this: Add a mana pool of 100. A spell costs its full price or does not happen, at least 1. The pool refills 4 per second, 2.5 times faster when standing still, and never in the same moment a spell is cast."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "mana-pool"
+}

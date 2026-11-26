@@ -1,0 +1,107 @@
+{
+  "format": "0.1",
+  "id": "gm:crouch-slide",
+  "slug": "crouch-slide",
+  "version": "0.1.0",
+  "name": "Crouch Slide",
+  "aliases": ["Slide", "Power slide", "Ground slide"],
+  "category": "movement",
+  "summary": "A crouch slide starts when the player presses crouch while running fast. The character gets a capped boost, then only friction acts on it, with no steering. A pause before the next slide stops chains from stacking speed, and under a low ceiling the character stays low instead of standing up into it.",
+  "spec": {
+    "purpose": "A slide turns running speed into a short, committed move: the character gets under low gaps, keeps momentum through a turn of play and makes a fast approach feel different from a slow one.",
+    "state": [
+      { "name": "x", "type": "number", "description": "Position along the ground." },
+      { "name": "vx", "type": "number", "description": "Speed along the ground, positive to the right." },
+      { "name": "phase", "type": "upright | sliding | crouched | air", "description": "What the body is doing. Sliding and crouched both mean a low body." },
+      { "name": "cooldownLeft", "type": "number", "description": "Time left before the next slide may start, in seconds." },
+      { "name": "crouchWas", "type": "boolean", "description": "The crouch button was held on the last tick, so that holding it counts as one press." }
+    ],
+    "parameters": [
+      { "name": "runSpeed", "unit": "units/s", "default": 6, "min": 3, "max": 12, "why": "The top speed when upright. The slide's start speed is built from it." },
+      { "name": "crouchSpeed", "unit": "units/s", "default": 2, "min": 0.5, "max": 4, "why": "The top speed when crouched, and the speed at which a slide turns into a crouch. About a third of running keeps crouched walking slow but not stuck." },
+      { "name": "accel", "unit": "units/s²", "default": 40, "min": 10, "max": 120, "why": "How fast the speed moves toward what the player asks for. It makes up the change from slide speed to running or crouching." },
+      { "name": "minSlideSpeed", "unit": "units/s", "default": 4, "min": 2, "max": 8, "why": "The slowest speed a slide can start at. Two thirds of running speed means a slide needs a real run-up and slow walking just crouches." },
+      { "name": "slideBoost", "unit": "", "default": 1.25, "min": 1, "max": 2, "why": "The slide's start speed as a multiple of the speed before it. A quarter more makes it feel like a burst without breaking the level." },
+      { "name": "slideMaxSpeed", "unit": "units/s", "default": 9, "min": 4, "max": 20, "why": "The fastest a slide can ever be. About one and a half times running speed, so even a perfect run-up has a limit." },
+      { "name": "slideFriction", "unit": "units/s²", "default": 9, "min": 2, "max": 40, "why": "How fast a slide loses speed. At this value a full slide lasts about 0.6 seconds, long enough to read and short enough to stay in control." },
+      { "name": "slideCooldown", "unit": "s", "default": 0.5, "min": 0, "max": 2, "why": "The wait after a slide before the next one can start. It is what stops a player from chaining slides forever." }
+    ],
+    "algorithm": "each tick:\n  pressed = crouch and not crouchWas\n  wantsLow = crouch or ceilingLow\n  cooldownLeft = max(0, cooldownLeft - dt)\n\n  if not grounded:\n    if sliding: cooldownLeft = slideCooldown\n    phase = air, keep vx, return\n\n  if sliding:\n    speed = max(0, |vx| - slideFriction * dt)   # direction is fixed, no steering\n    if speed > crouchSpeed and wantsLow: keep sliding, return\n    the slide ends: cooldownLeft = slideCooldown\n  else if pressed and phase is not crouched and |vx| >= minSlideSpeed and cooldownLeft == 0:\n    vx = sign(vx) * min(|vx| * slideBoost, slideMaxSpeed)   # set, never add\n    phase = sliding, return\n\n  phase = crouched if wantsLow else upright\n  vx moves toward dir * (crouchSpeed or runSpeed) by accel * dt",
+    "invariants": [
+      { "id": "slide-never-faster-than-its-cap", "statement": "A slide never starts faster than the cap and never gets faster while it lasts." },
+      { "id": "slide-needs-a-fresh-press-and-speed", "statement": "A slide only starts on a new press of crouch, at or above the lowest slide speed, and not during the pause after a slide." },
+      { "id": "slide-ends-by-itself", "statement": "Every slide ends in a limited time, even if the player holds every button." }
+    ],
+    "edgeCases": [
+      { "title": "Standing up under a low ceiling", "problem": "A player who lets go of crouch in a tunnel stands up into the ceiling, gets pushed out or stuck, or the slide cuts out and the character is thrown into a wall.", "fix": "Tell your AI: ask if there is room above before standing up. If there is not, stay low, and stand up only when there is." },
+      { "title": "Holding crouch before the run", "problem": "A player who holds crouch while running up slides the moment they reach speed. That feels like the game decided for them, and it makes crouch-walking impossible near the minimum speed.", "fix": "Tell your AI: start a slide only on a new press, so remember if crouch was held on the last tick." },
+      { "title": "Chained slides stack up speed", "problem": "If every slide multiplies the speed and a new one can start right away, a player taps crouch again and again and the speed grows without a limit.", "fix": "Tell your AI: cap the start speed, add a short pause after a slide, and start only from a run, never from a crouch." },
+      { "title": "Sliding off an edge", "problem": "The slide carries on in the air with the low body and its friction, or the speed is cut at the edge so the jump across a gap falls short.", "fix": "Tell your AI: end the slide when the feet leave the ground, keep the speed, and start the pause then." },
+      { "title": "Steering the slide", "problem": "If the player's direction still changes the speed, pushing back flips the slide in the middle. A slide that can be steered is just crouched running.", "fix": "Tell your AI: during a slide, ignore the direction. Only friction changes the speed." },
+      { "title": "Slide boost that adds", "problem": "A boost that adds a fixed amount makes a slide from a walk nearly as fast as one from a sprint, so running up no longer matters.", "fix": "Tell your AI: make the start speed a multiple of the speed before it, and set it, never add to it." }
+    ],
+    "conformance": [
+      { "id": "a-fast-press-starts-a-slide-with-a-boost", "given": "Your character runs at speed 6", "when": "Press crouch", "then": "The slide starts at speed 7.5 and the body is low" },
+      { "id": "the-slide-boost-is-capped", "given": "Your character runs at speed 9", "when": "Press crouch", "then": "The slide starts at 9, not at 11.25" },
+      { "id": "too-slow-for-a-slide-crouches-instead", "given": "Your character walks at speed 3", "when": "Press crouch", "then": "The character crouches, with no slide and no boost" },
+      { "id": "holding-crouch-before-reaching-speed-does-not-slide", "given": "The player already holds crouch and the character reaches speed 6", "when": "A tick passes", "then": "The character crouches and does not slide" },
+      { "id": "a-slide-needs-standing-first", "given": "The character is crouched under a low ceiling at speed 6", "when": "Let go of crouch and press it again", "then": "The character stays crouched, with no slide" },
+      { "id": "friction-slows-the-slide-and-nothing-steers-it", "given": "A slide is going at 7.5 and the player pushes the other way", "when": "One tick passes", "then": "The speed is 7.35 and the slide goes on the same way" },
+      { "id": "a-slow-slide-ends-as-a-crouch", "given": "A slide starts at speed 7.5 and crouch stays held", "when": "Wait for the slide to end", "then": "It lasts about 37 ticks, ends as a crouch at crouch speed and starts the half-second pause" },
+      { "id": "letting-go-stands-up-where-there-is-room", "given": "A slide is going and nothing is above the character", "when": "Let go of crouch", "then": "The character stands and keeps its speed" },
+      { "id": "a-low-ceiling-keeps-the-character-low", "given": "A slide is going under a low ceiling and the player lets go of crouch", "when": "The slide runs out, and later the ceiling is gone", "then": "The character slides, then crouches and stays low until there is room, then stands" },
+      { "id": "the-cooldown-blocks-a-second-slide", "given": "A slide ended 0.3 seconds ago and the character runs at 6", "when": "Press crouch", "then": "The character crouches with no slide, while a press after the pause is over slides" },
+      { "id": "sliding-off-an-edge-keeps-the-speed-and-starts-the-cooldown", "given": "The character slides at speed 7 and runs off an edge", "when": "The feet leave the ground", "then": "The slide ends, the speed stays 7 and the pause starts" },
+      { "id": "landing-with-crouch-held-crouches", "given": "The character falls with crouch already held", "when": "Land", "then": "The character crouches" },
+      { "id": "a-press-on-landing-slides", "given": "The character falls at speed 6 and crouch is not held", "when": "Land while pressing crouch", "then": "The slide starts at speed 7.5" },
+      { "id": "chained-slides-cannot-stack-speed", "given": "The player taps crouch again and again while running", "when": "Ten seconds pass", "then": "The speed never goes above the cap" }
+    ]
+  },
+  "model": {
+    "states": [
+      { "id": "upright", "name": "Upright", "start": true },
+      { "id": "sliding", "name": "Sliding" },
+      { "id": "crouched", "name": "Crouched" },
+      { "id": "air", "name": "In the air" }
+    ],
+    "moves": [
+      { "from": "upright", "to": "sliding", "on": "crouch while fast" },
+      { "from": "upright", "to": "crouched", "on": "crouch while slow" },
+      { "from": "upright", "to": "air", "on": "leaves the ground" },
+      { "from": "sliding", "to": "crouched", "on": "slows or no room" },
+      { "from": "sliding", "to": "upright", "on": "stands up early" },
+      { "from": "sliding", "to": "air", "on": "slides off an edge" },
+      { "from": "crouched", "to": "upright", "on": "stands up, room above" },
+      { "from": "crouched", "to": "air", "on": "leaves the ground" },
+      { "from": "air", "to": "upright", "on": "lands" },
+      { "from": "air", "to": "crouched", "on": "lands, crouch held" },
+      { "from": "air", "to": "sliding", "on": "lands on a press" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "grappling-hook", "order": "", "note": "Let the slide start from the speed a pull leaves behind, so the two moves feed each other. The cap keeps the pair from running away." },
+      { "with": "stamina-system", "order": "Check the meter first, then start the slide.", "note": "If a slide costs stamina, the press must be refused when the meter cannot pay, and then the character just crouches." }
+    ],
+    "conflictsWith": [
+      { "with": "jump-buffering", "issue": "A jump pressed just before landing and a crouch pressed at the same time both want to act on the landing tick.", "resolution": "Let the remembered jump win, and start the slide only if no jump is waiting." }
+    ],
+    "variants": []
+  },
+  "history": { "earliestDocumented": null, "timeline": [], "notes": "Where this mechanic comes from has not been researched yet." },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "what do i tell my ai to add a crouch slide", "a": "Paste this: Add a crouch slide. A new press of crouch while running fast starts a slide with a capped boost, only friction slows it, nothing steers it, it ends when slow or when the player stands up where there is room, and a short pause stops chained slides." },
+    { "q": "how long should a slide last", "a": "About half a second to two thirds of a second from a full run. Shorter feels like a stumble, longer takes control away from the player for too long." },
+    { "q": "should the player be able to steer a slide", "a": "No. A slide is a commitment, and that is its price. If the player can steer it, it is only a faster crouch walk and the move loses its point." },
+    { "q": "how do i stop slide chaining from getting out of hand", "a": "Cap the start speed, add a pause after each slide and only start from a run. Then the best a player can do is one slide per run-up, which stays easy to design levels around." }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "crouch-slide"
+}

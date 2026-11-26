@@ -1,0 +1,296 @@
+{
+  "format": "0.1",
+  "id": "gm:crafting-system",
+  "slug": "crafting-system",
+  "version": "0.1.0",
+  "name": "Crafting System",
+  "aliases": [
+    "Item crafting",
+    "Recipe system",
+    "Item combination"
+  ],
+  "category": "inventory",
+  "summary": "A crafting system turns items into other items with recipes. Check the whole recipe first: add up each ingredient across all its lines, make sure the result fits, then take and give in one go. A craft either happens exactly as written or changes nothing, so nothing appears from nowhere or gets lost.",
+  "spec": {
+    "purpose": "Crafting gives the things players gather a use, and lets them decide what to make from what they have.",
+    "state": [
+      {
+        "name": "stock",
+        "type": "Record<string, number>",
+        "description": "How many of each item the player holds."
+      },
+      {
+        "name": "outcome",
+        "type": "\"crafted\" | \"short\" | \"full\" | null",
+        "description": "What the last craft came to."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "maxStock",
+        "unit": "items",
+        "default": 99,
+        "min": 1,
+        "max": 9999,
+        "why": "The most of one item the player can hold. A craft whose result would go over it is refused."
+      }
+    ],
+    "algorithm": "amount(item, lines) = sum of the counts of the lines naming item\n\ncraft(recipe):\n  for each input line:\n    if amount(line.item, inputs) > stock of line.item: refuse as short\n  for each output line:\n    after = stock - amount(item, inputs) + amount(item, outputs)\n    if after > maxStock: refuse as full\n\n  # only now does anything change\n  for each input line: stock -= count\n  for each output line: stock += count",
+    "invariants": [
+      {
+        "id": "recipe-balance",
+        "statement": "After a craft, the ingredients are gone and the results are there, and the numbers add up for every item."
+      },
+      {
+        "id": "refused-craft-changes-nothing",
+        "statement": "A craft that does not happen changes nothing at all."
+      },
+      {
+        "id": "repeated-lines-add-up",
+        "statement": "If an item is on several lines of a recipe, the game adds those lines up and refuses the craft when you do not have that much, even if you have enough for each line alone."
+      },
+      {
+        "id": "output-within-cap",
+        "statement": "No result can push an item past the limit."
+      },
+      {
+        "id": "untouched-items-stay",
+        "statement": "Items the recipe does not mention stay exactly as they were."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A recipe lists an item twice",
+        "problem": "Two lines each need 2 of an item, and you have 3. Each line passes on its own, the craft runs, and the second one stops at zero or goes below it, so items are lost or appear from nowhere.",
+        "fix": "Tell your AI: add up the lines for each item before comparing with what the player has."
+      },
+      {
+        "title": "A full stock eats the result",
+        "problem": "If the ingredients are taken first and the result is then cut off at the limit, the extra result is lost.",
+        "fix": "Tell your AI: check that the result fits before anything changes, and count the room the ingredients free up."
+      },
+      {
+        "title": "Taking ingredients one at a time",
+        "problem": "The game takes each ingredient in turn and gives up when one is missing, so the player loses part of the ingredients and gets nothing.",
+        "fix": "Tell your AI: check everything first, then do all of it at once."
+      },
+      {
+        "title": "A recipe that gives back what it takes",
+        "problem": "A recipe that returns part of an ingredient looks wrong when the game checks what goes in and what comes out separately.",
+        "fix": "Tell your AI: work out the room from what the player will have after the ingredients are gone."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "craft-takes-inputs-and-gives-outputs",
+        "given": "You have everything a recipe needs",
+        "when": "you craft it",
+        "then": "the ingredients are gone, the results appear, and the game shows the craft worked"
+      },
+      {
+        "id": "short-stock-changes-nothing",
+        "given": "You are missing one ingredient",
+        "when": "you try to craft the recipe",
+        "then": "nothing changes and the game says you are short of something"
+      },
+      {
+        "id": "recipe-naming-an-item-twice-is-added-up",
+        "given": "A recipe has two lines of 2 stones, and you hold 3, then 4",
+        "when": "you try to craft it",
+        "then": "with 3 it is refused and nothing changes, with 4 it works and leaves none"
+      },
+      {
+        "id": "full-output-is-refused-before-anything-is-taken",
+        "given": "The result would take you past the limit",
+        "when": "you try to craft the recipe",
+        "then": "nothing changes and the game says there is no room"
+      },
+      {
+        "id": "an-input-freed-by-the-craft-counts-as-room",
+        "given": "You are at the limit, and a recipe takes 5 of an item and gives 2 back",
+        "when": "you craft it",
+        "then": "it works and you end up with 3 fewer"
+      },
+      {
+        "id": "recipes-chain-through-the-stock",
+        "given": "You have what a chain of three recipes needs",
+        "when": "you craft them in order",
+        "then": "each one uses the result of the one before"
+      },
+      {
+        "id": "gain-stops-at-the-cap",
+        "given": "You are close to the limit",
+        "when": "you ask your AI to give you more of the item",
+        "then": "it stops at the limit, and a gain of less than one does nothing"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "inventory-system",
+        "order": "Check the whole recipe first, then take and give in one go.",
+        "note": "This page keeps a simple count per item. With slots, the room check must also look at stacks and free slots."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 1974,
+      "work": "Dungeons & Dragons, Volume 1: Men & Magic (Gygax and Arneson, Tactical Studies Rules)",
+      "note": "Tabletop rules let high-level magic-users make items such as potions and scrolls, for their own use or for sale, with money and game time as the inputs. It has no gathered materials or recipes, so it is item making by spending resources, not crafting in the later video game sense. The rulebook was read in an unofficial copy, which is not linked here.",
+      "sources": [
+        {
+          "title": "Dungeons & Dragons (1974), Wikipedia, bibliographic reference",
+          "url": "https://en.wikipedia.org/wiki/Dungeons_%26_Dragons_(1974)",
+          "accessed": "2026-11-02"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 1974,
+        "work": "Dungeons & Dragons, Volume 1: Men & Magic (Gygax and Arneson, Tactical Studies Rules)",
+        "note": "Tabletop rules let high-level magic-users make items such as potions and scrolls, for their own use or for sale, with money and game time as the inputs. It has no gathered materials or recipes, so it is item making by spending resources, not crafting in the later video game sense. The rulebook was read in an unofficial copy, which is not linked here.",
+        "sources": [
+          {
+            "title": "Dungeons & Dragons (1974), Wikipedia, bibliographic reference",
+            "url": "https://en.wikipedia.org/wiki/Dungeons_%26_Dragons_(1974)",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1989,
+        "work": "Knights of Legend (Origin Systems)",
+        "note": "Single-player CRPG in which ingots found in play can be turned into forged items, by an NPC according to a reader comment on the blog. The CRPG Addict lists it as the game that opened crafting of weapons or armor, and also judges the feature unimpressive because the player decides almost nothing about the result.",
+        "sources": [
+          {
+            "title": "First! (The CRPG Addict, 2012)",
+            "url": "http://crpgaddict.blogspot.com/2012/10/first.html",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Knights of Legend: Final Rating (The CRPG Addict, 2013)",
+            "url": "http://crpgaddict.blogspot.com/2013/05/knights-of-legend-final-rating.html",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Knights of Legend, Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Knights_of_Legend",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1992,
+        "work": "Legends of Future Past (CompuServe online game)",
+        "note": "Text-based online game with resource harvesting (ores, herbs, skins) and item crafting. This is the earliest crafting system in an online game documented here, apart from undated DikuMUD recipes. Wikipedia and a retro magazine are the only sources found.",
+        "sources": [
+          {
+            "title": "Legends of Future Past, Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Legends_of_Future_Past",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "The Online Beginning of Gaming (Old School Gamer Magazine, 2023)",
+            "url": "https://www.oldschoolgamermagazine.com/the-online-beginning-of-gaming/",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1997,
+        "work": "Ultima Online (Origin Systems)",
+        "note": "Crafting as a player trade inside a designed economy. Characters become manufacturers through skills such as smithing and tailoring, and turn gathered raw materials into goods other players buy. Raph Koster says the resource idea began in early 1995 as a way to improve MUD crafting: objects carry material labels, so crafting code can ask what something is made of instead of listing item IDs in each recipe.",
+        "sources": [
+          {
+            "title": "UO's resource system (Raph Koster, 2006)",
+            "url": "https://www.raphkoster.com/2006/06/03/uos-resource-system/",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "The In-game Economics of Ultima Online (Zachary Booth Simpson, 1999)",
+            "url": "https://gwern.net/doc/economics/1999-04-07-simpson-theingameconomicsofultimaonline.html",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Ultima Online, Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Ultima_Online",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1997,
+        "work": "Atelier Marie: The Alchemist of Salburg (Gust, PlayStation)",
+        "note": "Opening game of a series in which making things is the central theme, not a side system: players collect objects and combine them through alchemy recipes. Wikipedia describes the series in general and not this game's specific rules, so the detail for this one game is thin.",
+        "sources": [
+          {
+            "title": "Atelier (video game series), Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Atelier_(video_game_series)",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2009,
+        "work": "Minecraft (Mojang)",
+        "note": "In the public alpha period players gather natural resources and craft blocks and items, and crafting is the route to almost everything else in the game. Game Developer says it brought crafting to a large new audience. The date is that of the public alpha; the formal release came in 2011.",
+        "sources": [
+          {
+            "title": "Minecraft, Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Minecraft",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "7 crafting systems game designers should study (Bryant Francis, Game Developer, 2015)",
+            "url": "https://www.gamedeveloper.com/design/7-crafting-systems-game-designers-should-study",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "10 years on, 'Minecraft''s crafting system remains unmatched (Rick Lane, NME, 2022)",
+            "url": "https://www.nme.com/features/10-years-on-minecrafts-crafting-system-remains-unmatched-3263251",
+            "accessed": "2026-11-02"
+          }
+        ]
+      }
+    ],
+    "notes": "Strength of the sources: Ultima Online is the best documented point, with a designer's own account and a 1999 paper by an Origin researcher. The 1974 rulebook is primary. Knights of Legend rests on one respected blog, Legends of Future Past on Wikipedia and a magazine, Atelier Marie on Wikipedia. Disputed: Raph Koster is quoted in his college's alumni magazine saying 'we invented the crafting system that is in all the video games now'. That is his claim; his own 2006 post says recipe crafting had already worked in earlier Diku-derived MUDs, and Knights of Legend and Legends of Future Past both predate Ultima Online. Source claims of being first: The CRPG Addict names Knights of Legend as 'First to allow crafting of weapons or armor', and Wikipedia says Legends of Future Past introduced 'one of the first (if not the first)' crafting systems in an online game. Old School Gamer says 'one of the earliest video games to include crafting'. None of these settles priority. Could not document: dates for DikuMUD crafting. Koster gives no year, so it is left out of the timeline. Could not document: a specific Ultima Online design link back to Ultima VII or other earlier Ultima games, or claims that King's Quest or Ultima III had crafting (search snippet of a Medium post that returned 403). Later points left out to keep the timeline short: Koster's account of Star Wars Galaxies, where resources disappeared and players ran all shops, and Dragon Quest VIII's Alchemy Pot, which the Dragon Quest fan wiki says began in that game. The 2017 DHQ paper 'Crafting in Games' analyzes crafting systems but gives no history, at least in the part read. The rulebook was read in an unofficial copy with some lines missing, so the rule's sentence is cut off there; that copy is not linked here. Costs and durations are left out on purpose."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do you make a crafting system",
+      "a": "Keep recipes as simple lists of what is taken and what is given. Check the whole recipe against what the player holds, then take and give in one go, so a craft never stops halfway."
+    },
+    {
+      "q": "how do i check if the player can craft a recipe",
+      "a": "Add up each item across all the ingredient lines before comparing it with what the player holds. Checking each line alone lets through a recipe that lists an item twice."
+    },
+    {
+      "q": "what should happen if the crafted item does not fit",
+      "a": "Refuse the craft before anything is taken, and tell the player why. Taking the ingredients first and throwing away the result loses items."
+    },
+    {
+      "q": "what do i tell my ai to add crafting",
+      "a": "Paste this: Add crafting with recipes stored as data, as lists of ingredients and results, so they can be checked, tested and changed and one craft step works for every recipe. Check the whole recipe first, then take and give in one go."
+    }
+  ],
+  "provenance": {
+    "method": "We wrote this from the public design articles listed under history and from our own code and tests. The example recipes and settings are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "crafting-system"
+}

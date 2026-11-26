@@ -1,0 +1,111 @@
+{
+  "slug": "doors-keys-and-switches",
+  "name": "Doors, Keys and Switches",
+  "model": {
+    "states": [
+      {
+        "id": "locked",
+        "name": "Locked",
+        "start": true
+      },
+      {
+        "id": "closed",
+        "name": "Closed"
+      },
+      {
+        "id": "opening",
+        "name": "Swinging open"
+      },
+      {
+        "id": "open",
+        "name": "Open"
+      },
+      {
+        "id": "closing",
+        "name": "Swinging shut"
+      }
+    ],
+    "moves": [
+      {
+        "from": "locked",
+        "to": "locked",
+        "on": "waits or rattles"
+      },
+      {
+        "from": "locked",
+        "to": "opening",
+        "on": "key turns or lever on"
+      },
+      {
+        "from": "closed",
+        "to": "closed",
+        "on": "waits"
+      },
+      {
+        "from": "closed",
+        "to": "opening",
+        "on": "pressed or lever on"
+      },
+      {
+        "from": "opening",
+        "to": "opening",
+        "on": "keeps swinging"
+      },
+      {
+        "from": "opening",
+        "to": "open",
+        "on": "fully open"
+      },
+      {
+        "from": "opening",
+        "to": "closing",
+        "on": "lever turned off"
+      },
+      {
+        "from": "open",
+        "to": "open",
+        "on": "stays open"
+      },
+      {
+        "from": "open",
+        "to": "closing",
+        "on": "wait ends or pressed"
+      },
+      {
+        "from": "closing",
+        "to": "closing",
+        "on": "keeps swinging"
+      },
+      {
+        "from": "closing",
+        "to": "opening",
+        "on": "blocked or pressed"
+      },
+      {
+        "from": "closing",
+        "to": "open",
+        "on": "swings back, all open"
+      },
+      {
+        "from": "opening",
+        "to": "closed",
+        "on": "lever off, near shut"
+      },
+      {
+        "from": "opening",
+        "to": "locked",
+        "on": "lever off, still locked"
+      },
+      {
+        "from": "closing",
+        "to": "closed",
+        "on": "fully shut"
+      },
+      {
+        "from": "closing",
+        "to": "locked",
+        "on": "shut, lock still on"
+      }
+    ]
+  }
+}

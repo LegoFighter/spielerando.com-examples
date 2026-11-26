@@ -1,0 +1,53 @@
+{
+  "slug": "wall-slide",
+  "name": "Wall Slide",
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "air",
+        "name": "In the air"
+      },
+      {
+        "id": "slide",
+        "name": "Sliding"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "air",
+        "on": "walks off an edge"
+      },
+      {
+        "from": "ground",
+        "to": "slide",
+        "on": "steps off beside a wall"
+      },
+      {
+        "from": "air",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "air",
+        "to": "slide",
+        "on": "falls against a wall"
+      },
+      {
+        "from": "slide",
+        "to": "air",
+        "on": "lets go or wall ends"
+      },
+      {
+        "from": "slide",
+        "to": "ground",
+        "on": "lands"
+      }
+    ]
+  }
+}

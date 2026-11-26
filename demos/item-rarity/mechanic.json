@@ -1,0 +1,236 @@
+{
+  "format": "0.1",
+  "id": "gm:item-rarity",
+  "slug": "item-rarity",
+  "version": "0.1.0",
+  "name": "Item Rarity",
+  "aliases": [
+    "Rarity tiers",
+    "Item quality",
+    "Loot grades",
+    "Drop rarity"
+  ],
+  "category": "inventory",
+  "summary": "Item rarity sorts drops into five tiers, from common to legendary, where each tier is rarer than the one below and stronger. One random roll picks the tier, a luck value tilts the odds toward the higher tiers, and the tier alone sets the item's power. Luck is capped so common drops never vanish.",
+  "spec": {
+    "purpose": "Rare items give the player something to hope for, and a clear ladder of tiers lets them see at a glance how good a drop is and what it is worth.",
+    "state": [
+      {
+        "name": "counts",
+        "type": "number[]",
+        "description": "How many drops there have been of each tier, from common to legendary."
+      },
+      {
+        "name": "rolls",
+        "type": "number",
+        "description": "How many drops there have been in all."
+      },
+      {
+        "name": "tier",
+        "type": "number | null",
+        "description": "The tier of the last drop, counted from 0 for common, or nothing before the first drop."
+      },
+      {
+        "name": "power",
+        "type": "number",
+        "description": "The power of the last drop, a whole number."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "rarityStep",
+        "unit": "x",
+        "default": 3,
+        "min": 1.5,
+        "max": 10,
+        "why": "How many times rarer each tier is than the one below it. At 3, about two drops in three are common and about one in 120 is legendary. It stays above 1, or higher tiers would not be rarer."
+      },
+      {
+        "name": "luckCap",
+        "unit": "",
+        "default": 1,
+        "min": 0,
+        "max": 5,
+        "why": "The most luck that counts. At 1, a lucky player gets about nine times as many legendary drops, and common drops still happen. Keep it below the rarity step minus 1, or the higher tiers stop being rarer. Without a cap, enough luck would turn every drop legendary."
+      },
+      {
+        "name": "powerStep",
+        "unit": "x",
+        "default": 1.4,
+        "min": 1,
+        "max": 3,
+        "why": "How many times stronger each tier is than the one below it. At 1.4, a legendary item is about four times as strong as a common one. At 1 all tiers are equally strong and rarity is only for show."
+      }
+    ],
+    "algorithm": "chances(luck):\n  luck = clamp(luck, 0, luckCap)    # not a number counts as 0\n  weight of tier i = ((1 + luck) / rarityStep) ^ i   # i = 0 for common\n  chance of tier i = weight / sum of all weights\n\nroll a drop (roll is 0 up to just below 1, basePower is the item's own strength):\n  roll = clamp(roll, 0, 1)          # not a number counts as 0\n  walk the tiers from common up, adding their chances\n  tier = the first one where roll is below the running sum\n  if none (rounding): tier = legendary\n  power = round(basePower * powerStep ^ tier)\n  counts[tier] += 1",
+    "invariants": [
+      {
+        "id": "chances-add-up",
+        "statement": "The chances of the five tiers always add up to one whole, and every tier stays possible."
+      },
+      {
+        "id": "rarer-is-rarer",
+        "statement": "As long as the luck cap is below the rarity step minus 1, each tier is less likely than the one below it, even at full luck."
+      },
+      {
+        "id": "luck-only-helps",
+        "statement": "More luck never gives a lower tier for the same roll, and less than no luck is treated as none."
+      },
+      {
+        "id": "always-a-tier",
+        "statement": "Every roll, even one that is too big, too small or not a number, ends in one of the five tiers."
+      },
+      {
+        "id": "power-follows-tier",
+        "statement": "An item's power comes from its tier and its base power only, so a higher tier is never weaker than a lower one."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A legendary item with common power",
+        "problem": "The power is rolled on its own, before or apart from the tier. Sometimes a legendary drop is weaker than a common one, and the player feels cheated.",
+        "fix": "Tell your AI: roll the tier first and get the power from the tier. If you want some variety inside a tier, keep it small enough that no tier overlaps the next."
+      },
+      {
+        "title": "Luck with no limit",
+        "problem": "Luck from gear, events and potions piles up. At a high enough total, every drop is legendary, or a negative total gives odds below zero and the game breaks.",
+        "fix": "Tell your AI: limit luck to the range from zero up to a cap, and treat anything that is not a number as zero."
+      },
+      {
+        "title": "A roll of exactly 1 gives no item",
+        "problem": "The tiers are walked with a plain less-than test. A roll of 1, or a running sum that falls just short of 1 from rounding, matches no tier, and the drop comes out empty or crashes.",
+        "fix": "Tell your AI: keep the roll between 0 and 1, and if no tier matched, give the top tier."
+      },
+      {
+        "title": "Percentages that do not add up",
+        "problem": "The odds are typed in as 60, 25, 10, 4 and 0.5 percent. They add up to 99.5, so half a percent of rolls land nowhere. When someone changes one number, the rest drift.",
+        "fix": "Tell your AI: store weights, not percentages, and divide each weight by the total to get its chance."
+      },
+      {
+        "title": "The tier changes when the game is loaded",
+        "problem": "The game saves only which item it is, and rolls the tier again on loading. A rare item in the backpack turns common, or the player reloads to reroll their loot.",
+        "fix": "Tell your AI: roll the tier once, when the item is created, and save the tier with the item."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "each-tier-rarer-than-the-last",
+        "given": "Rarity step 3 and no luck",
+        "when": "you look at the chances of the five tiers",
+        "then": "common is about 67 percent, legendary about 0.8 percent, and each tier is a third as likely as the one below"
+      },
+      {
+        "id": "roll-picks-the-tier",
+        "given": "No luck",
+        "when": "the roll is 0.5, 0.7, 0.9, 0.97 and 0.999",
+        "then": "the drops are common, uncommon, rare, epic and legendary"
+      },
+      {
+        "id": "luck-lifts-the-tier",
+        "given": "A roll of 0.5, which is common without luck",
+        "when": "the player has the most luck there is",
+        "then": "the same roll gives an uncommon drop, and a roll of 0.9 gives an epic one"
+      },
+      {
+        "id": "luck-is-capped",
+        "given": "The luck cap is 1",
+        "when": "the player has luck 5, or 1000, or endless luck",
+        "then": "the odds are the same as at luck 1, and the lowest roll is still common"
+      },
+      {
+        "id": "bad-luck-counts-as-none",
+        "given": "A curse gives luck of minus 3, or the luck is not a number",
+        "when": "you look at the odds",
+        "then": "they are the same as with no luck at all"
+      },
+      {
+        "id": "power-rises-with-tier",
+        "given": "An item with base power 10 and a power step of 1.4",
+        "when": "it drops as each tier from common to legendary",
+        "then": "its power is 10, 14, 20, 27 and 38"
+      },
+      {
+        "id": "odd-rolls-stay-in-range",
+        "given": "Rolls that should not happen",
+        "when": "the roll is 1, 7, minus 0.5 or not a number",
+        "then": "the drop is legendary for 1 and 7, and common for the other two"
+      },
+      {
+        "id": "chances-add-up-to-one",
+        "given": "Any luck from none up to the cap",
+        "when": "you add up the five chances",
+        "then": "they come to one whole"
+      },
+      {
+        "id": "drops-are-counted",
+        "given": "Four drops with rolls 0.1, 0.2, 0.7 and 0.999",
+        "when": "you read the tally",
+        "then": "two are common, one uncommon, one legendary, and the total is four"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "loot-table",
+        "order": "The loot table decides what drops, and then rarity decides how good that drop is.",
+        "note": "Keep the two rolls separate. One roll cannot serve both without the second choice leaning on the first."
+      },
+      {
+        "with": "bad-luck-protection",
+        "order": "Count the misses first. When protection guarantees a rare drop, pick the tier directly instead of rolling it.",
+        "note": "Reset the miss count only for the tier it protects, or the guarantee never arrives."
+      },
+      {
+        "with": "item-stacking",
+        "order": "Treat the tier as part of what makes two items the same.",
+        "note": "A common and a rare version of one item must not merge into one stack."
+      },
+      {
+        "with": "set-bonuses",
+        "order": "Tier decides an item's power, and the set decides the bonus for wearing pieces together.",
+        "note": "Decide whether the bonus depends on tier. Matching pieces of mixed tiers should still count as one set."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do item rarity tiers work in games",
+      "a": "Each drop gets a tier from common up to legendary. Higher tiers are much rarer and stronger. The tier is rolled once when the item is made, and the power follows from it."
+    },
+    {
+      "q": "how rare should a legendary item be",
+      "a": "Start with about one drop in 120, which is what a rarity step of 3 gives. If your players get dozens of drops per hour, make it rarer, and if they get a few per session, make it more common."
+    },
+    {
+      "q": "how much stronger should rare items be",
+      "a": "A step of 1.4 per tier makes legendary about four times as strong as common. Go higher if rarity should change how a fight plays out, and lower if rarity should be mostly about looks and collecting."
+    },
+    {
+      "q": "what do i tell my ai to add item rarity",
+      "a": "Paste this: Add five rarity tiers, common to legendary. Each tier is 3 times rarer than the one below. Roll the tier first, then set the item's power from it, 1.4 times more per tier. Luck raises the odds of higher tiers but is capped."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "item-rarity"
+}

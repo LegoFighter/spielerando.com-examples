@@ -1,0 +1,97 @@
+{
+  "format": "0.1",
+  "id": "gm:meta-progression",
+  "slug": "meta-progression",
+  "version": "0.1.0",
+  "name": "Meta-Progression",
+  "aliases": ["Permanent upgrades", "Between-run upgrades", "Persistent progression", "Hub upgrades"],
+  "category": "progression",
+  "summary": "Meta-progression keeps part of the player's progress after a run ends. Each finished run pays out shards for how far the player got, and the shards buy permanent upgrades between runs. A run pays exactly once, a run that did nothing pays nothing, and every upgrade has a rising price and a top level.",
+  "spec": {
+    "purpose": "Meta-progression turns a lost run into a step forward. The player always leaves with something, so failing feels like progress and each new run starts a little stronger.",
+    "state": [
+      { "name": "phase", "type": "string", "description": "Where the game is: the hub between runs, a run in progress, or the summary right after a run." },
+      { "name": "shards", "type": "number", "description": "Shards in the bank, ready to spend." },
+      { "name": "earnedTotal", "type": "number", "description": "Every shard ever paid out, spent or not." },
+      { "name": "runScore", "type": "number", "description": "Score of the run in progress." },
+      { "name": "lastReward", "type": "number", "description": "What the last run paid, for the summary screen." },
+      { "name": "levels", "type": "object", "description": "The level of each upgrade, from zero up to maxLevel." },
+      { "name": "runs", "type": "number", "description": "Runs finished so far." }
+    ],
+    "parameters": [
+      { "name": "baseReward", "unit": "shards", "default": 3, "min": 0, "max": 100, "why": "What any run that scored something is worth before its score counts. It makes a short, bad run still pay a little." },
+      { "name": "scorePerShard", "unit": "points", "default": 100, "min": 10, "max": 10000, "why": "How much score makes one more shard. A higher number makes shards rarer, so upgrades come slower." },
+      { "name": "winMultiplier", "unit": "x", "default": 1.5, "min": 1, "max": 5, "why": "Finishing the run pays this many times more. Keep it modest, or players stop caring about runs they do not finish." },
+      { "name": "abandonShare", "unit": "x", "default": 0.5, "min": 0, "max": 1, "why": "How much of the reward a player who gives up keeps. Below one, so quitting a bad run is never the best way to farm." },
+      { "name": "baseCost", "unit": "shards", "default": 10, "min": 1, "max": 1000, "why": "The price of an upgrade's first level. At the default the first upgrade comes after about two ordinary runs." },
+      { "name": "costGrowth", "unit": "x", "default": 1.5, "min": 1, "max": 3, "why": "Each level costs this many times the one before. Rising prices spread the upgrades out; a flat price lets one upgrade swallow everything." },
+      { "name": "maxLevel", "unit": "levels", "default": 5, "min": 1, "max": 20, "why": "The top level of every upgrade. A top level keeps the strongest player from becoming unbeatable." },
+      { "name": "bonusPerLevel", "unit": "x", "default": 0.1, "min": 0.01, "max": 0.5, "why": "What one level adds, as a share of the starting strength. Five levels at the default make an upgrade half as strong again." }
+    ],
+    "algorithm": "reward(score, outcome):\n  if score is not above 0: return 0\n  share = winMultiplier if won, abandonShare if quit, 1 if died\n  return floor((baseReward + score / scorePerShard) * share)\n\ncost(level) = round(baseCost * costGrowth ^ level)\n\nstartRun: phase = run, runScore = 0          (not while a run is in progress)\nscore(points): runScore += points            (only in a run, only above 0)\nendRun(outcome):\n  only if phase is run:\n    paid = reward(runScore, outcome)\n    shards += paid, earnedTotal += paid, runs += 1\n    phase = summary\nbuy(upgrade):\n  not in a run, level < maxLevel, shards >= cost(level)\n  shards -= cost(level), level += 1\nbonus(upgrade) = 1 + level * bonusPerLevel",
+    "invariants": [
+      { "id": "no-shard-appears-or-vanishes", "statement": "The shards in the bank plus the price of every upgrade level bought always equal the shards ever paid out." },
+      { "id": "a-run-pays-once", "statement": "Each run pays out exactly once, however many times its end is reported." },
+      { "id": "levels-stay-in-range", "statement": "No upgrade is ever below level zero or above its top level, and the bank is never below zero." },
+      { "id": "strength-fixed-during-a-run", "statement": "While a run is going, the bank and the upgrade levels do not change." }
+    ],
+    "edgeCases": [
+      { "title": "The end of a run is reported twice", "problem": "A death animation, a quit button and a crash handler can all say the run is over. If each one pays, the player is paid two or three times.", "fix": "Tell your AI: pay only when the game is in a run, and leave the run in the same step as paying, so a second report finds nothing to pay." },
+      { "title": "Starting and quitting at once", "problem": "If a run pays a base amount, a player can start and quit again and again and collect it each time.", "fix": "Tell your AI: a run with no score pays nothing, and giving up keeps only a share of the reward." },
+      { "title": "Buying in the middle of a run", "problem": "An upgrade bought during a run changes the strength halfway, which feels unfair and is hard to test.", "fix": "Tell your AI: upgrades can only be bought in the hub or on the summary screen, and a run plays with what it started with." },
+      { "title": "Upgrades that make more shards", "problem": "An upgrade that raises the shard payout feeds on itself: the better the player is, the faster they get better. Early runs end up worth far less than late ones.", "fix": "Tell your AI: keep upgrades to strength and comfort, and if shard income must rise, give it a low top level." },
+      { "title": "A fraction of a shard", "problem": "Paying 7.5 shards leaves half a shard in the bank, and prices that are not whole numbers show up as 22.5 on screen.", "fix": "Tell your AI: round the payout down and the price to a whole number, once, in one place." },
+      { "title": "Everything bought too early", "problem": "With flat prices a lucky player has every upgrade in a few runs and the rest of the game has nothing to chase.", "fix": "Tell your AI: let each level cost more than the one before and give every upgrade a top level." }
+    ],
+    "conformance": [
+      { "id": "run-end-banks-shards", "given": "A run that scored 450 points, with the starting values", "when": "The player dies", "then": "The run pays 7 shards, 3 for the run and 4 for the score, the half shard is dropped, and the summary shows 7" },
+      { "id": "a-win-pays-more", "given": "A run that scored 450 points", "when": "The player finishes it", "then": "It pays 11 shards instead of 7" },
+      { "id": "giving-up-keeps-a-share", "given": "A run that scored 450 points", "when": "The player gives up", "then": "It pays 3 shards, half the reward rounded down" },
+      { "id": "ending-twice-pays-once", "given": "A run that has already ended and paid 7 shards", "when": "The end is reported again, as a death and as a win", "then": "The bank still holds 7 shards and the run count is still one" },
+      { "id": "an-empty-run-pays-nothing", "given": "A run that scored nothing", "when": "It ends", "then": "It pays 0 shards, and a negative or broken score pays nothing too" },
+      { "id": "buying-spends-shards-and-raises-the-level", "given": "25 shards in the bank", "when": "The player buys the first level of an upgrade", "then": "The upgrade is at level 1, 15 shards are left, and its strength is 1.1 times the start" },
+      { "id": "cost-grows-each-level", "given": "The starting prices", "when": "You look at the price of each level", "then": "The first five levels cost 10, 15, 23, 34 and 51 shards" },
+      { "id": "too-few-shards-buys-nothing", "given": "9 shards in the bank", "when": "The player tries to buy a 10 shard upgrade", "then": "Nothing is bought and nothing is spent" },
+      { "id": "the-top-level-cannot-be-passed", "given": "An upgrade with a top level of 2 and plenty of shards", "when": "The player buys it five times", "then": "It stops at level 2 and only two levels are paid for" },
+      { "id": "no-buying-during-a-run", "given": "A run in progress and plenty of shards", "when": "The player tries to buy an upgrade", "then": "Nothing is bought" },
+      { "id": "upgrades-stay-after-a-run", "given": "An upgrade at level 1", "when": "The player plays and ends a whole run", "then": "The upgrade is still at level 1" }
+    ]
+  },
+  "model": {
+    "states": [
+      { "id": "hub", "name": "Between runs", "start": true },
+      { "id": "run", "name": "Run going" },
+      { "id": "summary", "name": "Run summary" }
+    ],
+    "moves": [
+      { "from": "hub", "to": "run", "on": "starts a run" },
+      { "from": "run", "to": "summary", "on": "run ends and pays" },
+      { "from": "summary", "to": "hub", "on": "leaves the summary" },
+      { "from": "summary", "to": "run", "on": "starts another run" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "currency-wallet", "order": "", "note": "Shards are a second wallet that is never lost. Keep them apart from the money of a run, which is gone when the run ends." },
+      { "with": "shop-buy-and-sell", "order": "", "note": "The between-run upgrade screen is a shop that only sells and never buys back. Use the shop for prices and the stock list." },
+      { "with": "skill-tree", "order": "Let the upgrades come first, then open the tree.", "note": "A tree of permanent upgrades works well as the hub, if each run pays points toward it." },
+      { "with": "perk-choices", "order": "", "note": "Perks picked inside a run are temporary and upgrades are permanent. Give them different looks so players do not mix them up." }
+    ],
+    "conflictsWith": [
+      { "with": "dynamic-difficulty", "issue": "Permanent upgrades make runs easier while the game that adapts makes them harder again, so the player gets stronger and nothing changes.", "resolution": "Let one of them lead. Tune the adaptive part on top of a fixed upgrade level, or pause it while the player is below a few upgrades." }
+    ],
+    "variants": []
+  },
+  "history": { "earliestDocumented": null, "timeline": [], "notes": "Where this mechanic comes from has not been researched yet." },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "what do i tell my ai to add meta-progression", "a": "Paste this: Add meta-progression: when a run ends, pay out shards from its score exactly once, bank them, and let the player spend them between runs on upgrades that stay for good. Each level costs more, and each upgrade has a top level." },
+    { "q": "what is the difference between meta-progression and experience levels", "a": "Experience levels grow a character inside one playthrough. Meta-progression grows the player's account across many runs, and it survives a run that ended badly." },
+    { "q": "should a failed run still give meta-progression rewards", "a": "Yes, that is the point. Pay out for how far the player got, and pay a little more for finishing. A run that scored nothing should still pay nothing." },
+    { "q": "how do i stop meta-progression from making the game too easy", "a": "Give every upgrade a top level, make each level cost more, and keep upgrades to strength rather than to earning more shards. Check the early runs still hurt." }
+  ],
+  "provenance": { "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.", "noExtractedData": true, "sources": [] },
+  "demo": "meta-progression"
+}

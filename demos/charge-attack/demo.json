@@ -1,0 +1,71 @@
+{
+  "slug": "charge-attack",
+  "name": "Charge Attack",
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Ready",
+        "start": true
+      },
+      {
+        "id": "charging",
+        "name": "Charging"
+      },
+      {
+        "id": "full",
+        "name": "Fully charged"
+      },
+      {
+        "id": "recovery",
+        "name": "Recovering"
+      },
+      {
+        "id": "staggered",
+        "name": "Staggered"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "charging",
+        "on": "attack pressed"
+      },
+      {
+        "from": "charging",
+        "to": "full",
+        "on": "charge fills up"
+      },
+      {
+        "from": "charging",
+        "to": "recovery",
+        "on": "button let go"
+      },
+      {
+        "from": "full",
+        "to": "recovery",
+        "on": "button let go"
+      },
+      {
+        "from": "charging",
+        "to": "staggered",
+        "on": "hit breaks charge"
+      },
+      {
+        "from": "full",
+        "to": "staggered",
+        "on": "hit breaks charge"
+      },
+      {
+        "from": "recovery",
+        "to": "ready",
+        "on": "recovery is over"
+      },
+      {
+        "from": "staggered",
+        "to": "ready",
+        "on": "stagger is over"
+      }
+    ]
+  }
+}

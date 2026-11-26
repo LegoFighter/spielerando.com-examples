@@ -1,0 +1,77 @@
+{
+  "slug": "sprint",
+  "name": "Sprint",
+  "model": {
+    "states": [
+      {
+        "id": "still",
+        "name": "Standing",
+        "start": true
+      },
+      {
+        "id": "walk",
+        "name": "Walking"
+      },
+      {
+        "id": "sprint",
+        "name": "Sprinting"
+      },
+      {
+        "id": "slowing",
+        "name": "Slowing down"
+      }
+    ],
+    "moves": [
+      {
+        "from": "still",
+        "to": "walk",
+        "on": "starts walking"
+      },
+      {
+        "from": "still",
+        "to": "sprint",
+        "on": "starts sprinting"
+      },
+      {
+        "from": "walk",
+        "to": "still",
+        "on": "comes to a stop"
+      },
+      {
+        "from": "walk",
+        "to": "sprint",
+        "on": "sprint pressed"
+      },
+      {
+        "from": "sprint",
+        "to": "slowing",
+        "on": "let go while fast"
+      },
+      {
+        "from": "sprint",
+        "to": "walk",
+        "on": "let go while slow"
+      },
+      {
+        "from": "sprint",
+        "to": "still",
+        "on": "wall or stops dead"
+      },
+      {
+        "from": "slowing",
+        "to": "sprint",
+        "on": "sprint again"
+      },
+      {
+        "from": "slowing",
+        "to": "walk",
+        "on": "slows to walk speed"
+      },
+      {
+        "from": "slowing",
+        "to": "still",
+        "on": "wall or stops dead"
+      }
+    ]
+  }
+}

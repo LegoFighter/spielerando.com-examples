@@ -1,0 +1,321 @@
+{
+  "format": "0.1",
+  "id": "gm:glide",
+  "slug": "glide",
+  "version": "0.1.0",
+  "name": "Glide",
+  "aliases": [
+    "Float",
+    "Slow fall",
+    "Parachute"
+  ],
+  "category": "movement",
+  "summary": "A glide turns a fall into a slow drift while the player holds the button. Start it only with a fresh press while falling, ease the fall down to the glide speed instead of snapping to it, and let only time spent gliding use up the glide time. Standing on the ground fills it up again.",
+  "spec": {
+    "purpose": "A glide lets the player cross gaps that a jump cannot, and gives time to aim a landing. It rewards planning, and it forgives a jump that was a little too short.",
+    "state": [
+      {
+        "name": "y",
+        "type": "number",
+        "description": "Height of the body, up is positive."
+      },
+      {
+        "name": "vy",
+        "type": "number",
+        "description": "Vertical speed, up is positive."
+      },
+      {
+        "name": "grounded",
+        "type": "boolean",
+        "description": "Standing on the ground at the end of the last tick."
+      },
+      {
+        "name": "gliding",
+        "type": "boolean",
+        "description": "Gliding at the end of the last tick."
+      },
+      {
+        "name": "glideLeft",
+        "type": "number",
+        "description": "Glide time still to spend in this airtime, in seconds."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "glideFall",
+        "unit": "units/s",
+        "default": 3,
+        "min": 0.5,
+        "max": 10,
+        "why": "The speed the fall settles at while gliding. About a seventh of the normal fastest fall: slow enough to feel like floating, fast enough that the glide still goes down."
+      },
+      {
+        "name": "brake",
+        "unit": "units/s²",
+        "default": 90,
+        "min": 10,
+        "max": 400,
+        "why": "How fast a faster fall is eased down to the glide speed. From the normal fastest fall it takes about a fifth of a second, which is quick but not a hard stop."
+      },
+      {
+        "name": "glideTime",
+        "unit": "s",
+        "default": 2.5,
+        "min": 0.5,
+        "max": 10,
+        "why": "How long one airtime may be spent gliding. At the starting values that carries the character about seven units down, enough to cross a gap but not to ignore it."
+      },
+      {
+        "name": "gravity",
+        "unit": "units/s²",
+        "default": 32,
+        "min": 5,
+        "max": 120,
+        "why": "How fast a fall speeds up when not gliding."
+      },
+      {
+        "name": "maxFallSpeed",
+        "unit": "units/s",
+        "default": 20,
+        "min": 5,
+        "max": 60,
+        "why": "The fastest the character can fall when not gliding."
+      }
+    ],
+    "algorithm": "each tick:\n  if standing on the ground: stand, glideLeft = glideTime, return\n\n  wants = gliding ? button held : (was in the air, fresh press, and held)\n  gliding = wants and vy <= 0 and glideLeft > 0\n  if gliding: glideLeft = glideLeft - dt\n\n  move by vy * dt\n  if moving down and at or below the floor: land, glideLeft = glideTime, return\n\n  if not gliding: vy = max(vy - gravity * dt, -maxFallSpeed)\n  else if falling faster than glideFall: vy = min(vy + brake * dt, -glideFall)\n  else: vy = max(vy - gravity * dt, -glideFall)\n  glide goes on next tick only if glideLeft > 0",
+    "invariants": [
+      {
+        "id": "glide-never-lifts",
+        "statement": "A glide never makes the character rise, and never makes it fall faster than it was falling or than the glide speed."
+      },
+      {
+        "id": "only-gliding-uses-time",
+        "statement": "The glide time only goes down on ticks spent gliding, and it never goes below zero or above its full value."
+      },
+      {
+        "id": "holding-is-not-pressing",
+        "statement": "A button held since before the fall never starts a glide."
+      },
+      {
+        "id": "ground-refills",
+        "statement": "A character on the ground always has the full glide time."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Holding the jump button",
+        "problem": "If the glide starts whenever the button is down and the character is falling, every jump turns into a glide at the top, and the player can no longer fall on purpose.",
+        "fix": "Tell your AI: start a glide only on a fresh press in the air. A button held since the jump does not count."
+      },
+      {
+        "title": "The glide sets the speed",
+        "problem": "If the glide sets the fall speed to the glide speed, a fast fall stops dead as if it hit a wall, and a slower fall is sped up to the glide speed.",
+        "fix": "Tell your AI: ease a faster fall down to the glide speed, and leave a slower fall to gravity until it reaches the glide speed."
+      },
+      {
+        "title": "Letting go refills the time",
+        "problem": "If the glide time starts again whenever the button is released, a player who taps the button every second glides forever.",
+        "fix": "Tell your AI: only the ground fills the glide time up. Letting go keeps what is left."
+      },
+      {
+        "title": "A glide on the way up",
+        "problem": "A glide that can start while the character is still rising flattens the jump and throws the arc away.",
+        "fix": "Tell your AI: start a glide only when the character is falling or has stopped rising."
+      },
+      {
+        "title": "The press on the edge",
+        "problem": "A press on the tick the character steps off an edge is meant as a late jump, not as a glide. Reading it as a glide eats the jump.",
+        "fix": "Tell your AI: let coyote time and the ground jump decide first, and start a glide only once the character is truly in the air."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "glide-slows-the-fall",
+        "given": "Your character is falling",
+        "when": "The player presses the button and keeps holding it",
+        "then": "The fall settles at the glide speed and stays there"
+      },
+      {
+        "id": "holding-from-the-jump-does-not-glide",
+        "given": "Your character is falling and the button has been held since before the fall",
+        "when": "The player keeps holding it",
+        "then": "The character falls normally"
+      },
+      {
+        "id": "press-while-rising-does-not-glide",
+        "given": "Your character is still rising",
+        "when": "The player presses the button",
+        "then": "The rise goes on as it would without the press"
+      },
+      {
+        "id": "glide-eases-in-instead-of-snapping",
+        "given": "Your character falls at nearly its fastest",
+        "when": "The player starts a glide",
+        "then": "The fall slows over a fraction of a second and does not jump to the glide speed in one tick"
+      },
+      {
+        "id": "releasing-ends-the-glide",
+        "given": "Your character is gliding",
+        "when": "The player lets go of the button",
+        "then": "The glide ends and the fall speeds up again"
+      },
+      {
+        "id": "glide-time-runs-out",
+        "given": "Your character glides with the button held the whole time",
+        "when": "The glide time is used up",
+        "then": "The glide ends and the fall speeds up although the button is still down"
+      },
+      {
+        "id": "landing-refills-the-glide-time",
+        "given": "Your character has used part of its glide time",
+        "when": "It lands",
+        "then": "The glide time is full again"
+      },
+      {
+        "id": "letting-go-keeps-the-time-left",
+        "given": "Your character has glided for half a second",
+        "when": "The player lets go and waits",
+        "then": "The glide time stays where it was"
+      },
+      {
+        "id": "glide-never-lifts",
+        "given": "Your character is gliding",
+        "when": "A hundred ticks pass",
+        "then": "The character never rises"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "air",
+        "name": "In the air"
+      },
+      {
+        "id": "glide",
+        "name": "Gliding"
+      },
+      {
+        "id": "spent",
+        "name": "Glide used up"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "air",
+        "on": "walks off an edge"
+      },
+      {
+        "from": "air",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "air",
+        "to": "glide",
+        "on": "fresh press while falling"
+      },
+      {
+        "from": "air",
+        "to": "spent",
+        "on": "press uses the last time"
+      },
+      {
+        "from": "glide",
+        "to": "air",
+        "on": "button is released"
+      },
+      {
+        "from": "glide",
+        "to": "spent",
+        "on": "glide time runs out"
+      },
+      {
+        "from": "glide",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "spent",
+        "to": "ground",
+        "on": "lands"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "variable-jump-height",
+        "order": "Let the jump rise and end first, and start the glide only after the top.",
+        "note": "A short hop never reaches the point where a glide can start, which keeps small jumps small."
+      },
+      {
+        "with": "stamina-system",
+        "order": "Spend stamina while gliding and treat an empty bar like letting go.",
+        "note": "Stamina can replace the glide time, so one meter covers everything the character does in the air."
+      },
+      {
+        "with": "coyote-time",
+        "order": "Let coyote time decide first, then the glide.",
+        "note": "A late press near an edge should be a jump, not a glide."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "double-jump",
+        "issue": "A press in the air can mean an air jump or the start of a glide, and both use the same button.",
+        "resolution": "Use the air jump on the press and start the glide on a second press or a hold after it. Or give the glide its own button."
+      },
+      {
+        "with": "ground-pound",
+        "issue": "Down in the air and a held button can both be asked for at once.",
+        "resolution": "Let the slam end the glide at once. It is the more committed move."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add a glide",
+      "a": "Paste this: Add a glide: a fresh press of the jump button in the air, while the character is falling, starts a slow fall that lasts while the button is held. Ease a faster fall down to the glide speed, never lift the character, use up a glide time only while gliding, and fill it up again on the ground."
+    },
+    {
+      "q": "why does my character glide at the top of every jump",
+      "a": "The glide probably starts whenever the button is down and the character is falling. Make it need a fresh press in the air, so a button held from the jump does nothing."
+    },
+    {
+      "q": "should a glide have a time limit",
+      "a": "Usually yes, or a glide can replace the jump and make gaps and falls meaningless. A few seconds per airtime is a good start, filled up only on the ground."
+    },
+    {
+      "q": "can the glide use the same button as the double jump",
+      "a": "It can, but the player must know which one a press means. Spend the air jumps first and start the glide on a press after they are gone, or give the glide its own button."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "glide"
+}

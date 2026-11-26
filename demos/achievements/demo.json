@@ -1,0 +1,58 @@
+{
+  "slug": "achievements",
+  "name": "Achievements",
+  "model": {
+    "states": [
+      {
+        "id": "quiet",
+        "name": "Quiet",
+        "start": true
+      },
+      {
+        "id": "showing",
+        "name": "Pop-up showing"
+      },
+      {
+        "id": "backlog",
+        "name": "Pop-ups waiting"
+      },
+      {
+        "id": "complete",
+        "name": "All done",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "quiet",
+        "to": "showing",
+        "on": "a goal unlocks"
+      },
+      {
+        "from": "quiet",
+        "to": "backlog",
+        "on": "several unlock at once"
+      },
+      {
+        "from": "showing",
+        "to": "backlog",
+        "on": "another unlocks"
+      },
+      {
+        "from": "showing",
+        "to": "quiet",
+        "on": "pop-up ends"
+      },
+      {
+        "from": "showing",
+        "to": "complete",
+        "on": "last pop-up ends"
+      },
+      {
+        "from": "backlog",
+        "to": "showing",
+        "on": "pop-up ends, next shows"
+      }
+    ]
+  }
+}

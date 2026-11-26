@@ -1,0 +1,43 @@
+{
+  "slug": "idle-income",
+  "name": "Idle Income",
+  "model": {
+    "states": [
+      {
+        "id": "present",
+        "name": "Playing",
+        "start": true
+      },
+      {
+        "id": "away",
+        "name": "Away"
+      },
+      {
+        "id": "full",
+        "name": "Cap reached"
+      }
+    ],
+    "moves": [
+      {
+        "from": "present",
+        "to": "away",
+        "on": "player leaves"
+      },
+      {
+        "from": "away",
+        "to": "present",
+        "on": "player returns"
+      },
+      {
+        "from": "away",
+        "to": "full",
+        "on": "cap time is reached"
+      },
+      {
+        "from": "full",
+        "to": "present",
+        "on": "returns, paid to the cap"
+      }
+    ]
+  }
+}

@@ -1,0 +1,336 @@
+{
+  "format": "0.1",
+  "id": "gm:turn-order-initiative",
+  "slug": "turn-order-initiative",
+  "version": "0.1.0",
+  "name": "Turn Order by Initiative",
+  "aliases": [
+    "Initiative",
+    "Speed order",
+    "Turn queue",
+    "Action order"
+  ],
+  "category": "combat",
+  "summary": "Turn order by initiative lets the fastest fighters act first. Give every fighter a score from its speed plus a roll, sort once, and keep that order for the whole round. Settle ties the same way every time, skip fighters who have fallen, and make late arrivals wait for the next round.",
+  "spec": {
+    "purpose": "A fight with several fighters needs a fair and readable answer to who goes next. A score from speed and a little luck makes fast fighters act earlier without making the order the same every fight, and a fixed order per round lets the player plan ahead.",
+    "state": [
+      {
+        "name": "fighters",
+        "type": "list",
+        "description": "Everyone in the fight: team, speed, roll, score, alive or not, and the order they joined in."
+      },
+      {
+        "name": "order",
+        "type": "list of ids",
+        "description": "Who acts in this round, first to last. Fighters who fell are removed when a new round starts."
+      },
+      {
+        "name": "position",
+        "type": "number",
+        "description": "Where the acting fighter stands in the order."
+      },
+      {
+        "name": "turnsTaken",
+        "type": "number",
+        "description": "How many turns have ended in this round. Waiting counts as a turn."
+      },
+      {
+        "name": "round",
+        "type": "number",
+        "description": "The current round, starting at 1."
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "description": "Before the fight, fighting, or over."
+      },
+      {
+        "name": "result",
+        "type": "text",
+        "description": "How the fight ended: a win, a draw, or the round limit. Empty while it goes on."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "rollRange",
+        "unit": "",
+        "default": 6,
+        "min": 0,
+        "max": 20,
+        "why": "The highest roll that is added to speed. Six means luck can move a fighter up or down by a few places but a much faster fighter still mostly goes first. Zero removes luck completely."
+      },
+      {
+        "name": "maxRounds",
+        "unit": "rounds",
+        "default": 30,
+        "min": 1,
+        "max": 200,
+        "why": "After this many rounds the fight is called a draw. Two fighters who cannot hurt each other would otherwise go on forever."
+      },
+      {
+        "name": "rerollEachRound",
+        "unit": "",
+        "default": 0,
+        "min": 0,
+        "max": 1,
+        "why": "One rolls again at the start of every round, zero keeps the first rolls. Keeping them lets the player learn who is next and plan, so zero is the safer start. One makes every round a surprise."
+      }
+    ],
+    "algorithm": "join(fighter, roll):\n  roll = whole number from 0 to rollRange (a broken roll counts as 0)\n  score = speed + roll\n  before the fight: add to the list\n  during the fight: put it in the order by score; if its place is at or before the acting fighter, it waits for the next round\n\nbegin:\n  if fewer than two teams: the fight is over at once\n  order = everyone, highest score first; ties go to the faster, then to whoever joined first\n  round = 1\n\nendTurn:\n  go to the next living fighter in the order\n  if nobody is left in this round:\n    round = round + 1; if round is above maxRounds: draw\n    start the new round, sorted again (with new rolls if rerollEachRound = 1)\n\ndefeat(fighter):\n  mark as fallen; if one team or none is left, the fight is over\n  if it was the acting fighter, pass the turn on\n\nwait:\n  refused if the fighter already waited this round or nobody living is left after it\n  otherwise move it to the end of the round and let the next fighter act",
+    "invariants": [
+      {
+        "id": "acting-fighter-is-alive",
+        "statement": "The fighter whose turn it is has never fallen."
+      },
+      {
+        "id": "nobody-acts-twice-in-a-round",
+        "statement": "In one round every fighter acts at most once, whatever happens in between."
+      },
+      {
+        "id": "same-input-same-order",
+        "statement": "The same scores always give the same order, ties included."
+      },
+      {
+        "id": "fight-always-ends",
+        "statement": "A fight ends when one team is left or when the round limit is reached, so it cannot run forever."
+      },
+      {
+        "id": "each-fighter-once-in-the-order",
+        "statement": "No fighter is in the order twice."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Two fighters with the same score",
+        "problem": "If the sort only looks at the score, equal fighters can swap places from one run to the next, depending on how the list happened to be arranged. The player sees an order that changes for no reason.",
+        "fix": "Tell your AI: break ties in a fixed way. Here the faster fighter goes first, and after that whoever joined the fight first."
+      },
+      {
+        "title": "Someone joins in the middle of a round",
+        "problem": "A reinforcement with a high score is put at the front of the list, so it either acts twice or pushes the current fighter aside and makes them act again.",
+        "fix": "Tell your AI: put the newcomer in by score, but if its place has already passed this round, it waits for the next round."
+      },
+      {
+        "title": "The acting fighter falls on their own turn",
+        "problem": "A poison or a trap can knock the acting fighter out. If the game removes them from the list, everyone behind them moves one place forward and the next fighter is skipped.",
+        "fix": "Tell your AI: keep fallen fighters in the list until the round is over and skip them, and pass the turn on at once if the acting fighter fell."
+      },
+      {
+        "title": "Waiting without end",
+        "problem": "If a fighter can wait as often as they like, two fighters can wait for each other forever, and the fight never moves on.",
+        "fix": "Tell your AI: allow one wait per fighter per round, and refuse it when nobody living is left to act after them."
+      },
+      {
+        "title": "A roll outside the range",
+        "problem": "A roll that is negative, huge or not a number lets a fighter act first every time or breaks the sort.",
+        "fix": "Tell your AI: hold every roll to a whole number between 0 and the highest roll, and count a broken roll as 0."
+      },
+      {
+        "title": "A fight nobody can win",
+        "problem": "Two sides that cannot hurt each other go through rounds without end.",
+        "fix": "Tell your AI: set a round limit and call the fight a draw when it is reached."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "higher-score-acts-first",
+        "given": "Five fighters with scores 10, 9, 8, 7 and 6",
+        "when": "The fight begins",
+        "then": "They act in the order 10, 9, 8, 7, 6"
+      },
+      {
+        "id": "tie-goes-to-the-faster",
+        "given": "Two fighters with the same score of 9, one with speed 8 and one with speed 5",
+        "when": "The fight begins",
+        "then": "The one with speed 8 acts first"
+      },
+      {
+        "id": "full-tie-goes-to-whoever-joined-first",
+        "given": "Three fighters with the same speed and the same roll",
+        "when": "The fight begins, twice",
+        "then": "They act in the order they joined, both times"
+      },
+      {
+        "id": "order-holds-for-the-whole-round",
+        "given": "A fight in round 1",
+        "when": "Every fighter ends their turn",
+        "then": "Everyone acted once in the starting order, and round 2 begins with the same order"
+      },
+      {
+        "id": "defeated-fighters-are-skipped",
+        "given": "A fight where the second fighter in the order has fallen",
+        "when": "The first fighter ends their turn",
+        "then": "The third fighter acts, and the fallen one is gone from the next round"
+      },
+      {
+        "id": "defeat-of-the-acting-fighter-passes-the-turn",
+        "given": "The first fighter in the order is acting",
+        "when": "They fall",
+        "then": "The second fighter acts at once and no one is skipped"
+      },
+      {
+        "id": "late-joiner-waits-for-the-next-round",
+        "given": "A round is under way and a newcomer's score is higher than the acting fighter's",
+        "when": "The newcomer joins",
+        "then": "The acting fighter stays, and the newcomer goes first in the next round"
+      },
+      {
+        "id": "waiting-moves-you-to-the-end",
+        "given": "The first fighter in the order is acting",
+        "when": "They wait",
+        "then": "The next fighter acts and the waiting one goes last in this round, then back to their score in the next"
+      },
+      {
+        "id": "cannot-wait-twice-in-a-round",
+        "given": "A fighter who has already waited is acting again",
+        "when": "They try to wait once more",
+        "then": "It is refused and they still have to act"
+      },
+      {
+        "id": "last-fighter-cannot-wait",
+        "given": "The last living fighter of the round is acting",
+        "when": "They try to wait",
+        "then": "It is refused"
+      },
+      {
+        "id": "one-team-left-ends-the-fight",
+        "given": "A fight between two teams",
+        "when": "The last fighter of one team falls",
+        "then": "The fight is over and the other team has won"
+      },
+      {
+        "id": "round-limit-ends-in-a-draw",
+        "given": "A fight with a limit of 3 rounds where nobody falls",
+        "when": "The third round ends",
+        "then": "The fight is over as a draw"
+      },
+      {
+        "id": "rolls-are-held-to-the-range",
+        "given": "A roll of 500, a roll of -500 and a roll that is not a number",
+        "when": "They are used",
+        "then": "They count as 6, 0 and 0"
+      },
+      {
+        "id": "reroll-each-round-reorders",
+        "given": "Rolling again each round is on and two fighters have the same speed",
+        "when": "A new round starts with new rolls",
+        "then": "The order follows the new rolls"
+      },
+      {
+        "id": "a-duplicate-or-broken-join-changes-nothing",
+        "given": "A fighter is already in the fight",
+        "when": "The same name joins again, or a fighter with a broken speed joins",
+        "then": "Nothing changes"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "before",
+        "name": "Before the fight",
+        "start": true
+      },
+      {
+        "id": "first",
+        "name": "First turn"
+      },
+      {
+        "id": "later",
+        "name": "Later turn"
+      },
+      {
+        "id": "over",
+        "name": "Fight over",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "before",
+        "to": "first",
+        "on": "fight begins"
+      },
+      {
+        "from": "before",
+        "to": "over",
+        "on": "only one team came"
+      },
+      {
+        "from": "first",
+        "to": "later",
+        "on": "turn ends or waits"
+      },
+      {
+        "from": "first",
+        "to": "over",
+        "on": "last enemy falls"
+      },
+      {
+        "from": "later",
+        "to": "first",
+        "on": "new round starts"
+      },
+      {
+        "from": "later",
+        "to": "over",
+        "on": "enemy falls or limit"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "turn-based-combat",
+        "order": "Sort the fighters first, then let each one act in that order.",
+        "note": "Turn-based combat decides what a turn can do. Initiative decides whose turn it is. Keep the order in one place and let the combat read from it."
+      },
+      {
+        "with": "action-points",
+        "order": "Hand out the points when the fighter's turn starts.",
+        "note": "A fighter who waits keeps the points for later in the round, so decide whether waiting costs some."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i add turn order to my game",
+      "a": "Paste this: Add turn order by initiative. Each fighter gets a score of its speed plus a roll from 0 to 6, the fighters act from the highest score to the lowest, ties go to the faster fighter and then to whoever joined first, and the order stays the same for the whole round. Skip fighters who have fallen."
+    },
+    {
+      "q": "should initiative be rolled every round or once",
+      "a": "Once is the safer start. The player can learn who comes next and plan around it. Rolling every round makes fights less predictable, but it is harder to read and to balance."
+    },
+    {
+      "q": "what happens when two fighters have the same initiative",
+      "a": "Decide it by a rule and write it down. Here the faster fighter goes first, and after that whoever joined the fight first. Never leave it to the order the list happens to be in."
+    },
+    {
+      "q": "can a new enemy join in the middle of a round",
+      "a": "Yes. Place it by its score, but if that place has already passed in this round, let it wait for the next round. Otherwise it acts out of turn or twice."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "turn-order-initiative"
+}

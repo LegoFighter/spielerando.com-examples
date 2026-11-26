@@ -1,0 +1,270 @@
+{
+  "format": "0.1",
+  "id": "gm:camera-dead-zone",
+  "slug": "camera-dead-zone",
+  "version": "0.1.0",
+  "name": "Camera Dead Zone",
+  "aliases": [
+    "Dead zone",
+    "Deadzone camera",
+    "Camera window"
+  ],
+  "category": "movement",
+  "summary": "A dead zone is a box in the middle of the view where the character can move without the camera following. Only a character that leaves the box moves the camera, and only by the part that sticks out. Near the screen edge the camera is held so the character can never leave the view.",
+  "spec": {
+    "purpose": "A camera glued to the character shakes with every step and makes small moves feel like earthquakes. A box in the middle lets the character move around calmly, such as fighting, aiming or jumping on the spot, and the world only scrolls when it needs to.",
+    "state": [
+      {
+        "name": "x",
+        "type": "number",
+        "description": "Where the camera is, sideways."
+      },
+      {
+        "name": "y",
+        "type": "number",
+        "description": "Where the camera is, up and down."
+      },
+      {
+        "name": "mode",
+        "type": "string",
+        "description": "Resting, following or pinned."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "deadHalfX",
+        "unit": "units",
+        "default": 2,
+        "min": 0,
+        "max": 4,
+        "why": "Half the width of the box. About an eighth of the screen width leaves room to move without the camera nagging. Zero follows every step."
+      },
+      {
+        "name": "deadHalfY",
+        "unit": "units",
+        "default": 1.2,
+        "min": 0,
+        "max": 4,
+        "why": "Half the height of the box. Smaller than the width, so small jumps do not bounce the screen up and down."
+      },
+      {
+        "name": "hardHalfX",
+        "unit": "units",
+        "default": 7,
+        "min": 5,
+        "max": 20,
+        "why": "How far from the camera the character can ever get, sideways. Put it a little inside the screen edge so the character is never cut off."
+      },
+      {
+        "name": "hardHalfY",
+        "unit": "units",
+        "default": 5,
+        "min": 5,
+        "max": 20,
+        "why": "The same up and down. It must stay larger than the box."
+      },
+      {
+        "name": "catchUp",
+        "unit": "1/s",
+        "default": 6,
+        "min": 0.5,
+        "max": 30,
+        "why": "How fast the camera closes the gap once the character is out of the box. Higher feels tight, lower feels floaty."
+      }
+    ],
+    "algorithm": "for each direction on its own, each tick:\n  gap = |character - camera|\n  if gap <= box half size: the camera stays where it is\n  otherwise:\n    excess = gap - box half size\n    move = excess * (1 - e^(-catchUp * dt))\n    if the excess left after the move is tiny: move = excess (stop on the edge of the box)\n    if the gap left is still bigger than the hard edge: move more, so the gap is exactly the hard edge\n    the camera moves that far towards the character\n\nmode:\n  pinned     if the hard edge had to pull the camera in either direction\n  following  if the character is still outside the box in either direction\n  resting    otherwise",
+    "invariants": [
+      {
+        "id": "inside-the-box-nothing-moves",
+        "statement": "While the character is inside the box, the camera does not move at all."
+      },
+      {
+        "id": "never-leaves-the-view",
+        "statement": "The character is never further from the camera than the hard edge, in either direction."
+      },
+      {
+        "id": "never-moves-away",
+        "statement": "The camera never moves away from the character."
+      },
+      {
+        "id": "catch-up-is-time-based",
+        "statement": "The camera closes the gap by the same share per second at any frame rate."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Moving by the whole gap",
+        "problem": "A camera that moves by the full distance to the character when it leaves the box jumps so the character sits in the middle. The dead zone has no effect at all.",
+        "fix": "Tell your AI: move the camera only by the part of the gap that sticks out of the box."
+      },
+      {
+        "title": "A fixed share per frame",
+        "problem": "Moving a fixed share of the way each frame makes the camera catch up at different speeds at different frame rates.",
+        "fix": "Tell your AI: use one minus e to the power of minus the rate times the time step."
+      },
+      {
+        "title": "Creeping for ever",
+        "problem": "A camera that always moves a share of the way never quite reaches the edge of the box. It keeps moving by a hair every frame, and the picture shimmers.",
+        "fix": "Tell your AI: when the rest is smaller than a tiny amount, move all of it and stop."
+      },
+      {
+        "title": "A fast character leaves the view",
+        "problem": "A smooth camera is slower than a fast character, such as a dash or a fall. The character runs off the screen before the camera catches up.",
+        "fix": "Tell your AI: add a hard edge. If the gap is larger than that, pull the camera in at once."
+      },
+      {
+        "title": "A jump to another place",
+        "problem": "After a respawn or a teleport the character is far away. The hard edge pulls the camera in one frame until the character is at the screen edge, and then it slides the rest, so the picture jumps and then drifts.",
+        "fix": "Tell your AI: for a real cut, place the camera on the character on purpose, instead of leaving it to the hard edge."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "inside-the-zone-the-camera-stays-still",
+        "given": "The character stays inside the box for two seconds",
+        "when": "It moves around there",
+        "then": "The camera does not move at all"
+      },
+      {
+        "id": "leaving-the-zone-moves-the-camera-only-by-the-excess",
+        "given": "The character stands 5 units from the camera and the box is 2 units wide on each side",
+        "when": "One tick passes",
+        "then": "The camera moves a share of the 3 units that stick out, not of the full 5, and only in that direction"
+      },
+      {
+        "id": "the-camera-settles-with-the-target-on-the-zone-edge",
+        "given": "The character stands still 5 units from the camera",
+        "when": "Three seconds pass",
+        "then": "The camera has stopped exactly 3 units from where it started, with the character on the edge of the box, and it does not move any more"
+      },
+      {
+        "id": "target-never-leaves-the-screen-edge",
+        "given": "The character runs away at 40 units per second",
+        "when": "You look at every tick",
+        "then": "It is never further from the camera than the hard edge"
+      },
+      {
+        "id": "far-jump-pins-the-target-to-the-edge",
+        "given": "The character appears 50 units away",
+        "when": "One tick passes",
+        "then": "The camera is exactly the hard edge away from the character, in both directions"
+      },
+      {
+        "id": "zero-zone-follows-every-move",
+        "given": "The box has size zero",
+        "when": "The character moves a tiny bit",
+        "then": "The camera follows and ends up on the character"
+      },
+      {
+        "id": "each-direction-works-on-its-own",
+        "given": "The character leaves the box only sideways, and then only up",
+        "when": "A second passes",
+        "then": "Only the camera's sideways position changes the first time and only its height the second time"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "resting",
+        "name": "At rest",
+        "start": true
+      },
+      {
+        "id": "following",
+        "name": "Following"
+      },
+      {
+        "id": "pinned",
+        "name": "Held at edge"
+      }
+    ],
+    "moves": [
+      {
+        "from": "resting",
+        "to": "following",
+        "on": "leaves the box"
+      },
+      {
+        "from": "following",
+        "to": "resting",
+        "on": "back in the box"
+      },
+      {
+        "from": "following",
+        "to": "pinned",
+        "on": "reaches the screen edge"
+      },
+      {
+        "from": "pinned",
+        "to": "following",
+        "on": "eases off the edge"
+      },
+      {
+        "from": "resting",
+        "to": "pinned",
+        "on": "jumps far away"
+      },
+      {
+        "from": "pinned",
+        "to": "resting",
+        "on": "jumps back inside"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "camera-look-ahead",
+        "order": "Add the look to the character's position first, then give the result to the dead zone.",
+        "note": "If the dead zone sees the bare position, it hides the look until the character leaves the box."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "room-camera",
+        "issue": "A room camera shows one fixed view per room. A box that lets the camera drift inside the room fights the fixed view.",
+        "resolution": "Use the dead zone in open levels and the room camera in room-based ones. If you mix them, use the dead zone inside one big room only."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add a dead zone to my camera",
+      "a": "Paste this: Add a camera dead zone: a box 4 units wide and 2.4 units high in the middle of the view. Inside it the camera does not move. Outside it, move the camera by a share of the part that sticks out, using one minus e to the power of minus 6 times the time step, and never let the character get further than 7 units sideways or 5 up and down."
+    },
+    {
+      "q": "what is a dead zone in a game camera",
+      "a": "A box around the middle of the screen in which the character can move without the camera following. The camera moves only when the character walks out of the box."
+    },
+    {
+      "q": "how big should a camera dead zone be",
+      "a": "Start with about an eighth of the screen width on each side, and make it lower than wide. If the camera feels sleepy, make it smaller. If the screen moves at every step, make it larger."
+    },
+    {
+      "q": "why does my camera shimmer when the character stands still",
+      "a": "The camera probably moves a share of the way and never stops. When what is left is tiny, move all of it and stop."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "camera-dead-zone"
+}

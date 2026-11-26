@@ -1,0 +1,360 @@
+{
+  "format": "0.1",
+  "id": "gm:block-and-guard",
+  "slug": "block-and-guard",
+  "version": "0.1.0",
+  "name": "Block and Guard",
+  "aliases": [
+    "Blocking",
+    "Guard",
+    "Parry",
+    "Shield block"
+  ],
+  "category": "combat",
+  "summary": "Block and guard lets a character hold up a guard that cuts down hits from the front. A hit in the first moments after raising it costs nothing, which is a parry. Each block drains a guard meter, and a hit the meter cannot pay for breaks the guard. A short wait after letting go stops free parries from tapping.",
+  "spec": {
+    "purpose": "Guarding gives the player a way to take a hit instead of avoiding it, and the parry rewards good timing. The meter and the break keep it from being a way to stand still forever.",
+    "state": [
+      {
+        "name": "phase",
+        "type": "string",
+        "description": "Where the guard is: open, parry, guard, lowering or broken."
+      },
+      {
+        "name": "t",
+        "type": "number",
+        "description": "Seconds since the guard went up. It only matters during the parry window."
+      },
+      {
+        "name": "timer",
+        "type": "number",
+        "description": "Time left in the wait after letting go, or in the break, in seconds."
+      },
+      {
+        "name": "meter",
+        "type": "number",
+        "description": "The guard meter, from zero to guardMeter."
+      },
+      {
+        "name": "needsRelease",
+        "type": "boolean",
+        "description": "The button was still held when a break ended, so it has to be let go once before the guard can go up again."
+      },
+      {
+        "name": "damage",
+        "type": "number",
+        "description": "What the last tick let through. Hand this to your health."
+      },
+      {
+        "name": "blockedCount, parriedCount, brokenCount",
+        "type": "number",
+        "description": "How many hits were blocked, parried and how often the guard broke."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "parryWindow",
+        "unit": "s",
+        "default": 0.15,
+        "min": 0.05,
+        "max": 0.4,
+        "why": "How long after raising the guard a hit from the front costs nothing. About a seventh of a second is tight enough to be a skill and wide enough to learn. Longer, and the player simply holds the button down and always parries."
+      },
+      {
+        "name": "guardReduction",
+        "unit": "",
+        "default": 0.8,
+        "min": 0.5,
+        "max": 1,
+        "why": "The share of a blocked hit that does not get through. Four fifths leaves a little chip damage, so a long guard still wears the player down. At 1 a block costs only meter."
+      },
+      {
+        "name": "guardMeter",
+        "unit": "units",
+        "default": 60,
+        "min": 20,
+        "max": 200,
+        "why": "How much the guard can take before it breaks. Sixty holds about three ordinary hits of twenty, so the player has to look for a gap instead of waiting behind the guard."
+      },
+      {
+        "name": "meterRegen",
+        "unit": "units/s",
+        "default": 15,
+        "min": 1,
+        "max": 100,
+        "why": "How fast the meter fills while the guard is down. Slow enough that a pause matters, fast enough that a good fight never ends with a meter stuck at empty."
+      },
+      {
+        "name": "breakTime",
+        "unit": "s",
+        "default": 1.2,
+        "min": 0.5,
+        "max": 3,
+        "why": "How long a broken guard leaves the character open. This is the price of letting the meter run out, so it should be long enough for the enemy to make use of it."
+      },
+      {
+        "name": "lowerTime",
+        "unit": "s",
+        "default": 0.3,
+        "min": 0,
+        "max": 1,
+        "why": "The wait after letting go before the guard can go up again. Without it the player taps the button over and over and gets a parry window every time."
+      }
+    ],
+    "algorithm": "each tick (decided from how the tick began):\n  hit = the size of the hit if it is above zero, else nothing\n\n  open:\n    meter refills; damage = hit        # a hit and a press in the same tick: the hit comes first\n    if held and not needsRelease: parry, t = 0\n    if not held: needsRelease = false\n  parry:\n    front hit: damage = 0, count a parry      # costs no meter\n    other hit: damage = hit\n    t += dt\n    if not held: lowering\n    else if t >= parryWindow: guard\n  guard:\n    front hit:\n      if meter < hit: damage = hit, meter = 0, broken        # the whole hit, not a share\n      else: meter -= hit, damage = hit * (1 - guardReduction)\n    other hit: damage = hit\n    if not held: lowering\n  lowering: damage = hit, meter refills, open when lowerTime has run out\n  broken: damage = hit, open when breakTime has run out, needsRelease = held",
+    "invariants": [
+      {
+        "id": "never-more-than-the-hit",
+        "statement": "A hit never does more than its own size, and never less than nothing."
+      },
+      {
+        "id": "meter-stays-in-range",
+        "statement": "The guard meter never goes below empty or above full."
+      },
+      {
+        "id": "break-only-when-short",
+        "statement": "The guard breaks only when a hit from the front is bigger than what is left in the meter, and then the whole hit goes through."
+      },
+      {
+        "id": "back-is-never-guarded",
+        "statement": "A hit from behind or the side always does its full size and never costs meter."
+      },
+      {
+        "id": "parry-is-free",
+        "statement": "A hit from the front inside the parry window does no damage and costs no meter."
+      },
+      {
+        "id": "no-parry-on-demand",
+        "statement": "Two parry windows never start closer together than the wait after letting go."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Tapping the button for free parries",
+        "problem": "If the parry window opens every time the button goes down, the player taps it again and again and parries everything without ever timing anything.",
+        "fix": "Tell your AI: after letting go, make the guard wait a short while before it can go up again, and open the parry window only when the guard goes up."
+      },
+      {
+        "title": "Guarding hits from behind",
+        "problem": "The guard stops a hit that came from behind the character, so turning around is never a risk and the guard has no direction.",
+        "fix": "Tell your AI: only count a hit as guarded when it comes from the side the character faces. Other hits go through in full and cost no meter."
+      },
+      {
+        "title": "A hit the meter cannot pay for",
+        "problem": "A big hit lands on a nearly empty meter. The game either blocks it for free and the meter goes below zero, or it takes only the part the meter could not pay, and the guard never really breaks.",
+        "fix": "Tell your AI: if the meter is smaller than the hit, let the whole hit through, empty the meter and break the guard. Never let the meter go below zero."
+      },
+      {
+        "title": "A press and a hit in the same moment",
+        "problem": "The hit and the press arrive in the same tick. If the game raises the guard first, the player is saved by a press that came too late to count.",
+        "fix": "Tell your AI: decide the tick from how it began. A hit that arrives while the guard is not up is a full hit, even if the press is in the same tick."
+      },
+      {
+        "title": "Holding the button through a break",
+        "problem": "The player keeps holding the button while the guard is broken. The moment the break is over the guard goes straight up again, with a parry window the player never asked for.",
+        "fix": "Tell your AI: after a break, wait for the button to be let go once before a new guard can start."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "guard-takes-the-reduced-damage",
+        "given": "Your guard is up and the meter is full",
+        "when": "A hit of 20 comes from the front",
+        "then": "Only 4 gets through and the meter drops by 20"
+      },
+      {
+        "id": "hit-from-behind-ignores-guard",
+        "given": "Your guard is up",
+        "when": "A hit of 20 comes from behind",
+        "then": "All 20 gets through and the meter does not change"
+      },
+      {
+        "id": "parry-takes-no-damage",
+        "given": "You have just raised the guard",
+        "when": "A hit of 40 comes from the front",
+        "then": "No damage gets through, the meter does not change and one parry is counted"
+      },
+      {
+        "id": "parry-window-ends",
+        "given": "The guard has been up for longer than the parry window",
+        "when": "A hit comes from the front",
+        "then": "It is blocked as normal, not parried"
+      },
+      {
+        "id": "hit-before-guard-goes-up-hurts-in-full",
+        "given": "The guard is down",
+        "when": "A hit arrives in the same moment as the button press",
+        "then": "The hit does its full damage and the guard goes up afterwards"
+      },
+      {
+        "id": "short-meter-breaks-the-guard",
+        "given": "Your guard is up with only 10 in the meter",
+        "when": "A hit of 20 comes from the front",
+        "then": "All 20 gets through, the meter is empty and the guard breaks"
+      },
+      {
+        "id": "meter-that-exactly-pays-does-not-break",
+        "given": "Your guard is up with exactly 20 in the meter",
+        "when": "A hit of 20 comes from the front",
+        "then": "It is blocked, the meter is empty and the guard holds until the next hit"
+      },
+      {
+        "id": "broken-guard-takes-full-hits-and-cannot-guard",
+        "given": "Your guard has just broken",
+        "when": "Another hit comes",
+        "then": "It does full damage and the guard is not counted as broken a second time"
+      },
+      {
+        "id": "holding-through-the-break-needs-a-new-press",
+        "given": "The button is held down all through a break",
+        "when": "The break ends",
+        "then": "The guard stays down until the button is let go and pressed again"
+      },
+      {
+        "id": "release-then-press-waits-for-the-delay",
+        "given": "You let go of the guard",
+        "when": "You press again straight away",
+        "then": "The guard only goes up once the short wait is over"
+      },
+      {
+        "id": "meter-refills-when-not-guarding",
+        "given": "The meter is low and the guard is down",
+        "when": "A second passes, and then many more",
+        "then": "The meter rises by the refill speed and stops at full"
+      },
+      {
+        "id": "zero-or-bad-hit-does-nothing",
+        "given": "Your guard is up",
+        "when": "A hit of zero, below zero or no number at all comes",
+        "then": "No damage gets through and the meter does not change"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "open",
+        "name": "Guard down",
+        "start": true
+      },
+      {
+        "id": "parry",
+        "name": "Parry window"
+      },
+      {
+        "id": "guard",
+        "name": "Guarding"
+      },
+      {
+        "id": "lowering",
+        "name": "Lowering"
+      },
+      {
+        "id": "broken",
+        "name": "Guard broken"
+      }
+    ],
+    "moves": [
+      {
+        "from": "open",
+        "to": "parry",
+        "on": "raises the guard"
+      },
+      {
+        "from": "parry",
+        "to": "guard",
+        "on": "window ends"
+      },
+      {
+        "from": "parry",
+        "to": "lowering",
+        "on": "lets go early"
+      },
+      {
+        "from": "guard",
+        "to": "lowering",
+        "on": "lets go"
+      },
+      {
+        "from": "guard",
+        "to": "broken",
+        "on": "meter too low"
+      },
+      {
+        "from": "lowering",
+        "to": "open",
+        "on": "wait is over"
+      },
+      {
+        "from": "broken",
+        "to": "open",
+        "on": "break wears off"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "health-and-damage",
+        "order": "Run the guard first, then pass what it lets through to the health.",
+        "note": "The guard only decides how much of a hit gets through. Health decides what that does, including the short protection after a hit."
+      },
+      {
+        "with": "stamina-system",
+        "order": "",
+        "note": "Some games pay for blocks from the stamina bar instead of a separate guard meter. That is one bar fewer to read, but running about and guarding then compete for the same points."
+      },
+      {
+        "with": "dodge-roll",
+        "order": "Let a roll cancel a guard that is up, but not a broken one.",
+        "note": "Guarding and rolling are two answers to the same attack. Give them different costs, so the player has a real reason to pick one."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "jump-buffering",
+        "issue": "A remembered press from earlier could raise the guard the instant the wait is over, and open a parry window the player did not time.",
+        "resolution": "Do not remember guard presses. The player holds the button, and the guard goes up when the wait is over."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add blocking with a parry",
+      "a": "Paste this: Add a guard: while the button is held, hits from the front are cut by four fifths and paid for from a guard meter. In the first fifth of a second after raising it, a front hit costs nothing. If the meter is too low for a hit, the hit goes through in full and the guard breaks. After letting go, make the guard wait a moment before it can go up again."
+    },
+    {
+      "q": "how long should a parry window be",
+      "a": "Start with about a seventh of a second. That is a little under ten frames at sixty a second, which a player can learn without it feeling like luck. If players never manage it, widen it a little. If everyone parries everything, shrink it."
+    },
+    {
+      "q": "why can the player parry everything by tapping the button",
+      "a": "Because the parry window opens every time the button goes down. Make the guard wait a short moment after letting go, so the window cannot open again straight away."
+    },
+    {
+      "q": "what happens when a hit is bigger than the guard meter",
+      "a": "The whole hit goes through, the meter empties and the guard breaks for a while. Do not block part of it. A half-broken guard is hard to read and feels unfair."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "block-and-guard"
+}

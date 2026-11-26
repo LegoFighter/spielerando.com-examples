@@ -1,0 +1,67 @@
+{
+  "slug": "storage-chest",
+  "name": "Storage Chest",
+  "model": {
+    "states": [
+      {
+        "id": "locked",
+        "name": "Locked",
+        "start": true
+      },
+      {
+        "id": "closed",
+        "name": "Closed"
+      },
+      {
+        "id": "open",
+        "name": "Open"
+      },
+      {
+        "id": "full",
+        "name": "Open and full"
+      }
+    ],
+    "moves": [
+      {
+        "from": "locked",
+        "to": "closed",
+        "on": "unlock with key"
+      },
+      {
+        "from": "closed",
+        "to": "locked",
+        "on": "lock with key"
+      },
+      {
+        "from": "closed",
+        "to": "open",
+        "on": "open it"
+      },
+      {
+        "from": "closed",
+        "to": "full",
+        "on": "open a full chest"
+      },
+      {
+        "from": "open",
+        "to": "closed",
+        "on": "close it"
+      },
+      {
+        "from": "open",
+        "to": "full",
+        "on": "last space filled"
+      },
+      {
+        "from": "full",
+        "to": "open",
+        "on": "something taken out"
+      },
+      {
+        "from": "full",
+        "to": "closed",
+        "on": "close it"
+      }
+    ]
+  }
+}

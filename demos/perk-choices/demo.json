@@ -1,0 +1,53 @@
+{
+  "slug": "perk-choices",
+  "name": "Perk Choices",
+  "model": {
+    "states": [
+      {
+        "id": "idle",
+        "name": "No choice open",
+        "start": true
+      },
+      {
+        "id": "choosing",
+        "name": "Hand shown"
+      },
+      {
+        "id": "waiting",
+        "name": "Choice waiting"
+      },
+      {
+        "id": "full",
+        "name": "Nothing left",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "idle",
+        "to": "choosing",
+        "on": "level up"
+      },
+      {
+        "from": "choosing",
+        "to": "idle",
+        "on": "pick or skip"
+      },
+      {
+        "from": "choosing",
+        "to": "waiting",
+        "on": "pick, more are owed"
+      },
+      {
+        "from": "choosing",
+        "to": "full",
+        "on": "last upgrade taken"
+      },
+      {
+        "from": "waiting",
+        "to": "choosing",
+        "on": "next hand opens"
+      }
+    ]
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "format": "0.1",
+  "id": "gm:sprint",
+  "slug": "sprint",
+  "version": "0.1.0",
+  "name": "Sprint",
+  "aliases": ["Run", "Dash run", "Hold to run"],
+  "category": "movement",
+  "summary": "Holding a button while moving makes the character run faster than it walks. Speed builds up and fades at set rates instead of jumping. The button does nothing without a direction, a wall or a tired body ends the sprint, and the sprint speed is a multiple of the walking speed so it is always faster.",
+  "spec": {
+    "purpose": "A sprint lets the player choose between careful and fast movement. It adds a second gear to the same controls, so the player decides when speed is worth it.",
+    "state": [
+      { "name": "phase", "type": "still | walk | sprint | slowing", "description": "Standing, moving at walking pace or below, sprinting, or running faster than a walk without sprinting, which means slowing down." },
+      { "name": "x", "type": "number", "description": "Position along the ground." },
+      { "name": "vx", "type": "number", "description": "Speed along the ground, positive to the right." }
+    ],
+    "parameters": [
+      { "name": "walkSpeed", "unit": "units/s", "default": 4, "min": 1, "max": 10, "why": "The speed of walking. About two body lengths per second reads as a calm walk." },
+      { "name": "sprintBoost", "unit": "", "default": 1.75, "min": 1.2, "max": 3, "why": "The sprint speed as a multiple of the walking speed, so the sprint is always faster. Below 1.5 players barely notice, above 2.5 the level can no longer keep up." },
+      { "name": "accel", "unit": "units/s²", "default": 24, "min": 6, "max": 80, "why": "How fast speed builds up. At this value a sprint from standing takes about 0.3 seconds, quick enough to feel direct and slow enough to feel like effort." },
+      { "name": "decel", "unit": "units/s²", "default": 30, "min": 6, "max": 100, "why": "How fast speed falls when the player lets go, slows or turns. A little above the build-up, so stopping feels firmer than starting." }
+    ],
+    "algorithm": "each tick:\n  if blocked: speed = 0, phase = still, return\n  if not grounded: keep speed and phase, move, return\n\n  sprinting = direction != 0 and sprintHeld and canSprint\n  target = direction * (sprintSpeed if sprinting else walkSpeed)\n  rate = decel if (direction == 0 or turning around or target is slower) else accel\n  speed moves toward target by rate * dt, never past it\n\n  phase = sprint if sprinting\n          still if speed == 0\n          slowing if speed is above walkSpeed\n          else walk\n\n  sprintSpeed = walkSpeed * sprintBoost",
+    "invariants": [
+      { "id": "never-faster-than-a-sprint", "statement": "The speed is never above the sprint speed, and never above the walking speed until a sprint has happened." },
+      { "id": "speed-changes-by-set-rates", "statement": "The speed never changes in one tick by more than the build-up or the slowing allows." },
+      { "id": "no-sprint-without-a-direction", "statement": "The character only sprints while the player holds a direction, holds the button and the game allows it." }
+    ],
+    "edgeCases": [
+      { "title": "The button pressed before moving", "problem": "A player who holds the sprint button and then pushes a direction gets walking speed, because the game only looked at the button at the moment it was pressed.", "fix": "Tell your AI: look at the button and the direction on every tick, so that holding the button first and moving second sprints as well." },
+      { "title": "Sprinting while standing still", "problem": "A sprint that counts as running with no direction wastes a stamina meter, plays the running animation on the spot or gives a burst on the first step.", "fix": "Tell your AI: the sprint button counts only together with a direction." },
+      { "title": "Speed that snaps back", "problem": "If letting go of the button drops the speed to walking at once, the character jerks to a stop in the middle of a run.", "fix": "Tell your AI: slow down at a set rate toward the walking speed instead of setting it." },
+      { "title": "Turning around at full speed", "problem": "If the speed flips its sign in one tick, a sprinting character reverses instantly and the sprint has no weight.", "fix": "Tell your AI: when the direction reverses, brake through zero at the slowing rate before building up the other way." },
+      { "title": "Sprinting into a wall", "problem": "The player runs against a wall holding the button, the character stands still but is still counted as sprinting, and a stamina meter keeps draining for nothing.", "fix": "Tell your AI: when the character is pushed against a wall, set the speed to zero and end the sprint." },
+      { "title": "Starting or stopping a sprint in the air", "problem": "A sprint started in the air gives speed from nowhere, and letting go in the air stops the character in mid-flight. Both break jumps.", "fix": "Tell your AI: in the air keep the speed and change nothing. The button counts again on landing." },
+      { "title": "A sprint that is not faster", "problem": "When the sprint speed and the walking speed are set separately, a change to one can leave the sprint slower than the walk.", "fix": "Tell your AI: define the sprint speed as the walking speed times a factor above one." }
+    ],
+    "conformance": [
+      { "id": "the-button-alone-does-nothing", "given": "Your character stands still and the player holds the sprint button with no direction", "when": "Half a second passes", "then": "The character still stands, at speed 0" },
+      { "id": "walking-reaches-the-walking-speed", "given": "Your character stands still", "when": "Hold right for one second", "then": "The speed is exactly 4" },
+      { "id": "sprinting-reaches-the-faster-speed", "given": "Your character stands still", "when": "Hold right and the sprint button for one second", "then": "The speed is exactly 7 and the character is sprinting" },
+      { "id": "speed-builds-up-instead-of-jumping", "given": "Your character stands still", "when": "Hold right and sprint for one tick", "then": "The speed is 0.4, not 7" },
+      { "id": "holding-the-button-before-moving-still-sprints", "given": "The player holds the sprint button for a third of a second with no direction", "when": "The player then pushes right", "then": "The character sprints at once" },
+      { "id": "letting-go-slows-down-gradually", "given": "Your character sprints at speed 7", "when": "Let go of the sprint button but keep walking", "then": "The speed falls to 6.5 in the first tick and settles at 4 in a few ticks" },
+      { "id": "turning-around-passes-through-standing-still", "given": "Your character sprints right at speed 7", "when": "Push left and keep sprinting", "then": "The speed is 6.5 in the first tick, passes through zero, and ends at 7 to the left" },
+      { "id": "a-wall-stops-the-sprint", "given": "Your character sprints at speed 7", "when": "It runs into a wall while the button is held", "then": "The speed is 0 and the sprint ends, and the next tick starts from 0.4" },
+      { "id": "a-tired-body-ends-the-sprint", "given": "Your character sprints at speed 7", "when": "The game stops allowing sprints, as when a meter runs out", "then": "The sprint ends and the speed falls to the walking speed of 4" },
+      { "id": "the-air-keeps-the-speed-and-the-phase", "given": "Your character sprints at speed 7 and jumps", "when": "The player lets go of the button and pushes the other way in the air", "then": "The speed stays 7 and nothing changes until landing" },
+      { "id": "a-sprint-is-always-faster-than-a-walk", "given": "The walking speed is 10 and the factor is at its lowest, 1.2", "when": "Sprint for five seconds", "then": "The speed ends at 12, above the walking speed" },
+      { "id": "landing-with-the-button-held-carries-on-sprinting", "given": "Your character sprints and jumps with the button held", "when": "It lands", "then": "It carries on sprinting at the same speed" }
+    ]
+  },
+  "model": {
+    "states": [
+      { "id": "still", "name": "Standing", "start": true },
+      { "id": "walk", "name": "Walking" },
+      { "id": "sprint", "name": "Sprinting" },
+      { "id": "slowing", "name": "Slowing down" }
+    ],
+    "moves": [
+      { "from": "still", "to": "walk", "on": "starts walking" },
+      { "from": "still", "to": "sprint", "on": "starts sprinting" },
+      { "from": "walk", "to": "still", "on": "comes to a stop" },
+      { "from": "walk", "to": "sprint", "on": "sprint pressed" },
+      { "from": "sprint", "to": "slowing", "on": "let go while fast" },
+      { "from": "sprint", "to": "walk", "on": "let go while slow" },
+      { "from": "sprint", "to": "still", "on": "wall or stops dead" },
+      { "from": "slowing", "to": "sprint", "on": "sprint again" },
+      { "from": "slowing", "to": "walk", "on": "slows to walk speed" },
+      { "from": "slowing", "to": "still", "on": "wall or stops dead" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "stamina-system", "order": "Ask the meter first, then pass its answer in as the game allowing a sprint.", "note": "Drain the meter only on ticks where the character really sprints, which this page's code reports as the sprint phase. A wall or standing still then costs nothing." },
+      { "with": "crouch-slide", "order": "", "note": "Start a slide from the sprint's speed. A sprint that ends in a slide keeps its speed, which is what makes the slide feel earned." },
+      { "with": "swimming", "order": "", "note": "Use the sprint only on dry ground. In water, the swimming speeds take over, and a held button should do nothing." },
+      { "with": "ladder-climbing", "order": "", "note": "End the sprint when the character grabs a ladder, and do not carry the speed onto it." }
+    ],
+    "conflictsWith": [
+      { "with": "coyote-time", "issue": "A sprint off a ledge with a late jump press carries a lot of speed, so the grace time makes the jump much longer than a standing one.", "resolution": "Allow the late jump, but plan gaps for the longest jump a sprint plus grace time can make." }
+    ],
+    "variants": []
+  },
+  "history": { "earliestDocumented": null, "timeline": [], "notes": "Where this mechanic comes from has not been researched yet." },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "what do i tell my ai to add a sprint", "a": "Paste this: Add a sprint. Holding the button while pushing a direction moves the character at the walking speed times 1.75, speed builds and fades at set rates instead of jumping, the button does nothing without a direction, and a wall, a tired body or leaving the ground ends or freezes it." },
+    { "q": "how much faster should sprinting be than walking", "a": "Start at about three quarters faster. Under 50 percent faster most players do not notice it, over 150 percent faster and levels have to be built around it." },
+    { "q": "should the sprint be a toggle or a hold", "a": "Hold is easier to learn and cannot get stuck on. If you add a toggle, end it on a stop or a wall, or the player is still sprinting when they do not expect it." },
+    { "q": "why does my character keep sprinting against a wall", "a": "The sprint is decided by the button, not by whether the character really moves. Set the speed to zero and end the sprint when the character is pushed against a wall." }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "sprint"
+}

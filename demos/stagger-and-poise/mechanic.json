@@ -1,0 +1,336 @@
+{
+  "format": "0.1",
+  "id": "gm:stagger-and-poise",
+  "slug": "stagger-and-poise",
+  "version": "0.1.0",
+  "name": "Stagger and Poise",
+  "aliases": [
+    "Poise",
+    "Stagger",
+    "Hit stun",
+    "Super armor",
+    "Stun meter"
+  ],
+  "category": "combat",
+  "summary": "Poise is a hidden bar that hits wear down. Small hits do not interrupt a character, but enough of them, or one heavy hit, break the bar and the character staggers for a set time. The bar waits after each hit before it refills, and a short brace after the stagger stops endless chains.",
+  "spec": {
+    "purpose": "Poise lets a big enemy shrug off light hits and a light enemy fall over at a touch. Heavy weapons then feel heavy, attacks need a choice of when to commit, and a fight has moments where the enemy is open.",
+    "state": [
+      {
+        "name": "poise",
+        "type": "number",
+        "description": "The bar, from zero to maxPoise. Zero is only reached on the tick it breaks."
+      },
+      {
+        "name": "delayLeft",
+        "type": "number",
+        "description": "Seconds before the bar starts to refill."
+      },
+      {
+        "name": "staggerLeft",
+        "type": "number",
+        "description": "Seconds of reeling left. Above zero means staggered."
+      },
+      {
+        "name": "braceLeft",
+        "type": "number",
+        "description": "Seconds left in which hits cannot wear the bar down."
+      },
+      {
+        "name": "broke",
+        "type": "boolean",
+        "description": "True on exactly the tick the stagger starts, for the animation and the sound."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "maxPoise",
+        "unit": "",
+        "default": 40,
+        "min": 10,
+        "max": 200,
+        "why": "How much the bar holds. Forty means about four light hits of ten or one heavy hit of forty. Pick it together with your hit strengths: it is only a number compared to them."
+      },
+      {
+        "name": "regenRate",
+        "unit": "1/s",
+        "default": 15,
+        "min": 1,
+        "max": 100,
+        "why": "How much poise comes back each second after the wait. Fifteen refills the whole bar in under three seconds, so a player who backs off gets a fresh enemy, and one who keeps hitting does not."
+      },
+      {
+        "name": "regenDelay",
+        "unit": "s",
+        "default": 2,
+        "min": 0.2,
+        "max": 10,
+        "why": "How long the bar waits after a hit before it refills. Two seconds rewards a flurry of hits, and shorter waits let the enemy recover while the player is still swinging."
+      },
+      {
+        "name": "staggerTime",
+        "unit": "s",
+        "default": 1.2,
+        "min": 0.3,
+        "max": 4,
+        "why": "How long a broken character reels. Long enough for the player to land one strong hit, short enough that it is not a free win. Under a third of a second the player cannot use it."
+      },
+      {
+        "name": "braceTime",
+        "unit": "s",
+        "default": 2,
+        "min": 0.1,
+        "max": 10,
+        "why": "How long after the stagger the character cannot be broken again. It must be above zero, or hits that arrive during the recovery chain the character into another stagger, again and again."
+      }
+    ],
+    "algorithm": "each tick:\n  if staggered:\n    staggerLeft = max(0, staggerLeft - dt)\n    if staggerLeft == 0: poise = maxPoise, braceLeft = braceTime\n  else if braced:\n    braceLeft = max(0, braceLeft - dt)\n  else if poise < maxPoise:\n    wait = min(delayLeft, dt); delayLeft -= wait\n    poise = min(maxPoise, poise + regenRate * (dt - wait))   # only the rest of the tick refills\n\n  if poiseDamage > 0 and not staggered and not braced:\n    poise = poise - poiseDamage, delayLeft = regenDelay\n    if poise <= 0: poise = 0, staggerLeft = staggerTime, broke = true",
+    "invariants": [
+      {
+        "id": "poise-stays-in-range",
+        "statement": "Poise never drops below zero and never goes above the maximum."
+      },
+      {
+        "id": "stagger-only-from-a-break",
+        "statement": "A stagger only starts on a tick in which a hit was strong enough for the poise that was left."
+      },
+      {
+        "id": "no-stagger-while-reeling-or-braced",
+        "statement": "Nothing starts a new stagger while the character reels or braces, and nothing makes a reel longer."
+      },
+      {
+        "id": "times-stay-within-limits",
+        "statement": "Reel and brace time left are never longer than the times you set."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Endless chains",
+        "problem": "Two fast attackers, or one fast weapon, hit the moment the stagger ends and break the bar again. The character never moves, and the player has no fun on either side.",
+        "fix": "Tell your AI: when a stagger ends, fill the bar and start a short brace in which hits cannot wear it down."
+      },
+      {
+        "title": "A hit on a staggered character",
+        "problem": "If hits on a reeling character wear the bar or add time, the reel gets longer with every hit, and a group of attackers can keep one character down for good.",
+        "fix": "Tell your AI: during a reel hits change nothing about poise or time."
+      },
+      {
+        "title": "The wait ends in the middle of a tick",
+        "problem": "If the whole tick refills the bar once the wait reaches zero, a long tick gives more poise back than the time since the wait ended.",
+        "fix": "Tell your AI: use up the wait first and refill only with the rest of the tick."
+      },
+      {
+        "title": "Refilling the bar when the stagger starts",
+        "problem": "The bar is full again the moment it breaks. The next hit during the reel then wears it down, and the character breaks a second time right after the first.",
+        "fix": "Tell your AI: keep the bar at zero during the reel and fill it when the reel ends."
+      },
+      {
+        "title": "A hit in the tick the reel ends",
+        "problem": "If the hit is checked before time passes, it lands on a character that is still reeling and does nothing. If time passes first without a brace, it breaks the fresh bar at once.",
+        "fix": "Tell your AI: let time pass first, and always start the brace in the tick the reel ends."
+      },
+      {
+        "title": "Strange hit strengths",
+        "problem": "A hit with a strength of zero, below zero or not a number can reset the wait, heal the bar or break it by accident.",
+        "fix": "Tell your AI: ignore any hit that is not a number above zero."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "small-hits-wear-poise-down",
+        "given": "Your character has a full bar of 40",
+        "when": "Three hits of 10 land",
+        "then": "The bar shows 10 and the character does not stagger"
+      },
+      {
+        "id": "poise-breaks-into-a-stagger",
+        "given": "Your character has 10 poise left",
+        "when": "A hit of 12 lands",
+        "then": "The character staggers for 1.2 seconds"
+      },
+      {
+        "id": "a-hit-equal-to-the-poise-left-breaks-it",
+        "given": "Your character has 10 poise left",
+        "when": "A hit of exactly 10 lands, and on a full bar a hit of exactly 40",
+        "then": "Both break the bar, while 39.5 on a full bar does not"
+      },
+      {
+        "id": "poise-comes-back-after-the-wait",
+        "given": "Your character was hit a moment ago and has 10 poise left",
+        "when": "Wait 1.9 seconds, then one more second",
+        "then": "Nothing comes back at first, then the bar fills at 15 a second until it is full"
+      },
+      {
+        "id": "a-hit-restarts-the-wait",
+        "given": "Your character was hit and has waited 1.5 seconds",
+        "when": "Another hit of 5 lands and 1.5 seconds pass",
+        "then": "The bar is still not refilling, the wait began again"
+      },
+      {
+        "id": "hits-on-a-staggered-character-change-nothing",
+        "given": "Your character is staggering",
+        "when": "A very strong hit lands",
+        "then": "The reel does not get longer and nothing else changes"
+      },
+      {
+        "id": "poise-is-full-after-a-stagger",
+        "given": "Your character is staggering",
+        "when": "The reel ends",
+        "then": "The bar is full again"
+      },
+      {
+        "id": "the-brace-after-a-reel-stops-a-chain",
+        "given": "Your character has just stopped staggering",
+        "when": "A huge hit lands at once, and another after the brace is over",
+        "then": "The first changes nothing, the second breaks the bar"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "steady",
+        "name": "Full poise",
+        "start": true
+      },
+      {
+        "id": "worn",
+        "name": "Worn down"
+      },
+      {
+        "id": "staggered",
+        "name": "Staggered"
+      },
+      {
+        "id": "braced",
+        "name": "Braced"
+      }
+    ],
+    "moves": [
+      {
+        "from": "steady",
+        "to": "steady",
+        "on": "no hit"
+      },
+      {
+        "from": "steady",
+        "to": "worn",
+        "on": "a hit wears the bar"
+      },
+      {
+        "from": "steady",
+        "to": "staggered",
+        "on": "one heavy hit breaks it"
+      },
+      {
+        "from": "worn",
+        "to": "worn",
+        "on": "wait or another hit"
+      },
+      {
+        "from": "worn",
+        "to": "steady",
+        "on": "bar is full again"
+      },
+      {
+        "from": "worn",
+        "to": "staggered",
+        "on": "the bar breaks"
+      },
+      {
+        "from": "staggered",
+        "to": "staggered",
+        "on": "reeling"
+      },
+      {
+        "from": "staggered",
+        "to": "braced",
+        "on": "reel ends"
+      },
+      {
+        "from": "braced",
+        "to": "braced",
+        "on": "hits do nothing"
+      },
+      {
+        "from": "braced",
+        "to": "steady",
+        "on": "brace ends"
+      },
+      {
+        "from": "braced",
+        "to": "worn",
+        "on": "brace ends, a hit lands"
+      },
+      {
+        "from": "braced",
+        "to": "staggered",
+        "on": "brace ends, hit breaks"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "health-and-damage",
+        "order": "Let damage take health first, and let poise decide only whether the target is interrupted.",
+        "note": "They are separate bars. A hit can take a lot of health and no poise, or the other way round."
+      },
+      {
+        "with": "knockback",
+        "order": "Start the push only when the poise breaks, or give a push to every hit and scale it.",
+        "note": "A stagger without a push looks stuck in place, a push without a stagger looks like sliding."
+      },
+      {
+        "with": "combo-system",
+        "order": "Let the combo chain run first, and send each hit of it to poise as its own hit.",
+        "note": "A finisher can carry extra poise damage, so a full chain ends with an opening."
+      },
+      {
+        "with": "invincibility-frames",
+        "order": "Run both. Protection decides if a hit counts, poise decides what a counted hit does to the target.",
+        "note": "A protected character takes no poise damage either, since the hit is ignored before poise looks at it."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how does poise work in games",
+      "a": "Every hit pushes on a hidden bar. Small hits leave the character acting, and when the bar is empty the character staggers and is open for a short time. The bar then waits and refills."
+    },
+    {
+      "q": "how do i stop stun lock in my game",
+      "a": "Give the character a short brace after every stagger in which it cannot be staggered again, and let hits on a staggering character change nothing, so the stagger never gets longer."
+    },
+    {
+      "q": "how long should a stagger last",
+      "a": "Start with about 1.2 seconds. Under a third of a second the player cannot use the opening, and over three seconds the fight feels already won."
+    },
+    {
+      "q": "what do i tell my ai to add poise and stagger",
+      "a": "Paste this: Add a poise bar of 40. Hits wear it down, and it waits 2 seconds before it refills at 15 a second. At zero the character staggers for 1.2 seconds. Hits during the stagger change nothing, and a 2 second brace after it blocks a new stagger."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "stagger-and-poise"
+}

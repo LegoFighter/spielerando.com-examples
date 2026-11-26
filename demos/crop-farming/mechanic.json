@@ -1,0 +1,386 @@
+{
+  "format": "0.1",
+  "id": "gm:crop-farming",
+  "slug": "crop-farming",
+  "version": "0.1.0",
+  "name": "Crop Farming",
+  "aliases": [
+    "Farming",
+    "Planting and harvesting",
+    "Garden plots",
+    "Crop growing"
+  ],
+  "category": "world",
+  "summary": "Crop farming lets the player plant a seed, water it and harvest it later. The crop grows only while the soil is wet, ripens after a set time, rots if left too long, and wilts if it stays dry. Time away is worked out fairly, so a long break gives the same result as playing through it.",
+  "spec": {
+    "purpose": "Farming gives the player a slow, caring loop with a reward at the end. Planting is a small bet on the future, watering is the attention it asks for, and harvest day is the payoff that brings the player back.",
+    "state": [
+      {
+        "name": "plot",
+        "type": "text",
+        "description": "What is in the soil: nothing, a growing crop, a ripe crop or a wilted one."
+      },
+      {
+        "name": "growth",
+        "type": "number",
+        "description": "Wet time the crop has grown so far, in seconds."
+      },
+      {
+        "name": "wetLeft",
+        "type": "number",
+        "description": "Time the soil will stay wet, in seconds. It runs down on an empty plot too."
+      },
+      {
+        "name": "dryFor",
+        "type": "number",
+        "description": "Time the growing crop has been dry, in seconds."
+      },
+      {
+        "name": "ripeFor",
+        "type": "number",
+        "description": "Time the crop has been ripe, in seconds."
+      },
+      {
+        "name": "planted",
+        "type": "boolean",
+        "description": "True on the tick a seed was planted. The game takes the seed from the player then."
+      },
+      {
+        "name": "harvested",
+        "type": "number",
+        "description": "What this tick's harvest gave. Above zero means a crop was picked."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "growTime",
+        "unit": "s",
+        "default": 120,
+        "min": 10,
+        "max": 3600,
+        "why": "How many seconds of wet soil a crop needs to ripen. Two minutes suits a quick first crop; longer crops should pay more."
+      },
+      {
+        "name": "wetTime",
+        "unit": "s",
+        "default": 90,
+        "min": 10,
+        "max": 600,
+        "why": "How long one watering keeps the soil wet. Shorter than the grow time, so the player has to come back and water more than once."
+      },
+      {
+        "name": "witherAfter",
+        "unit": "s",
+        "default": 60,
+        "min": 10,
+        "max": 600,
+        "why": "How long a growing crop may stay dry before it wilts. A forgiving window, so one missed watering is not the end. One watering starts the count over."
+      },
+      {
+        "name": "rotAfter",
+        "unit": "s",
+        "default": 180,
+        "min": 30,
+        "max": 3600,
+        "why": "How long a ripe crop may wait before it rots. Long enough that the player is not punished for a short break, short enough that the harvest matters."
+      },
+      {
+        "name": "harvestAmount",
+        "unit": "items",
+        "default": 3,
+        "min": 1,
+        "max": 20,
+        "why": "What one harvest gives. More than one, so that planting pays back more than the seed that went into it."
+      }
+    ],
+    "algorithm": "each tick, with time dt:\n  1. the action:\n       rain or water: wetLeft = wetTime\n       plant on an empty plot: growing, growth = 0, dryFor = 0, planted (it grows from the next tick)\n       harvest on a ripe crop: empty, harvested = harvestAmount\n       clear on a wilted crop: empty\n     (anything else does nothing)\n  2. time: wet = min(dt, wetLeft), dry = dt - wet, wetLeft = max(0, wetLeft - dt)\n  3. a growing crop:\n       need = growTime - growth\n       if wet >= need: ripe, ripeFor = dt - need (rots if that is >= rotAfter)\n       else: growth = growth + wet\n             dryFor = dry if wet > 0, else dryFor + dry\n             wilts if dryFor >= witherAfter\n  4. a ripe crop: ripeFor = ripeFor + dt, rots at rotAfter",
+    "invariants": [
+      {
+        "id": "grows-only-when-wet",
+        "statement": "A crop never grows while the soil is dry."
+      },
+      {
+        "id": "growth-in-range",
+        "statement": "Growth never goes below zero or past the grow time, and a ripe crop has grown exactly the grow time."
+      },
+      {
+        "id": "wilted-stays-wilted",
+        "statement": "A wilted or rotten crop never comes back, and only clearing the plot frees it."
+      },
+      {
+        "id": "harvest-whole",
+        "statement": "A harvest gives the full amount or nothing, and only from a ripe crop."
+      },
+      {
+        "id": "seed-taken-once",
+        "statement": "A seed is only used up when it really goes into an empty plot."
+      },
+      {
+        "id": "long-step-same-as-many",
+        "statement": "One long stretch of time gives the same result as the same time in many short steps, so time away is worked out fairly."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The player was away for hours",
+        "problem": "The game was closed, and on return it gives the crop no growth at all, or the whole time as growth although the soil dried out after a minute.",
+        "fix": "Tell your AI: when time has passed, split it. The first part is wet time, as long as the soil stayed wet, and the rest is dry time. Only the wet part grows the crop."
+      },
+      {
+        "title": "The crop ripens and rots in one long step",
+        "problem": "A long step covers both the end of growing and a long wait afterwards. If the game only checks 'is it ripe now', a crop that rotted long ago is shown as fresh.",
+        "fix": "Tell your AI: when the crop ripens inside a step, count the rest of the step as ripe time, and check for rot right away."
+      },
+      {
+        "title": "Watering before planting is wasted",
+        "problem": "The player waters bare soil and then plants. If the game forgets the wet soil, the player has to water a second time, and it feels like a bug.",
+        "fix": "Tell your AI: the wetness belongs to the soil, not to the crop. Let it run down on an empty plot, and keep it when a seed goes in or a crop is picked."
+      },
+      {
+        "title": "Planting on a busy plot eats the seed",
+        "problem": "The player presses plant on a plot that already has a crop. The game takes a seed out of the bag but plants nothing, or it replaces the crop that was growing.",
+        "fix": "Tell your AI: only plant in an empty plot, and only take the seed when the game reports that something was planted."
+      },
+      {
+        "title": "Picking too early destroys the crop",
+        "problem": "The harvest button works on any crop. A player who presses it on an unripe plant loses the plant and gets nothing.",
+        "fix": "Tell your AI: harvest does nothing unless the crop is ripe. Show the player that the crop is not ready yet."
+      },
+      {
+        "title": "One late watering is not forgiven",
+        "problem": "The dry time keeps counting up even after the player waters, so a crop that was dry for 50 seconds, then watered, wilts 10 seconds into its next dry spell.",
+        "fix": "Tell your AI: any wet time starts the dry count over from zero."
+      },
+      {
+        "title": "A seed that is planted in a long step ripens at once",
+        "problem": "The player plants as the game catches up on a long stretch of time. If that time counts for the new seed, it is ripe in the same moment it was planted.",
+        "fix": "Tell your AI: time that passes during the planting step does not count. The crop starts to grow on the next step."
+      },
+      {
+        "title": "Growth keeps running on dry soil",
+        "problem": "The game adds time to the growth every tick, wet or not. Watering then does nothing, and the crop ripens even when it is ignored.",
+        "fix": "Tell your AI: add to the growth only the wet part of each step."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "plant-on-empty-plot",
+        "given": "An empty plot",
+        "when": "the player plants a seed",
+        "then": "a crop is growing, and the game says a seed was used on that tick only"
+      },
+      {
+        "id": "planting-in-a-long-step-starts-at-zero",
+        "given": "A crop that needs 10 wet seconds, and a seed planted during a step of 500 seconds",
+        "when": "the step ends",
+        "then": "the crop is growing with 0 growth, not already ripe"
+      },
+      {
+        "id": "plant-on-busy-plot-does-nothing",
+        "given": "A crop that has grown for 50 seconds, and a wilted one",
+        "when": "the player tries to plant on each",
+        "then": "no seed is used and the 50-second crop keeps growing"
+      },
+      {
+        "id": "growth-only-while-wet",
+        "given": "A crop in soil watered once",
+        "when": "90 seconds pass, then 30 seconds more",
+        "then": "it has grown 90 seconds and the 30 dry ones added nothing"
+      },
+      {
+        "id": "water-before-planting-counts",
+        "given": "Bare soil that is watered",
+        "when": "10 seconds later a seed goes in, and then 10 more seconds pass",
+        "then": "the crop has already grown 10 seconds, since the planting tick itself gave it no time"
+      },
+      {
+        "id": "ripe-after-grow-time",
+        "given": "A crop in soil that stays wet",
+        "when": "it has had 120 seconds of wet soil",
+        "then": "it is ripe on the second that completes it, and not at 119"
+      },
+      {
+        "id": "dry-too-long-wilts",
+        "given": "A crop whose soil has just dried",
+        "when": "it stays dry for 59 seconds and then one more",
+        "then": "it is still growing at 59 and wilted at 60"
+      },
+      {
+        "id": "watering-in-time-saves-the-plant",
+        "given": "A crop that has been dry for 59 seconds",
+        "when": "the player waters it, and the soil dries again later",
+        "then": "the dry count starts again at 0, so it survives another 59 dry seconds"
+      },
+      {
+        "id": "harvest-ripe-gives-yield",
+        "given": "A ripe crop",
+        "when": "the player harvests",
+        "then": "3 items come out once and the plot is empty"
+      },
+      {
+        "id": "harvest-unripe-gives-nothing",
+        "given": "A crop that is not ripe, or a wilted one",
+        "when": "the player tries to harvest",
+        "then": "nothing is given and the crop is untouched"
+      },
+      {
+        "id": "ripe-left-too-long-rots",
+        "given": "A ripe crop that is not picked",
+        "when": "180 seconds pass",
+        "then": "it is fine at 179 and rotten at 180, and can no longer be harvested"
+      },
+      {
+        "id": "clear-wilted-plot",
+        "given": "A wilted crop",
+        "when": "the player clears the plot",
+        "then": "the plot is empty and its growth is 0"
+      },
+      {
+        "id": "clear-only-wilted",
+        "given": "A growing crop and a ripe one",
+        "when": "the player tries to clear each",
+        "then": "both stay as they are"
+      },
+      {
+        "id": "rain-waters",
+        "given": "A freshly planted crop",
+        "when": "it rains for 120 seconds",
+        "then": "it is ripe without any watering by the player"
+      },
+      {
+        "id": "long-gap-gives-same-result",
+        "given": "A crop in soil watered once, and the player away for 100 seconds",
+        "when": "the 100 seconds are worked out as one step or as 100 steps",
+        "then": "both give 90 seconds of growth and 10 seconds dry"
+      },
+      {
+        "id": "ripe-in-the-middle-of-a-long-gap",
+        "given": "A crop that needs 30 wet seconds, in soil watered once",
+        "when": "100 seconds pass in one step, and in another case 250",
+        "then": "after 100 it has been ripe for 70 seconds, and after 250 it has rotted"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "empty",
+        "name": "Bare soil",
+        "start": true
+      },
+      {
+        "id": "growing",
+        "name": "Growing"
+      },
+      {
+        "id": "ripe",
+        "name": "Ready to pick"
+      },
+      {
+        "id": "wilted",
+        "name": "Wilted"
+      }
+    ],
+    "moves": [
+      {
+        "from": "empty",
+        "to": "growing",
+        "on": "plants a seed"
+      },
+      {
+        "from": "growing",
+        "to": "ripe",
+        "on": "grown enough"
+      },
+      {
+        "from": "growing",
+        "to": "wilted",
+        "on": "dry for too long"
+      },
+      {
+        "from": "ripe",
+        "to": "empty",
+        "on": "harvested"
+      },
+      {
+        "from": "ripe",
+        "to": "wilted",
+        "on": "left for too long"
+      },
+      {
+        "from": "wilted",
+        "to": "empty",
+        "on": "cleared away"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "day-night-cycle",
+        "order": "Use the game clock for the time that passes, not the real clock.",
+        "note": "Growth can follow game days, or sleep can skip ahead. Pass the skipped time to the plot as one long step."
+      },
+      {
+        "with": "season-track",
+        "order": "Let the season change the grow time or decide which crops may be planted.",
+        "note": "Change the values when a season starts, never in the middle of a growing crop, so the crop does not jump."
+      },
+      {
+        "with": "inventory-system",
+        "order": "Take the seed only when the plot says something was planted, and add the harvest after the plot says so.",
+        "note": "Check for room in the bag before harvesting, or the crop is lost with nowhere to go."
+      },
+      {
+        "with": "idle-income",
+        "order": "Work out time away with the same long step as the farm.",
+        "note": "Both need fair offline time. Share the way you count time away so they cannot disagree."
+      },
+      {
+        "with": "hunger-and-thirst",
+        "order": "Let harvested food feed the character.",
+        "note": "Farming then answers hunger. Check that a patch of crops can feed the character before the bar runs out."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i add farming to my game",
+      "a": "Paste this: Add farming. A plot can be empty, growing, ripe or wilted. A seed goes only into an empty plot. A crop grows only while the soil is wet, and watering keeps it wet for 90 seconds. After 120 seconds of growth it is ripe, and picking it gives 3 items. Dry for 60 seconds wilts it, and waiting 180 seconds when ripe rots it."
+    },
+    {
+      "q": "how do i grow crops while the player is away",
+      "a": "Save the time when the player leaves. On return, take the time that has passed and give it to the plot as one long step. The plot works out how much of it was wet and how much was dry, so you never need to run every second."
+    },
+    {
+      "q": "should crops die if you forget them",
+      "a": "A gentle version works best: a crop that stays dry for a minute wilts, but one that waits ripe for a few minutes only rots. A hard penalty on a short break makes a calm game feel stressful."
+    },
+    {
+      "q": "why does my crop ripen even when i never water it",
+      "a": "The growth is added every tick, wet or not. Add only the part of each step in which the soil is wet."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "crop-farming"
+}

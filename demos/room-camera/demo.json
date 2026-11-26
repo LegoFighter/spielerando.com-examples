@@ -1,0 +1,48 @@
+{
+  "slug": "room-camera",
+  "name": "Room Camera",
+  "model": {
+    "states": [
+      {
+        "id": "settled",
+        "name": "Settled",
+        "start": true
+      },
+      {
+        "id": "sliding",
+        "name": "Sliding"
+      },
+      {
+        "id": "cutting",
+        "name": "Fading"
+      }
+    ],
+    "moves": [
+      {
+        "from": "settled",
+        "to": "sliding",
+        "on": "enters next room"
+      },
+      {
+        "from": "sliding",
+        "to": "settled",
+        "on": "slide is done"
+      },
+      {
+        "from": "settled",
+        "to": "cutting",
+        "on": "lands far away"
+      },
+      {
+        "from": "sliding",
+        "to": "cutting",
+        "on": "lands far away"
+      },
+      {
+        "from": "cutting",
+        "to": "settled",
+        "on": "fade is done"
+      }
+    ]
+  }
+}

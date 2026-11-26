@@ -1,0 +1,62 @@
+{
+  "slug": "weapon-switching",
+  "name": "Weapon Switching",
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Weapon ready",
+        "start": true
+      },
+      {
+        "id": "lowering",
+        "name": "Putting away"
+      },
+      {
+        "id": "raising",
+        "name": "Drawing"
+      },
+      {
+        "id": "bare",
+        "name": "Empty hands"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "lowering",
+        "on": "switch asked for"
+      },
+      {
+        "from": "lowering",
+        "to": "raising",
+        "on": "old weapon is away"
+      },
+      {
+        "from": "raising",
+        "to": "ready",
+        "on": "new weapon is drawn"
+      },
+      {
+        "from": "ready",
+        "to": "bare",
+        "on": "weapon is lost"
+      },
+      {
+        "from": "lowering",
+        "to": "bare",
+        "on": "target is lost"
+      },
+      {
+        "from": "raising",
+        "to": "bare",
+        "on": "weapon is lost"
+      },
+      {
+        "from": "bare",
+        "to": "raising",
+        "on": "a weapon is drawn"
+      }
+    ]
+  }
+}

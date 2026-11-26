@@ -1,0 +1,101 @@
+{
+  "format": "0.1",
+  "id": "gm:ladder-climbing",
+  "slug": "ladder-climbing",
+  "version": "0.1.0",
+  "name": "Ladder Climbing",
+  "aliases": ["Ladders", "Climbing", "Rope climbing"],
+  "category": "movement",
+  "summary": "On a ladder, gravity stops and the character moves up and down at a steady speed. Grab only when the player presses up or down, never just for touching it. Slide the character onto the middle, step off at both ends, and give a jump off the ladder a short wait before it can grab again.",
+  "spec": {
+    "purpose": "A ladder joins levels vertically without a jump. It must feel safe to grab, easy to leave, and never trap the character or catch it again by accident.",
+    "state": [
+      { "name": "phase", "type": "free | hanging | climbing | leaping", "description": "What the character is doing with the ladder. Leaping means it has just jumped off and cannot grab yet." },
+      { "name": "x, y", "type": "number", "description": "Where the game should put the body. On a ladder the code decides it. Otherwise it is where the body already was." },
+      { "name": "lockLeft", "type": "number", "description": "Time left before the ladder can be grabbed again after a jump off, in seconds." },
+      { "name": "launchVx, launchVy", "type": "number", "description": "The speed to give the body on the tick it jumps off. On every other tick it is 0." }
+    ],
+    "parameters": [
+      { "name": "climbSpeed", "unit": "units/s", "default": 3, "min": 1, "max": 8, "why": "How fast the character moves along the ladder. About half of walking speed: climbing should feel like effort but should not drag." },
+      { "name": "snapSpeed", "unit": "units/s", "default": 10, "min": 4, "max": 40, "why": "How fast the character slides onto the ladder's middle. Quick enough to be done in a few frames, slow enough that it does not look like a jump." },
+      { "name": "jumpOffSpeed", "unit": "units/s", "default": 5, "min": 2, "max": 12, "why": "The sideways push of a jump off. It must carry the character clear of the ladder's width." },
+      { "name": "jumpOffUp", "unit": "units/s", "default": 4, "min": 0, "max": 14, "why": "The upward push of a jump off. Lower than a ground jump, so leaving a ladder is a hop and not a leap." },
+      { "name": "regrabLock", "unit": "s", "default": 0.25, "min": 0.05, "max": 1, "why": "The wait after a jump off before the ladder can be grabbed again. It must be long enough for the character to move away, or the same key press catches the ladder at once." }
+    ],
+    "algorithm": "each tick:\n  lockLeft = max(0, lockLeft - dt)\n\n  leaping:\n    stay leaping until lockLeft is 0, then free\n\n  free:\n    grab only if there is a ladder and axis is up and y < top, or axis is down and y > bottom\n\n  hanging or climbing:\n    if the ladder is gone: free\n    if jump: leaping, launch = (sign(dir) * jumpOffSpeed, jumpOffUp), lockLeft = regrabLock\n\n  on the ladder:\n    x moves toward the ladder's middle by snapSpeed * dt, never past it\n    if axis == 0: hanging, y stays\n    y += axis * climbSpeed * dt\n    if y reaches the top going up, or the bottom going down: free, y = that end\n    else climbing",
+    "invariants": [
+      { "id": "stays-between-the-ends", "statement": "While on the ladder, the character is never above the top or below the bottom, and never farther from the middle than when it grabbed." },
+      { "id": "push-only-on-the-jump-tick", "statement": "The push of a jump off is given on the tick of the jump and never on another tick." },
+      { "id": "speed-does-not-depend-on-frames", "statement": "Climbing for one second covers the same distance at any frame rate." }
+    ],
+    "edgeCases": [
+      { "title": "Walking past a ladder", "problem": "If touching a ladder grabs it, a player who only walks past gets pulled onto it. This is the most common complaint about ladders.", "fix": "Tell your AI: grab only when the player presses up or down while touching the ladder, never from touching alone." },
+      { "title": "The ladder ends under the character's feet", "problem": "At the top the character hovers over the platform, climbs into it, or keeps climbing on nothing. At the bottom it sinks into the floor.", "fix": "Tell your AI: when the next step would pass the top or the bottom, let go and stand exactly at that end." },
+      { "title": "Climbing down from a platform", "problem": "At the top edge the ladder is under the character's feet. If the grab needs the character to be below the top, the player cannot climb down and has to jump.", "fix": "Tell your AI: when the character stands at the top, pressing down grabs the ladder. Pressing up there does not." },
+      { "title": "Jumping off and grabbing again", "problem": "The player jumps off and still holds up, so the ladder catches the character on the very next tick and the jump goes nowhere.", "fix": "Tell your AI: after a jump off, ignore the ladder for a short wait, long enough to get clear." },
+      { "title": "A sudden jump to the middle", "problem": "Moving the character onto the ladder's middle in one step makes it pop sideways, and on a wide ladder that looks like teleporting.", "fix": "Tell your AI: slide it toward the middle at a set speed, and stop exactly at the middle without passing it." },
+      { "title": "The ladder disappears", "problem": "A ladder that is removed, broken or left behind by a moving platform keeps the character in a climb with nothing to hold on to.", "fix": "Tell your AI: check every tick that the ladder is still there, and let go if it is not." }
+    ],
+    "conformance": [
+      { "id": "walking-past-a-ladder-does-not-grab", "given": "Your character walks along a ladder and presses nothing up or down", "when": "A tick passes", "then": "The character is not on the ladder" },
+      { "id": "pressing-up-next-to-a-ladder-grabs-it", "given": "Your character stands next to a ladder, 1 unit up", "when": "Press up", "then": "The character is on the ladder and has moved 0.05 up" },
+      { "id": "climbing-speed-is-steady", "given": "Your character is at the bottom of a ladder", "when": "Hold up for one second", "then": "The character has climbed 3 units" },
+      { "id": "climbing-speed-does-not-depend-on-the-frame-rate", "given": "Your character climbs for one second", "when": "Run it once at 30, once at 60 and once at 240 frames per second", "then": "It climbs 3 units every time" },
+      { "id": "grabbing-slides-onto-the-middle-without-overshooting", "given": "Your character is half a unit to the side of the ladder", "when": "Grab and keep climbing", "then": "It slides to the middle and stops exactly there, never past it" },
+      { "id": "letting-go-of-the-keys-hangs-in-place", "given": "Your character is climbing", "when": "Let go of up and down", "then": "It hangs where it is and does not fall" },
+      { "id": "climbing-past-the-top-steps-off-at-the-top", "given": "Your character is just below the top of the ladder", "when": "Hold up", "then": "It lets go and stands exactly at the top" },
+      { "id": "climbing-past-the-bottom-steps-off-at-the-bottom", "given": "Your character is just above the bottom of the ladder", "when": "Hold down", "then": "It lets go and stands exactly at the bottom" },
+      { "id": "pressing-down-at-the-top-climbs-down-onto-the-ladder", "given": "Your character stands at the top of a ladder", "when": "Press down", "then": "It grabs the ladder and starts climbing down" },
+      { "id": "pressing-toward-the-end-you-stand-at-does-not-grab", "given": "Your character stands at the bottom, or at the top", "when": "Press down at the bottom, or up at the top", "then": "It does not grab the ladder" },
+      { "id": "jumping-off-pushes-away-from-the-ladder", "given": "Your character is climbing", "when": "Jump while pressing left", "then": "It leaves the ladder with a push of 5 to the left and 4 up, and the grab wait starts" },
+      { "id": "jumping-without-a-direction-goes-straight-up", "given": "Your character hangs on the ladder", "when": "Jump without pressing a direction", "then": "It gets no sideways push and 4 up" },
+      { "id": "the-ladder-cannot-be-grabbed-again-at-once", "given": "Your character just jumped off and the player still holds up", "when": "Wait through the grab wait", "then": "It does not grab during the quarter second, and grabs on the next tick after" },
+      { "id": "a-vanished-ladder-lets-go", "given": "Your character is climbing", "when": "The ladder is gone", "then": "The character lets go" },
+      { "id": "a-jump-away-from-a-ladder-is-the-games-own-jump", "given": "Your character is on the ground next to a ladder", "when": "Press jump", "then": "This code gives no push, the game's own jump handles it" }
+    ]
+  },
+  "model": {
+    "states": [
+      { "id": "free", "name": "Off the ladder", "start": true },
+      { "id": "climbing", "name": "Climbing" },
+      { "id": "hanging", "name": "Hanging still" },
+      { "id": "leaping", "name": "Jumped off" }
+    ],
+    "moves": [
+      { "from": "free", "to": "climbing", "on": "presses up or down" },
+      { "from": "climbing", "to": "hanging", "on": "stops pressing" },
+      { "from": "hanging", "to": "climbing", "on": "presses up or down" },
+      { "from": "climbing", "to": "free", "on": "reaches an end" },
+      { "from": "hanging", "to": "free", "on": "ladder gone or end" },
+      { "from": "climbing", "to": "leaping", "on": "jumps off" },
+      { "from": "hanging", "to": "leaping", "on": "jumps off" },
+      { "from": "leaping", "to": "free", "on": "wait is over" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "coyote-time", "order": "", "note": "Do not start the grace time when the character steps off an end onto solid ground. It is on the ground. Do start it after stepping off the side." },
+      { "with": "stamina-system", "order": "Check the meter first, then climb.", "note": "If climbing costs stamina, hang still without cost and let the character slip down or let go when the meter is empty." }
+    ],
+    "conflictsWith": [
+      { "with": "jump-buffering", "issue": "A jump pressed just before grabbing a ladder is remembered and fires the moment the character lands somewhere, or jumps off the ladder it just grabbed.", "resolution": "Clear the remembered jump when the character grabs a ladder." }
+    ],
+    "variants": []
+  },
+  "history": { "earliestDocumented": null, "timeline": [], "notes": "Where this mechanic comes from has not been researched yet." },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "what do i tell my ai to add ladders", "a": "Paste this: Add ladders. The character grabs a ladder only when the player presses up or down next to it, slides to the middle, climbs at a steady speed without gravity, steps off at the top and bottom, and a jump off pushes away with a short wait before it can grab again." },
+    { "q": "why does my character grab every ladder it walks past", "a": "The grab starts from touching alone. Change it so the grab needs a press of up or down, and so a press toward the end the character is standing at does nothing." },
+    { "q": "how fast should climbing be", "a": "About half the walking speed. Faster makes ladders a cheap shortcut, and much slower makes players avoid them. Make it the same up and down unless you want climbing down to feel like a slide." },
+    { "q": "should a character be able to jump off a ladder", "a": "Yes, with a small push away and a short wait before it can grab again. A jump that goes straight up from the ladder is fine, but without the wait the character just catches the ladder again." }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "ladder-climbing"
+}

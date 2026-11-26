@@ -1,0 +1,427 @@
+{
+  "format": "0.1",
+  "id": "gm:coyote-time",
+  "slug": "coyote-time",
+  "version": "0.1.0",
+  "name": "Coyote Time",
+  "aliases": [
+    "Ledge forgiveness",
+    "Late jump",
+    "Ghost jump",
+    "Edge tolerance"
+  ],
+  "category": "movement",
+  "summary": "Coyote time lets the player still jump for a split second after running off a ledge. A late press then counts as a normal jump instead of doing nothing, so the game feels fair. Start at about 0.09 seconds: long enough to catch late presses, short enough not to feel like an extra jump.",
+  "spec": {
+    "purpose": "Players judge a ledge by eye and often press jump a moment too late. Without coyote time they fall and feel the game ignored them. With it, they get the jump they meant.",
+    "state": [
+      {
+        "name": "y",
+        "type": "number",
+        "description": "Height of the body, up is positive."
+      },
+      {
+        "name": "vy",
+        "type": "number",
+        "description": "Vertical speed, up is positive."
+      },
+      {
+        "name": "grounded",
+        "type": "boolean",
+        "description": "Standing on the ground at the end of the last tick."
+      },
+      {
+        "name": "coyoteLeft",
+        "type": "number",
+        "description": "Time left in the window, in seconds."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "coyoteTime",
+        "unit": "s",
+        "default": 0.09,
+        "min": 0,
+        "max": 0.3,
+        "why": "How long after leaving the ground a jump still works. Longer feels more forgiving, too long feels like an extra jump. Zero turns it off."
+      },
+      {
+        "name": "jumpSpeed",
+        "unit": "units/s",
+        "default": 12,
+        "min": 4,
+        "max": 30,
+        "why": "How hard the character pushes off. Together with gravity it sets how high the jump goes."
+      },
+      {
+        "name": "gravity",
+        "unit": "units/s²",
+        "default": 32,
+        "min": 5,
+        "max": 120,
+        "why": "How fast the character drops away from the ledge during that split second."
+      },
+      {
+        "name": "maxFallSpeed",
+        "unit": "units/s",
+        "default": 20,
+        "min": 5,
+        "max": 60,
+        "why": "The fastest the character can fall. It stops a fall from getting so fast that the character slips through the floor."
+      }
+    ],
+    "algorithm": "each tick:\n  supported = grounded and the floor is at or above the body\n  fire = jump pressed this tick and (supported or coyoteLeft > epsilon)\n\n  if supported and not fire:\n    stand on the floor, vy = 0\n  else:\n    if fire: vy = jumpSpeed\n    move by vy * dt\n    if moving down and at or below the floor: land, vy = 0\n    else: vy = max(vy - gravity * dt, -maxFallSpeed)\n\n  # where the body ended this tick, so a landing counts:\n  if on the ground: coyoteLeft = coyoteTime\n  else if fire: coyoteLeft = 0\n  else: coyoteLeft = max(0, coyoteLeft - dt)",
+    "invariants": [
+      {
+        "id": "one-jump-per-airtime",
+        "statement": "The player gets at most one jump before landing again, whether it came from the ground or from the extra moment after a ledge."
+      },
+      {
+        "id": "window-opens-by-leaving-the-ground",
+        "statement": "The extra moment only fills up again on the ground, and a landing counts, so a jump never gives it back."
+      },
+      {
+        "id": "fires-only-inside-the-window",
+        "statement": "In the air, a jump only works while time is left, so never later than the set time after leaving the ground."
+      },
+      {
+        "id": "timer-stays-in-range",
+        "statement": "The time left is never below zero and never above the set time."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The player can jump twice",
+        "problem": "The character jumps, and a second press in mid-air makes it jump again. The extra moment was still open after the first jump.",
+        "fix": "Tell your AI: end the extra moment as soon as a jump starts, and treat the character as in the air from then on."
+      },
+      {
+        "title": "The extra moment is sometimes a little longer",
+        "problem": "Computers do not add up small bits of time exactly. At some frame rates the extra moment can last one step longer.",
+        "fix": "Tell your AI: treat a tiny bit of time left as none, or count whole game steps at a fixed rate."
+      },
+      {
+        "title": "Being thrown is not walking off",
+        "problem": "A knockback or a launcher also lifts the character off the ground, and a surprise jump right after it can look like a bug.",
+        "fix": "Tell your AI: end the extra moment whenever anything other than walking takes the character off the ground."
+      },
+      {
+        "title": "The late press uses up the wrong jump",
+        "problem": "If your game also has an air jump, a late press uses up the air jump instead of counting as the normal jump.",
+        "fix": "Tell your AI: look at the extra moment before the air jump, so a late press counts as the ground jump."
+      },
+      {
+        "title": "Landing right at an edge",
+        "problem": "The character lands at the very edge of a platform and runs off the next moment. If the extra moment only fills up a step after the landing, it is still empty, and the late press does nothing.",
+        "fix": "Tell your AI: fill the extra moment on the step the character lands, not on the step after it."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "jump-on-the-ground",
+        "given": "Your character stands on the ground",
+        "when": "Press jump",
+        "then": "The character jumps"
+      },
+      {
+        "id": "late-press-still-jumps",
+        "given": "Your character runs off a ledge",
+        "when": "Press jump right after leaving the ledge, or at the very end of the extra moment",
+        "then": "The character still jumps"
+      },
+      {
+        "id": "press-after-the-window-does-nothing",
+        "given": "Your character runs off a ledge",
+        "when": "Wait until the extra moment is over, then press jump",
+        "then": "Nothing happens and the character keeps falling"
+      },
+      {
+        "id": "a-jump-closes-the-window",
+        "given": "Your character has just jumped from the ground",
+        "when": "Press jump again in mid-air",
+        "then": "The second press does nothing"
+      },
+      {
+        "id": "coyote-jump-closes-the-window",
+        "given": "Your character ran off a ledge and jumped in the extra moment",
+        "when": "Press jump again",
+        "then": "The second press does nothing"
+      },
+      {
+        "id": "landing-refills-the-window",
+        "given": "Your character lands after a jump",
+        "when": "Stay on the ground for a moment, then run off a ledge and press jump right after",
+        "then": "The late jump works again"
+      },
+      {
+        "id": "zero-window-turns-it-off",
+        "given": "Coyote time is set to zero",
+        "when": "Run off a ledge and press jump right after",
+        "then": "Nothing happens"
+      },
+      {
+        "id": "landing-at-an-edge-keeps-the-extra-moment",
+        "given": "Your character lands at the very edge of a platform",
+        "when": "It runs off the next moment and you press jump",
+        "then": "The late jump works"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "rising",
+        "name": "Rising"
+      },
+      {
+        "id": "grace",
+        "name": "Extra moment"
+      },
+      {
+        "id": "falling",
+        "name": "Falling"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "rising",
+        "on": "press"
+      },
+      {
+        "from": "ground",
+        "to": "grace",
+        "on": "walks off the edge"
+      },
+      {
+        "from": "grace",
+        "to": "rising",
+        "on": "press in time"
+      },
+      {
+        "from": "grace",
+        "to": "falling",
+        "on": "extra moment runs out"
+      },
+      {
+        "from": "grace",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "rising",
+        "to": "falling",
+        "on": "reaches the top"
+      },
+      {
+        "from": "falling",
+        "to": "falling",
+        "on": "late press does nothing"
+      },
+      {
+        "from": "falling",
+        "to": "ground",
+        "on": "lands"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "jump-buffering",
+        "order": "Make one jump decision that looks at both the remembered press and the extra moment, and clear both when the jump starts.",
+        "note": "Together they must never give a second jump."
+      },
+      {
+        "with": "variable-jump-height",
+        "order": "Start the jump first, then shorten it if the button was let go.",
+        "note": "A jump from the extra moment should be just as easy to shorten as one from the ground."
+      },
+      {
+        "with": "double-jump",
+        "order": "Let the extra moment go first, before the air jump.",
+        "note": "Otherwise a late press uses up the air jump."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 2009,
+      "work": "Canabalt (Adam Saltsman), Flash version, described in his article 'Tuning Canabalt'",
+      "note": "Saltsman's September 2010 write-up of the Flash version explains that collision areas are extended so a runner who leaves a building edge can still leap, and frames this as forgiveness for late presses. The game year comes from the survey's bibliography and from the article's mention of the game's birthday. This is a spatial version of the idea, not a timer. Saltsman does not use the name; Pichlmair and Johansen later present it as Coyote Time.",
+      "sources": [
+        {
+          "title": "Tuning Canabalt (Adam Saltsman, Game Developer/Gamasutra blog, 2010-09-29)",
+          "url": "https://www.gamedeveloper.com/design/tuning-canabalt",
+          "accessed": "2026-11-02"
+        },
+        {
+          "title": "Designing Game Feel. A Survey (Pichlmair and Johansen, arXiv 2011.09201, 2020-11-18)",
+          "url": "https://arxiv.org/pdf/2011.09201",
+          "accessed": "2026-11-02"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 2009,
+        "work": "Canabalt (Adam Saltsman), Flash version, described in his article 'Tuning Canabalt'",
+        "note": "Saltsman's September 2010 write-up of the Flash version explains that collision areas are extended so a runner who leaves a building edge can still leap, and frames this as forgiveness for late presses. The game year comes from the survey's bibliography and from the article's mention of the game's birthday. This is a spatial version of the idea, not a timer. Saltsman does not use the name; Pichlmair and Johansen later present it as Coyote Time.",
+        "sources": [
+          {
+            "title": "Tuning Canabalt (Adam Saltsman, Game Developer/Gamasutra blog, 2010-09-29)",
+            "url": "https://www.gamedeveloper.com/design/tuning-canabalt",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Designing Game Feel. A Survey (Pichlmair and Johansen, arXiv 2011.09201, 2020-11-18)",
+            "url": "https://arxiv.org/pdf/2011.09201",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2011,
+        "work": "Limbo (Playdead), as measured in Fasterholdt, Pichlmair and Holmgard (2016)",
+        "note": "A peer-reviewed study that recorded and measured play reports a short delay after running over an edge during which a jump still works. The authors call it an edge jump and link it to Venturelli's and Pignole's descriptions. The year is the one the paper cites for the game; other platform dates were not checked.",
+        "sources": [
+          {
+            "title": "You Say Jump, I Say How High? Operationalising the Game Feel of Jumping (Fasterholdt, Pichlmair, Holmgard, DiGRA/FDG 2016)",
+            "url": "https://dl.digra.org/index.php/dl/article/download/771/771",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2013,
+        "work": "Kyle Pulver, 'Platforming Ledge Forgiveness' (blog post)",
+        "note": "A developer post on this technique. The original page could not be opened, so its title and year come from the survey's bibliography, and Lisa Brown's 2017 tutorial confirms it covers ledge forgiveness. Its content was not read.",
+        "sources": [
+          {
+            "title": "Designing Game Feel. A Survey (bibliography entry 192)",
+            "url": "https://arxiv.org/pdf/2011.09201",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "GameMaker Platformer Jumping Tips (Lisa Brown, Game Developer, 2017-10-05)",
+            "url": "https://www.gamedeveloper.com/design/gamemaker-platformer-jumping-tips",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2014,
+        "work": "Yoann Pignole, 'Platformer controls: how to avoid limpness and rigidity feelings'; Mark Venturelli, 'Game Feel Tips I: The Ghost Jump'",
+        "note": "Two developer blog posts describe a timed grace period. Pignole (January) proposes a delay after falling from a platform, without giving it a name. Venturelli (August) gives it the name Ghost Jump, a label he presents as his own. Neither uses the word coyote.",
+        "sources": [
+          {
+            "title": "Platformer controls: how to avoid limpness and rigidity feelings (Yoann Pignole, Game Developer, 2014-01-03)",
+            "url": "https://www.gamedeveloper.com/design/platformer-controls-how-to-avoid-limpness-and-rigidity-feelings",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Game Feel Tips I: The Ghost Jump (Mark Venturelli, Game Developer, 2014-08-10)",
+            "url": "https://www.gamedeveloper.com/design/game-feel-tips-i-the-ghost-jump",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2017,
+        "work": "The term 'Coyote Time' in Jennifer Scheurle's Twitter conversation on hidden mechanics",
+        "note": "Earliest dated appearance of the name in a source opened here. WinFuture (5 September 2017), citing Polygon, reports developer Chevy Ray describing the trick by this name. Lisa Brown lists the name in October 2017 as one of several for the technique. Scheurle used it again in her GDC talk, covered in March 2018. This dates usage, not coinage.",
+        "sources": [
+          {
+            "title": "Entwickler plaudern aus dem Naehkaestchen: So wird bei Games getrickst (Witold Pryjda, WinFuture, 2017-09-05)",
+            "url": "https://winfuture.de/news,99406.html",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "GameMaker Platformer Jumping Tips (Lisa Brown, Game Developer, 2017-10-05)",
+            "url": "https://www.gamedeveloper.com/design/gamemaker-platformer-jumping-tips",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Appreciating the magic (and power) of hidden game mechanics (Alex Wawro, Game Developer, 2018-03-19)",
+            "url": "https://www.gamedeveloper.com/design/appreciating-the-magic-and-power-of-hidden-game-mechanics",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2020,
+        "work": "Celeste; Maddy Thorson's game-feel thread and essay 'Celeste & Forgiveness'",
+        "note": "Thorson lists Coyote Time as a Celeste technique in a thread reported on 13 March 2020, later expanded into an essay on the developer's site. Thorson says the techniques were not invented for Celeste. The survey published in November 2020 uses the name as the standard academic label.",
+        "sources": [
+          {
+            "title": "Celeste & Forgiveness (Maddy Thorson)",
+            "url": "https://maddymakesgames.com/articles/celeste_and_forgiveness/index.html",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Developers have been subtly cheating to help us win (Cory Taylor, Blizzard Watch, 2020-03-13)",
+            "url": "https://blizzardwatch.com/2020/03/13/celeste-developer-game-feel/",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Designing Game Feel. A Survey (Pichlmair and Johansen, arXiv 2011.09201, 2020-11-18)",
+            "url": "https://arxiv.org/pdf/2011.09201",
+            "accessed": "2026-11-02"
+          }
+        ]
+      }
+    ],
+    "notes": "Who coined the term is undocumented: no source opened here names a coiner or a date of coinage. The earliest dated appearance found is WinFuture on 5 September 2017, a German paraphrase saying Chevy Ray described a trick that is called Coyote Time. That wording suggests the name already existed, but it is a paraphrase, and Chevy Ray's own post could not be read. The same article cites a Polygon piece that could not be opened. Earlier use on Twitter, forums or in studios is plausible but could not be searched. Etymology: the Wile E. Coyote reference is given by WinFuture, Wawro and the Pichlmair and Johansen survey (and Wiktionary, whose entry has no dated quotations), but none of these explains who chose the name. Definition dispute: Canabalt's forgiveness is an extended collision area, while most later descriptions use a timer. The survey treats Canabalt as Coyote Time; a stricter reader could start at the 2014 timed descriptions, or at Pulver's 2013 post if its content proves to be timed. Earlier games probably did this without documentation: Venturelli calls the advice old, and Thorson disclaims invention, but neither names an earlier game. Scheurle named Rayman as a user of the technique without giving a version, so it is not dated here. Names found: ledge forgiveness, grace period jumping, ghost jump, coyote jump, edge jump, edge tolerance. Source strength: Saltsman, Pignole, Venturelli, Brown and Thorson are developers writing about their own or their field's practice; the two papers are academic; WinFuture is general tech press relaying Polygon. Limitation on the Limbo event: the same 2016 paper uses memory-inspection data for its Mario figures, but says Limbo was recorded and measured directly, so only the Limbo statement is used."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    },
+    {
+      "engine": "godot",
+      "file": "reference.gd",
+      "test": "reference_test.gd"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what is coyote time in games",
+      "a": "A split second after running off a ledge in which the jump still works. It makes up for presses that come a moment too late, so the game does not seem to ignore them."
+    },
+    {
+      "q": "how long should coyote time be",
+      "a": "Start at about 0.09 seconds, five to six frames at 60 frames per second. Go longer for fast or floaty movement and shorter for strict platforming. If players notice it as an extra jump, it is too long."
+    },
+    {
+      "q": "what do i tell my ai to add coyote time",
+      "a": "Paste this: Add coyote time: the player can still jump for 0.09 seconds after running off a ledge, that time ends as soon as a jump starts, and it only fills up again on the ground, from the moment of landing."
+    },
+    {
+      "q": "why can my character jump twice with coyote time",
+      "a": "The extra moment is probably still open after the jump. Tell your AI to end it the moment the jump starts and not to fill it up again until the character is back on the ground."
+    }
+  ],
+  "provenance": {
+    "method": "Written from the public design writing listed under history and from our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": [
+      {
+        "title": "Designing Game Feel. A Survey (Pichlmair and Johansen, 2020)",
+        "url": "https://arxiv.org/pdf/2011.09201",
+        "accessed": "2026-11-02"
+      }
+    ]
+  },
+  "demo": "coyote-time"
+}

@@ -1,0 +1,429 @@
+{
+  "format": "0.1",
+  "id": "gm:dialogue-system",
+  "slug": "dialogue-system",
+  "version": "0.1.0",
+  "name": "Dialogue System",
+  "aliases": [
+    "Dialogue tree",
+    "Branching dialogue",
+    "Conversation system",
+    "Dialogue graph"
+  ],
+  "category": "narrative",
+  "summary": "A dialogue system is a web of lines. Each line moves on to the next or offers the player answers, and an answer can depend on what the game remembers, change it, or appear only once. The big risk is a soft lock, a dead end where every answer is hidden, so check for one before release.",
+  "spec": {
+    "purpose": "Dialogue lets the player talk to the world, and what they say and do changes what comes next.",
+    "state": [
+      {
+        "name": "graph",
+        "type": "Graph",
+        "description": "The nodes and where the conversation starts. It does not change during play."
+      },
+      {
+        "name": "node",
+        "type": "string | null",
+        "description": "The current node, or null once the conversation has ended."
+      },
+      {
+        "name": "flags",
+        "type": "string[]",
+        "description": "What has been set so far."
+      },
+      {
+        "name": "taken",
+        "type": "string[]",
+        "description": "Ids of the once-only choices already taken."
+      },
+      {
+        "name": "history",
+        "type": "string[]",
+        "description": "The lines so far, oldest first."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "historyLimit",
+        "unit": "",
+        "default": 50,
+        "min": 1,
+        "max": 1000,
+        "why": "How many past lines the game keeps. More lets players look further back."
+      }
+    ],
+    "algorithm": "visible(choice):\n  not (once and already taken)\n  every flag in requires is set\n  no flag in forbids is set\n\nnext:\n  if the node offers choices: do nothing\n  go to node.next, or end if there is none\n\nchoose(id):\n  if id is not visible: do nothing\n  set the choice's flags, mark it taken if once-only\n  go to choice.next, or end if there is none\n\ngo to a node:\n  if it does not exist: stop with an error that names it\n\nvalidate(graph), once:\n  every target exists\n  every node can be reached from the start\n  every node with choices has one with no conditions\n  from every node, links and choices with no conditions lead to an end",
+    "invariants": [
+      {
+        "id": "only-offered-choices-count",
+        "statement": "An answer that is not on offer changes nothing."
+      },
+      {
+        "id": "valid-graph-never-sticks",
+        "statement": "In a conversation that passes the check, the player can always go on or the conversation has ended, whatever the game remembers."
+      },
+      {
+        "id": "flags-only-grow",
+        "statement": "During a conversation the game only ever adds to what it remembers."
+      },
+      {
+        "id": "once-means-once",
+        "statement": "An answer offered once is picked at most once."
+      },
+      {
+        "id": "the-end-is-the-end",
+        "statement": "After the conversation has ended, no action changes anything."
+      },
+      {
+        "id": "history-within-limit",
+        "statement": "The list of past lines never gets longer than its limit."
+      },
+      {
+        "id": "valid-graph-can-always-end",
+        "statement": "In a conversation that passes the check, the player can always reach an end, whatever the game remembers."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Every answer is hidden",
+        "problem": "If all the answers at a point have conditions, the player can be left with nothing to pick and no way out. This is a soft lock. It depends on what the game remembers, so it is easy to miss when you test.",
+        "fix": "Tell your AI to give every point with answers one that has no conditions, and to check that when the conversation loads."
+      },
+      {
+        "title": "An answer offered once is the only way out",
+        "problem": "An answer offered once that loops back leaves the point empty on the second visit.",
+        "fix": "Tell your AI that an answer offered once does not count as the way out, and to check for that when the conversation loads."
+      },
+      {
+        "title": "A line nobody can reach",
+        "problem": "Writers add a line and forget to link it, and it never appears.",
+        "fix": "Tell your AI to walk the conversation from the start when it loads and report what it did not reach."
+      },
+      {
+        "title": "A link to a line that is gone",
+        "problem": "After an edit, an answer leads to a line that no longer exists, and the game fails at the moment the player picks it.",
+        "fix": "Tell your AI to check every link when the conversation loads. If a broken link is ever followed, the game should stop with one clear message that names the missing line, whether the player picked an answer or just moved on."
+      },
+      {
+        "title": "A conversation that never ends",
+        "problem": "Every answer leads on, but they all lead back, so the player always has something to pick and can never leave. Nothing looks broken, which makes this easy to miss.",
+        "fix": "Tell your AI to check when the conversation loads that, from every line, links and answers with no conditions lead to an end."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "conversation-starts-at-the-start-node",
+        "given": "A conversation",
+        "when": "you start it",
+        "then": "it is at the opening line, and that line is in the list of past lines"
+      },
+      {
+        "id": "a-condition-hides-a-choice",
+        "given": "An answer that needs something the game remembers",
+        "when": "you reach it without that, then with it",
+        "then": "the answer is hidden, then on offer"
+      },
+      {
+        "id": "a-forbidding-flag-hides-a-choice",
+        "given": "An answer that something the game remembers rules out",
+        "when": "the game remembers that thing",
+        "then": "the answer is hidden"
+      },
+      {
+        "id": "a-hidden-choice-cannot-be-taken",
+        "given": "A hidden answer and one that does not exist",
+        "when": "you ask your AI to show you what happens if either is picked",
+        "then": "nothing changes"
+      },
+      {
+        "id": "taking-a-choice-sets-its-flags-and-moves-on",
+        "given": "An answer that makes the game remember something",
+        "when": "you pick it",
+        "then": "the game remembers it and the conversation moves to where the answer leads"
+      },
+      {
+        "id": "a-once-only-choice-goes-away",
+        "given": "An answer offered once that you have already picked",
+        "when": "you come back to that point",
+        "then": "it is no longer on offer"
+      },
+      {
+        "id": "next-does-nothing-while-choices-are-waiting",
+        "given": "A point with answers",
+        "when": "you try to move on without picking one",
+        "then": "nothing changes"
+      },
+      {
+        "id": "the-end-is-the-end",
+        "given": "A finished conversation",
+        "when": "you try any action",
+        "then": "nothing changes"
+      },
+      {
+        "id": "history-stays-within-its-limit",
+        "given": "A limit of 2 and a run of 3 lines",
+        "when": "the conversation runs",
+        "then": "the last 2 lines are kept"
+      },
+      {
+        "id": "validate-finds-soft-locks-and-bad-links",
+        "given": "Broken conversations: a soft lock, a bad link, a line with no way in and a missing start",
+        "when": "you ask your AI to show you what the conversation check says",
+        "then": "each problem is reported, and a conversation with no mistakes reports none"
+      },
+      {
+        "id": "validate-finds-a-conversation-that-never-ends",
+        "given": "A conversation where every answer leads back",
+        "when": "It loads",
+        "then": "The check reports that it can never end"
+      },
+      {
+        "id": "a-broken-link-stops-every-action-the-same-way",
+        "given": "A conversation nobody checked, with a link to a line that is gone",
+        "when": "The player follows it, by moving on or by picking an answer",
+        "then": "The game stops with the same clear message both ways"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "line",
+        "name": "Says a line",
+        "start": true
+      },
+      {
+        "id": "ended",
+        "name": "Ended",
+        "end": true
+      },
+      {
+        "id": "stuck",
+        "name": "Stuck",
+        "end": true
+      },
+      {
+        "id": "choices",
+        "name": "Waits for answer"
+      }
+    ],
+    "moves": [
+      {
+        "from": "line",
+        "to": "line",
+        "on": "next line"
+      },
+      {
+        "from": "line",
+        "to": "choices",
+        "on": "answers on offer"
+      },
+      {
+        "from": "line",
+        "to": "ended",
+        "on": "nothing follows"
+      },
+      {
+        "from": "line",
+        "to": "stuck",
+        "on": "every answer hidden"
+      },
+      {
+        "from": "choices",
+        "to": "line",
+        "on": "answer leads to a line"
+      },
+      {
+        "from": "choices",
+        "to": "choices",
+        "on": "answer, more answers"
+      },
+      {
+        "from": "choices",
+        "to": "ended",
+        "on": "answer ends the talk"
+      },
+      {
+        "from": "choices",
+        "to": "stuck",
+        "on": "every answer hidden"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 1982,
+      "work": "Deadline (Marc Blank, Infocom)",
+      "note": "A text mystery in which the player has to question suspects. The player types a character's name followed by a question or demand, or uses ASK and TELL about a topic. Jimmy Maher describes earlier games' conversation as passwords or a plain TALK TO command. This is the oldest game located here with a described conversation model; ELIZA (1966) is older but is not a game.",
+      "sources": [
+        {
+          "title": "Playing Deadline, Part 1 (Jimmy Maher, The Digital Antiquarian, 2012)",
+          "url": "https://www.filfre.net/2012/07/playing-deadline-part-1/",
+          "accessed": "2026-11-02"
+        },
+        {
+          "title": "Playing Deadline, Part 4 (Jimmy Maher, The Digital Antiquarian, 2012)",
+          "url": "https://www.filfre.net/2012/07/playing-deadline-part-4/",
+          "accessed": "2026-11-02"
+        },
+        {
+          "title": "Deadline (Jimmy Maher, The Digital Antiquarian, 2012)",
+          "url": "https://www.filfre.net/2012/07/deadline/",
+          "accessed": "2026-11-02"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 1966,
+        "work": "ELIZA (Joseph Weizenbaum), paper in Communications of the ACM 9(1)",
+        "note": "Precursor, not a game. A program that spots key words in typed input and builds a reply from rules attached to them. It is included as a precursor because game-writing histories, including Brent Ellison's, start with it.",
+        "sources": [
+          {
+            "title": "ELIZA: A Computer Program For the Study of Natural Language Communication Between Man And Machine (Joseph Weizenbaum, CACM, January 1966)",
+            "url": "https://web.stanford.edu/class/cs124/p36-weizenabaum.pdf",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Defining Dialogue Systems (Brent Ellison, Gamasutra/Game Developer, 2008)",
+            "url": "https://www.gamedeveloper.com/design/defining-dialogue-systems",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1982,
+        "work": "Deadline (Marc Blank, Infocom)",
+        "note": "A text mystery in which the player has to question suspects. The player types a character's name followed by a question or demand, or uses ASK and TELL about a topic. Jimmy Maher describes earlier games' conversation as passwords or a plain TALK TO command. This is the oldest game located here with a described conversation model; ELIZA (1966) is older but is not a game.",
+        "sources": [
+          {
+            "title": "Playing Deadline, Part 1 (Jimmy Maher, The Digital Antiquarian, 2012)",
+            "url": "https://www.filfre.net/2012/07/playing-deadline-part-1/",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Playing Deadline, Part 4 (Jimmy Maher, The Digital Antiquarian, 2012)",
+            "url": "https://www.filfre.net/2012/07/playing-deadline-part-4/",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Deadline (Jimmy Maher, The Digital Antiquarian, 2012)",
+            "url": "https://www.filfre.net/2012/07/deadline/",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1983,
+        "work": "Murder on the Zinderneuf (Jon Freeman and Paul Reiche III, Free Fall Associates; published by Electronic Arts)",
+        "note": "The manual has the player choose an approach to a suspect from a list that differs by detective, then choose whom to ask about. Suspects react differently to the role and approach. The player picks a manner and a topic, not lines of text. This is the oldest menu-based conversation located here. Reiche later reused the idea for Starflight.",
+        "sources": [
+          {
+            "title": "Atari Game Manual: Murder On The Zinderneuf, full text (Internet Archive)",
+            "url": "https://archive.org/stream/agm_Murder_On_The_Zinderneuf/Murder_On_The_Zinderneuf_djvu.txt",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Free Fall, Part 2: Murder on the Zinderneuf (Jimmy Maher, The Digital Antiquarian, 2013)",
+            "url": "https://www.filfre.net/?p=870",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Starflight (Jimmy Maher, The Digital Antiquarian, 2014)",
+            "url": "https://www.filfre.net/2014/10/starflight/",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1989,
+        "work": "Indiana Jones and the Last Crusade: The Graphic Adventure (Noah Falstein, Ron Gilbert, David Fox; Lucasfilm Games)",
+        "note": "The manual tells the player to choose what Indy says from phrases listed at the bottom of the screen, and warns that a poor choice can cause trouble. This is the earliest game located here where a primary source documents picking literal lines. Alexander Freed also lists Space Rogue (1989) as an example of a conversation tree, without describing it.",
+        "sources": [
+          {
+            "title": "Indiana Jones and the Last Crusade: The Graphic Adventure, manual (Lucasfilm Games, 1989; scan at mocagh.org)",
+            "url": "https://www.mocagh.org/lucasfilm/indycrusade-manual.pdf",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Branching Conversation Systems and the Working Writer, Part 1: Introduction (Alexander Freed, Game Developer, 2014)",
+            "url": "https://www.gamedeveloper.com/design/branching-conversation-systems-and-the-working-writer-part-1-introduction",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2005,
+        "work": "Facade (Michael Mateas and Andrew Stern)",
+        "note": "A research work and interactive drama in which the player types free dialogue at any time. Its authors state the aim of moving past branching narrative. It marks a line of work that treats conversation as an AI problem instead of an authored tree.",
+        "sources": [
+          {
+            "title": "Facade, authors' submission statement (Electronic Literature Collection, volume 2)",
+            "url": "https://www.collection.eliterature.org/2/works/stern_facade/submission.txt",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Defining Dialogue Systems (Brent Ellison, Gamasutra/Game Developer, 2008)",
+            "url": "https://www.gamedeveloper.com/design/defining-dialogue-systems",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2012,
+        "work": "AI-driven Dynamic Dialog through Fuzzy Pattern Matching (Elan Ruskin, Valve, GDC 2012)",
+        "note": "A developer talk on matching facts about the world against a database of lines, so characters choose what to say without a hand-written script for each case. Used in Left 4 Dead and other Valve games. Here the player does not pick lines at all, so it shows dialogue selection as a rules system.",
+        "sources": [
+          {
+            "title": "AI-driven Dynamic Dialog through Fuzzy Pattern Matching. Empower Your Writers! (GDC Vault)",
+            "url": "https://www.gdcvault.com/play/1015528/AI-driven-Dynamic-Dialog-through",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "GDC 2012 Talk on Dynamic Dialogue (Emily Short, 2012)",
+            "url": "https://emshort.blog/2012/03/16/gdc-2012-talk-on-dynamic-dialogue/",
+            "accessed": "2026-11-02"
+          }
+        ]
+      }
+    ],
+    "notes": "CHOICE OF EARLIEST POINT: The answer depends on the definition. Conversation program of any kind: ELIZA, 1966, not a game. Conversation model in a game: Deadline, 1982. Menu choice of how to talk: Murder on the Zinderneuf, 1983. Picking literal lines: Indiana Jones and the Last Crusade, 1989, on primary evidence. Deadline was chosen as the earliest documented point because this is a library of game mechanics. A true dialogue tree, with branching structure documented, is not shown by any primary source read here: the Indy manual documents choosing lines, not the structure behind them.\n\nSOURCE STRENGTH: Primary texts were read for ELIZA, the Zinderneuf manual, the Indy manual, the Facade statement and the GDC session page. The ELIZA and Indy quotes were read from page images of the PDFs. Deadline rests on Jimmy Maher, a strong secondary source. Maher's Deadline posts date development to late 1981 and early 1982 and discuss its reception in 1982, but no exact release date was opened. The Zinderneuf manual copy has no copyright year, so 1983 comes from Maher.\n\nCLAIMS OF 'FIRST', RECORDED AS THE SOURCES' OWN: Maher says Deadline is 'the first adventure game in which conversation plays a prominent role'. Wikipedia says the first computer dialogue system was in ELIZA, and that the earliest known dialogue tree is described in Borges's 1941 story 'The Garden of Forking Paths'. Both statements are uncited there, and a story is not a game, so the Borges claim is not used. Ellison starts his history with ELIZA.\n\nDISPUTE, PORTOPIA: Wikipedia says The Portopia Serial Murder Case (1983) has a conversation system with branching dialogue choices, citing Retro Gamer (2011), Beep (1987) and Official Xbox Magazine (2015), none of which could be read. Hardcore Gaming 101 says the microcomputer versions used a text parser, that the Famicom port used a verb menu, and does not describe branching dialogue. So the Wikipedia claim is not confirmed for 1983, and Portopia is left out of the timeline. If confirmed, it would matter for the same period as Zinderneuf.\n\nGAPS: (1) Alexander Freed writes that such systems were pioneered in the 1980s and asks readers for more pre-1990 examples; his earliest listed game is Space Rogue (1989). The pre-1989 record of line-picking dialogue remains thin, and earlier cases may exist. (2) Zork II had conversational constructions before Deadline, which Maher calls awkward; these were not examined. (3) The origin of the term 'dialogue tree' was not found. (4) Later branching games (Fallout, Planescape: Torment and others) are named by Freed and Ellison, but no developer source on their systems was opened. (5) The origin of Mass Effect's dialogue wheel could not be documented. Ellison classifies its conversations as hub-and-spokes, and the BioWare interview found could not be opened. (6) The academic paper from FDG 2009 found by search could not be opened, so the academic side rests on the Facade authors' statement.\n\nRELATED POINTS NOT IN THE TIMELINE: Ultima IV (1985, per Maher) used a keyword-based pseudo-parser. Starflight (1986, per Maher) used conversation postures taken from Zinderneuf. Ellison (2008) is a useful trade-press taxonomy of non-branching, branching, hub-and-spokes, parser-driven and systemic dialogue. Emily Short (2016) argues that naive branching handles order-free information badly."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do you make a dialogue system",
+      "a": "Store dialogue as data: each line has its text and either the next line or a list of answers. A small part of the game keeps track of where the conversation is and what it remembers, and offers only the answers whose conditions are met."
+    },
+    {
+      "q": "what do i tell my ai to add a dialogue system",
+      "a": "Paste this: Add a dialogue system stored as data, where answers can depend on what the game remembers, and check when it loads that every link exists, every line can be reached, every set of answers has one with no conditions, and every line has a way to the end."
+    },
+    {
+      "q": "what is a soft lock in dialogue",
+      "a": "A point where every answer is hidden, so the player can neither go on nor leave. Give every point with answers one without conditions, and check that when the conversation loads."
+    },
+    {
+      "q": "how do i remember what the player said",
+      "a": "Save a short named note when an answer is picked, and let later answers need it or rule it out. Keep the names plain, so writers can read them."
+    }
+  ],
+  "provenance": {
+    "method": "Written from the public design writing listed under history and from our own code and tests. The example conversation is our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "dialogue-system"
+}

@@ -1,0 +1,68 @@
+{
+  "slug": "ability-cooldowns",
+  "name": "Ability Cooldowns",
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "All ready",
+        "start": true
+      },
+      {
+        "id": "recharging",
+        "name": "Recharging"
+      },
+      {
+        "id": "empty",
+        "name": "No charge"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "ready",
+        "on": "nothing used"
+      },
+      {
+        "from": "ready",
+        "to": "recharging",
+        "on": "uses a charge"
+      },
+      {
+        "from": "ready",
+        "to": "empty",
+        "on": "uses the only charge"
+      },
+      {
+        "from": "recharging",
+        "to": "recharging",
+        "on": "recharge goes on"
+      },
+      {
+        "from": "recharging",
+        "to": "ready",
+        "on": "all charges back"
+      },
+      {
+        "from": "recharging",
+        "to": "empty",
+        "on": "uses the last charge"
+      },
+      {
+        "from": "empty",
+        "to": "empty",
+        "on": "waits"
+      },
+      {
+        "from": "empty",
+        "to": "recharging",
+        "on": "a charge is back"
+      },
+      {
+        "from": "empty",
+        "to": "ready",
+        "on": "the charge is back"
+      }
+    ]
+  }
+}

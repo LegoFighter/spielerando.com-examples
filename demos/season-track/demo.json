@@ -1,0 +1,58 @@
+{
+  "slug": "season-track",
+  "name": "Season Track",
+  "model": {
+    "states": [
+      {
+        "id": "running",
+        "name": "Season running",
+        "start": true
+      },
+      {
+        "id": "top",
+        "name": "Top reached"
+      },
+      {
+        "id": "claiming",
+        "name": "Claim window"
+      },
+      {
+        "id": "closed",
+        "name": "Closed",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "running",
+        "to": "top",
+        "on": "reaches the top tier"
+      },
+      {
+        "from": "running",
+        "to": "claiming",
+        "on": "season ends"
+      },
+      {
+        "from": "running",
+        "to": "closed",
+        "on": "window passes unseen"
+      },
+      {
+        "from": "top",
+        "to": "claiming",
+        "on": "season ends"
+      },
+      {
+        "from": "top",
+        "to": "closed",
+        "on": "window passes unseen"
+      },
+      {
+        "from": "claiming",
+        "to": "closed",
+        "on": "window ends"
+      }
+    ]
+  }
+}

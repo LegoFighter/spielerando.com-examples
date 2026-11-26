@@ -1,0 +1,329 @@
+{
+  "format": "0.1",
+  "id": "gm:idle-income",
+  "slug": "idle-income",
+  "version": "0.1.0",
+  "name": "Idle Income",
+  "aliases": [
+    "Offline earnings",
+    "Idle progress",
+    "Passive income",
+    "Away rewards"
+  ],
+  "category": "progression",
+  "summary": "Idle income keeps paying while the player is away. The game does not run in the background. When the player returns, it works out the time away, pays at a reduced rate up to a set limit, and shows what was earned. Upgrades raise the rate and cost more each time.",
+  "spec": {
+    "purpose": "Money that grows while the player sleeps gives them something to come back to, and each return feels like opening a small gift.",
+    "state": [
+      {
+        "name": "coins",
+        "type": "number",
+        "description": "What the player owns. It keeps its fractions, and only the display is rounded."
+      },
+      {
+        "name": "level",
+        "type": "number",
+        "description": "The upgrade level. The income per second is the level times incomePerLevel."
+      },
+      {
+        "name": "now",
+        "type": "number",
+        "description": "The last time the game saw, in seconds."
+      },
+      {
+        "name": "away",
+        "type": "boolean",
+        "description": "The player has left and not yet come back."
+      },
+      {
+        "name": "leftAt",
+        "type": "number",
+        "description": "The time the player left, in seconds."
+      },
+      {
+        "name": "capSeconds",
+        "type": "number",
+        "description": "The longest time away that pays, in seconds."
+      },
+      {
+        "name": "earned",
+        "type": "number",
+        "description": "What the last call added from income."
+      },
+      {
+        "name": "welcome",
+        "type": "number",
+        "description": "What the last return paid for the time away. Show it to the player."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "incomePerLevel",
+        "unit": "coins/s",
+        "default": 2,
+        "min": 0.1,
+        "max": 100,
+        "why": "What one upgrade level earns each second while playing. It sets the speed of the whole game, so change it first when the pace feels wrong."
+      },
+      {
+        "name": "offlineCapHours",
+        "unit": "h",
+        "default": 8,
+        "min": 0.5,
+        "max": 72,
+        "why": "The most time away that pays. Eight hours covers a night's sleep or a work day, and the player has a reason to return daily. Without a limit, one long break would pay out a whole game."
+      },
+      {
+        "name": "offlineEfficiency",
+        "unit": "x",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "why": "How much of the playing rate is paid while away. Under one, being there still pays better than leaving the game alone. At one, there is no reason to play."
+      },
+      {
+        "name": "liveGap",
+        "unit": "s",
+        "default": 5,
+        "min": 1,
+        "max": 60,
+        "why": "The longest gap between two updates that still counts as playing. A longer gap means the app was asleep, and it is paid like time away."
+      },
+      {
+        "name": "baseUpgradeCost",
+        "unit": "coins",
+        "default": 50,
+        "min": 1,
+        "max": 1000,
+        "why": "What the first upgrade costs. Cheap enough to buy within a minute, so the player learns the loop at once."
+      },
+      {
+        "name": "costGrowth",
+        "unit": "x",
+        "default": 1.25,
+        "min": 1.01,
+        "max": 2,
+        "why": "How many times more each further upgrade costs than the one before. It must stay above one, or upgrades would never get dearer and the game would run away. 1.25 makes the player wait a little longer each time."
+      }
+    ],
+    "algorithm": "rate(level) = level * incomePerLevel\nupgrade cost(level) = ceil(baseUpgradeCost * costGrowth^(level - 1)), but at least one coin more than the level before\npaid for a time away of s seconds:\n  rate * min(max(s, 0), capSeconds) * offlineEfficiency\n\nplay(now), while present:\n  gap = now - last time seen\n  if gap <= liveGap: earn rate * max(gap, 0)\n  else:              earn the away pay for the gap   // the app was asleep\n  last time seen = now\nleave(now): play(now) first, then away = true, leftAt = now\nreturn(now), while away: pay the away pay for (now - leftAt); away = false\nupgrade(now), while present: play(now) first at the old rate,\n  then if coins >= cost: coins = coins - cost, level = level + 1\na time that is not a finite number is ignored; a time before the last one counts as no time passed",
+    "invariants": [
+      {
+        "id": "away-pay-capped",
+        "statement": "Time away never pays more than the cap, however long the player stays away."
+      },
+      {
+        "id": "away-pays-less",
+        "statement": "Time away never pays more than the same time spent playing."
+      },
+      {
+        "id": "no-negative-time",
+        "statement": "Income is never negative, even when the clock jumps back."
+      },
+      {
+        "id": "coins-not-negative",
+        "statement": "The player never has less than zero coins, and an upgrade is paid in full or does not happen."
+      },
+      {
+        "id": "upgrade-costs-rise",
+        "statement": "Every upgrade costs more than the one before."
+      },
+      {
+        "id": "income-in-order",
+        "statement": "Time before an upgrade is paid at the old rate and time after it at the new one."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Counting ticks instead of time",
+        "problem": "The code adds income on every frame. When the app is closed, no frames run, so nothing is earned, or the phone slows the game down and income drops.",
+        "fix": "Tell your AI: pay by the time that passed between two moments, never by the number of frames or timer calls."
+      },
+      {
+        "title": "A month away pays a month",
+        "problem": "A player returns after 30 days and gets 30 days of income. The upgrades they wanted to save up for are all bought at once and the game is over.",
+        "fix": "Tell your AI: cap the time away that pays, and say the cap out loud on the return screen."
+      },
+      {
+        "title": "The device clock",
+        "problem": "A player moves the clock forward to get the cap in a minute, or back, and the code works out a negative time away and takes coins.",
+        "fix": "Tell your AI: a time before the last one pays nothing and takes nothing. For a game with real money or a ranking, take the time from your server."
+      },
+      {
+        "title": "The sleeping app",
+        "problem": "A phone freezes the app for an hour in the background, and no one told the game that the player left. When it wakes, it pays the whole hour at the full playing rate.",
+        "fix": "Tell your AI: when the gap between two updates is longer than a few seconds, pay it as time away."
+      },
+      {
+        "title": "The upgrade is paid backwards",
+        "problem": "The player buys an upgrade after a long wait, and the code uses the new level for the time that already passed, so the upgrade pays for itself at once.",
+        "fix": "Tell your AI: pay the time up to now first, and only then change the level."
+      },
+      {
+        "title": "Small income rounds away",
+        "problem": "Income of a hundredth of a coin per frame is rounded to zero on every frame, so a slow game earns nothing at all.",
+        "fix": "Tell your AI: keep the fractions in the stored number, and round only what the player sees."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "live-play-earns-full-rate",
+        "given": "A player at level 1, earning 2 coins a second",
+        "when": "the game updates after 4 seconds of play",
+        "then": "8 coins are added"
+      },
+      {
+        "id": "small-ticks-add-up",
+        "given": "A player at level 1",
+        "when": "600 updates of one sixtieth of a second go by",
+        "then": "the player has 20 coins, with nothing lost to rounding"
+      },
+      {
+        "id": "away-pays-the-reduced-rate",
+        "given": "A player leaves and returns one hour later",
+        "when": "the game works out the time away",
+        "then": "it pays 3,600 coins, which is half of the 7,200 playing would have paid"
+      },
+      {
+        "id": "away-stops-at-the-cap",
+        "given": "A player leaves and returns 20 hours later",
+        "when": "the game works out the time away",
+        "then": "it pays for 8 hours only, 28,800 coins, and exactly 8 hours pays the same"
+      },
+      {
+        "id": "sleeping-app-counts-as-away",
+        "given": "A player is playing and the app gets no update for 10 minutes",
+        "when": "the next update arrives",
+        "then": "the 600 seconds pay the away rate, 600 coins, and not the playing rate"
+      },
+      {
+        "id": "clock-going-back-pays-nothing",
+        "given": "A player at time 100",
+        "when": "the clock reads 40, or the player leaves and returns at an earlier time",
+        "then": "nothing is paid and no coins are taken"
+      },
+      {
+        "id": "upgrade-pays-old-time-first",
+        "given": "A player with 50 coins, 4 seconds after the last update",
+        "when": "they buy the first upgrade",
+        "then": "the 4 seconds pay 8 coins at the old rate, then 50 are spent, leaving 8 coins at level 2"
+      },
+      {
+        "id": "upgrade-too-dear-is-refused",
+        "given": "A player with 49 coins",
+        "when": "they try the first upgrade, which costs 50",
+        "then": "nothing is spent and the level stays"
+      },
+      {
+        "id": "upgrade-costs-grow",
+        "given": "The first upgrade costs 50 and each further one costs 1.25 times as much",
+        "when": "the costs of the next two are worked out",
+        "then": "they are 63 and 79, rounded up"
+      },
+      {
+        "id": "no-upgrade-while-away",
+        "given": "A player who has left",
+        "when": "an upgrade is asked for before they return",
+        "then": "nothing happens"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "present",
+        "name": "Playing",
+        "start": true
+      },
+      {
+        "id": "away",
+        "name": "Away"
+      },
+      {
+        "id": "full",
+        "name": "Cap reached"
+      }
+    ],
+    "moves": [
+      {
+        "from": "present",
+        "to": "away",
+        "on": "player leaves"
+      },
+      {
+        "from": "away",
+        "to": "present",
+        "on": "player returns"
+      },
+      {
+        "from": "away",
+        "to": "full",
+        "on": "cap time is reached"
+      },
+      {
+        "from": "full",
+        "to": "present",
+        "on": "returns, paid to the cap"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "currency-wallet",
+        "order": "Pay into the wallet after the away pay is worked out.",
+        "note": "The wallet owns the balance and its limits. Show the away pay on the return screen before adding it, so the player sees where it came from."
+      },
+      {
+        "with": "shop-buy-and-sell",
+        "order": "Work out the income to now before any purchase.",
+        "note": "Every purchase that changes the income rate follows the same rule as the upgrade here: pay the past at the old rate first."
+      },
+      {
+        "with": "daily-rewards",
+        "order": "Show the away pay first, then the daily reward.",
+        "note": "Both greet a returning player. Put them on one return screen so the player is not met by two pop-ups in a row."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do idle games earn while the app is closed",
+      "a": "They do not run. When the player comes back, the game compares the time now with the time they left, and pays the income for that time in one go."
+    },
+    {
+      "q": "how long should offline earnings last",
+      "a": "Start with a cap of eight hours at half the playing rate. That pays for a night away and still makes playing worth more than waiting."
+    },
+    {
+      "q": "how do i stop players cheating idle income with the clock",
+      "a": "Ignore a time before the last one seen and cap the time away. If it matters for money or a ranking, ask your server for the time and do not trust the device."
+    },
+    {
+      "q": "what do i tell my ai to add idle income",
+      "a": "Paste this: Add idle income. Save the time the player left. On return, pay half the playing rate for the time away, capped at 8 hours, and show the amount. Treat a long gap between two updates as time away, never pay a negative time, and pay the time up to now before any upgrade changes the rate."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "idle-income"
+}

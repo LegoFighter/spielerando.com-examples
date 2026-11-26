@@ -1,0 +1,385 @@
+{
+  "format": "0.1",
+  "id": "gm:grid-building-placement",
+  "slug": "grid-building-placement",
+  "version": "0.1.0",
+  "name": "Grid Building Placement",
+  "aliases": [
+    "Building on a grid",
+    "Placement preview",
+    "Snap to grid building",
+    "Base building grid"
+  ],
+  "category": "world",
+  "summary": "Grid building placement lets the player pick a building, see a preview that follows the cursor and snaps to the grid, and put it down where it fits. The preview turns red outside the grid, over something else, or when coins run short. A building lands whole or not at all.",
+  "spec": {
+    "purpose": "Placement turns a click into a choice about space: where to put the farm, how to leave room to walk, what to squeeze in. The preview tells the player the answer before they commit.",
+    "state": [
+      {
+        "name": "cells",
+        "type": "list",
+        "description": "The grid, row by row. 0 is free, 1 is ground that cannot be built on, and 2 or more is a building's number."
+      },
+      {
+        "name": "coins",
+        "type": "number",
+        "description": "What the player can spend."
+      },
+      {
+        "name": "selected",
+        "type": "object",
+        "description": "The building picked, as a width and a height in cells, or nothing."
+      },
+      {
+        "name": "turned",
+        "type": "boolean",
+        "description": "The pick is turned a quarter, so its width and height swap."
+      },
+      {
+        "name": "ghost",
+        "type": "object",
+        "description": "The preview: its top left cell, its size, whether it may be placed, why not, and its price."
+      },
+      {
+        "name": "nextId",
+        "type": "number",
+        "description": "The number the next building gets."
+      },
+      {
+        "name": "paid",
+        "type": "object",
+        "description": "What each building on the grid cost, by its number. It is what a refund is worked out from."
+      },
+      {
+        "name": "event",
+        "type": "string",
+        "description": "What the last step did: none, placed, removed or refused. Use it for the sound."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "gridWidth",
+        "unit": "cells",
+        "default": 12,
+        "min": 4,
+        "max": 64,
+        "why": "How many cells across the building area is."
+      },
+      {
+        "name": "gridHeight",
+        "unit": "cells",
+        "default": 8,
+        "min": 4,
+        "max": 64,
+        "why": "How many cells down the building area is."
+      },
+      {
+        "name": "cellSize",
+        "unit": "units",
+        "default": 32,
+        "min": 8,
+        "max": 128,
+        "why": "How big one cell is on screen, in the same units as the cursor. It decides how finely the cursor can aim."
+      },
+      {
+        "name": "costPerCell",
+        "unit": "coins",
+        "default": 10,
+        "min": 0,
+        "max": 100,
+        "why": "What each cell of a building costs, so a big building costs more than a small one. The total is rounded to a whole number of coins."
+      },
+      {
+        "name": "refund",
+        "unit": "",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "why": "The share of the price paid that comes back when a building is taken down. At 1 it is free to change your mind. Lower makes placing a real decision."
+      },
+      {
+        "name": "startCoins",
+        "unit": "coins",
+        "default": 200,
+        "min": 0,
+        "max": 10000,
+        "why": "What the player has at the start. With the cost per cell it sets how many small buildings fit before the money runs out."
+      }
+    ],
+    "algorithm": "each step:\n  cancel puts the pick away; a pick of whole sizes replaces it; rotate swaps width and height\n\n  w, h = the picked size, swapped if turned\n  x = floor(cursorX / cellSize - w / 2 + 0.5)       # centred on the cursor, floor never trunc\n  y = floor(cursorY / cellSize - h / 2 + 0.5)\n\n  check(x, y, w, h):\n    if any cell is outside the grid: no, outside\n    if any cell is not free (0): no, overlap\n    if price > coins: no, poor\n    else yes\n\n  if place and the check says yes:\n    write the building's number into every one of the w * h cells\n    coins -= price, paid[number] = price\n  else if place: refused, change nothing\n  else if remove and nothing is picked and a building lies under the cursor:\n    free every cell of that building, coins += floor(paid * refund)\n\n  the preview is worked out again from the new state, with the same check",
+    "invariants": [
+      {
+        "id": "buildings-stay-whole",
+        "statement": "A building always fills exactly as many cells as its size says, all inside the grid, and no cell ever holds two buildings."
+      },
+      {
+        "id": "never-in-debt",
+        "statement": "The player never has fewer than zero coins."
+      },
+      {
+        "id": "refused-changes-nothing",
+        "statement": "A placement that is refused changes neither the grid nor the money."
+      },
+      {
+        "id": "preview-and-placement-agree",
+        "statement": "A building is placed exactly when the preview says it may be, because both use the same check."
+      },
+      {
+        "id": "refund-within-price",
+        "statement": "A refund is never more than the building cost."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The building lands half a cell off",
+        "problem": "The code rounds the cursor to the nearest cell and then draws the building from its corner. A building two cells wide sits next to the cursor instead of under it, and the preview jumps around when the cursor moves.",
+        "fix": "Tell your AI: centre the building on the cursor. An odd width sits on the cell under the cursor, an even width on the nearest grid line. In maths: floor of the cursor in cells, minus half the width, plus a half."
+      },
+      {
+        "title": "Left of the grid counts as the first cell",
+        "problem": "The cursor is just left of the grid, at minus 0.4 cells. The code cuts off the fraction instead of rounding down, gets cell 0 and shows a green preview inside the grid.",
+        "fix": "Tell your AI: always round down, never cut off the fraction, so the area left of or above the grid is cell minus one and the preview is outside."
+      },
+      {
+        "title": "Only one cell is checked",
+        "problem": "The check looks at the cell under the cursor and not at the whole footprint. A large building is placed half on top of a rock or hangs over the edge of the grid.",
+        "fix": "Tell your AI: check every cell of the footprint, and say outside the grid before over something."
+      },
+      {
+        "title": "Half a building is placed",
+        "problem": "The code writes the building cell by cell and finds the overlap partway through. Half of the building is on the grid, the money is gone or not, and the player cannot remove the leftover cells.",
+        "fix": "Tell your AI: check all cells first and write them all afterwards. A refused placement changes nothing."
+      },
+      {
+        "title": "The preview says yes and the click says no",
+        "problem": "The preview and the placement use two different checks, written at different times. The player sees green, clicks, and nothing happens, or the other way round.",
+        "fix": "Tell your AI: use one function for both, and work the preview out again after every change, including right after placing."
+      },
+      {
+        "title": "Taking down a building frees one cell",
+        "problem": "The player clicks a building to remove it. The code clears only the cell that was clicked, and the rest of the building stays as an invisible block with no way to remove it.",
+        "fix": "Tell your AI: give each building a number, and free every cell with that number. Never let the player remove bare ground."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "snaps-to-the-cell-under-the-cursor",
+        "given": "A preview of a single cell",
+        "when": "the cursor moves anywhere inside cell 5 across",
+        "then": "the preview sits on cell 5, and one tiny step to the right makes it cell 6"
+      },
+      {
+        "id": "odd-footprint-centres-on-the-cell",
+        "given": "A building three cells wide and three tall",
+        "when": "the cursor is anywhere inside cell 5 across and cell 4 down",
+        "then": "the preview covers cells 4 to 6 across and 3 to 5 down, with the cursor cell in the middle"
+      },
+      {
+        "id": "even-footprint-centres-on-a-grid-line",
+        "given": "A building two cells wide and two tall",
+        "when": "the cursor is in the left half of cell 5, and then in the right half of cell 5",
+        "then": "the preview covers cells 4 and 5 the first time, and cells 5 and 6 the second time"
+      },
+      {
+        "id": "negative-positions-are-outside",
+        "given": "A preview of a single cell",
+        "when": "the cursor is a little to the left of the grid",
+        "then": "the preview is outside the grid, a click is refused and the grid does not change"
+      },
+      {
+        "id": "the-last-cell-and-the-edge",
+        "given": "A preview of a single cell",
+        "when": "the cursor is a hair inside the right edge of the grid, and then exactly on it",
+        "then": "the first time it sits on the last cell and may be placed, and the second time it is outside"
+      },
+      {
+        "id": "off-the-edge-is-refused",
+        "given": "A building two cells wide and three tall",
+        "when": "the cursor puts part of it past the left edge, and again past the bottom edge",
+        "then": "the preview is outside, a click is refused and no coin is spent"
+      },
+      {
+        "id": "placing-fills-every-cell-and-takes-the-price",
+        "given": "A building two cells wide and three tall, 10 coins per cell and 200 coins",
+        "when": "the player places it on free ground",
+        "then": "six cells hold the building and the player has 140 coins left"
+      },
+      {
+        "id": "overlap-is-refused",
+        "given": "A building already placed",
+        "when": "the player aims at it and places a second one on top of it",
+        "then": "the preview already says no, the click is refused and neither the grid nor the coins change, but a building right next to it is fine"
+      },
+      {
+        "id": "overlapping-by-one-cell-counts",
+        "given": "A building three cells across and three tall",
+        "when": "a second one is aimed so that only a single corner cell is shared",
+        "then": "the preview says it overlaps"
+      },
+      {
+        "id": "too-poor-is-refused",
+        "given": "A building that costs 40 coins and a player with 39",
+        "when": "the player aims at free ground and clicks",
+        "then": "the preview says too expensive, the click is refused and nothing is spent, while exactly 40 coins is enough"
+      },
+      {
+        "id": "rotating-swaps-width-and-height",
+        "given": "A building three cells wide and one tall under the cursor",
+        "when": "the player turns it, and turns it back",
+        "then": "it becomes one wide and three tall around the same cursor and then returns to the first shape, and a turn that pushes it off the grid shows as outside"
+      },
+      {
+        "id": "removal-frees-the-whole-building-and-refunds",
+        "given": "A building two cells wide and two tall that cost 40 coins",
+        "when": "the player clicks any one of its cells with nothing picked, to take it down",
+        "then": "all four cells are free again and half the price, 20 coins, comes back"
+      },
+      {
+        "id": "a-refund-never-pays-more-than-was-paid",
+        "given": "A refund share of 1",
+        "when": "the player places a building and takes it down again",
+        "then": "the player has exactly the coins they started with"
+      },
+      {
+        "id": "rock-blocks-and-stays",
+        "given": "A cell of ground that cannot be built on",
+        "when": "the player aims a building at it, and tries to take it down",
+        "then": "the preview says it overlaps, and the ground stays as it is"
+      },
+      {
+        "id": "a-pick-needs-a-whole-size",
+        "given": "A building with a width of zero, or a fraction of a cell",
+        "when": "the player picks it",
+        "then": "nothing is picked"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "idle",
+        "name": "Nothing picked",
+        "start": true
+      },
+      {
+        "id": "ready",
+        "name": "Preview fits"
+      },
+      {
+        "id": "blocked",
+        "name": "Preview blocked"
+      }
+    ],
+    "moves": [
+      {
+        "from": "idle",
+        "to": "idle",
+        "on": "cursor moves"
+      },
+      {
+        "from": "idle",
+        "to": "ready",
+        "on": "pick, it fits"
+      },
+      {
+        "from": "idle",
+        "to": "blocked",
+        "on": "pick, it does not fit"
+      },
+      {
+        "from": "ready",
+        "to": "ready",
+        "on": "moves, still fits"
+      },
+      {
+        "from": "ready",
+        "to": "blocked",
+        "on": "moves, or just placed"
+      },
+      {
+        "from": "ready",
+        "to": "idle",
+        "on": "put away"
+      },
+      {
+        "from": "blocked",
+        "to": "blocked",
+        "on": "moves, still blocked"
+      },
+      {
+        "from": "blocked",
+        "to": "ready",
+        "on": "moves to a free spot"
+      },
+      {
+        "from": "blocked",
+        "to": "idle",
+        "on": "put away"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "currency-wallet",
+        "order": "Let the wallet own the coins, and let this mechanic ask it whether the price can be paid before it writes anything to the grid.",
+        "note": "Two places that hold the player's coins drift apart, and a refund then adds coins that were never taken."
+      },
+      {
+        "with": "crafting-system",
+        "order": "",
+        "note": "Buildings can be made from materials instead of coins. Replace the price check with a check on the materials and keep everything else."
+      },
+      {
+        "with": "grid-backpack",
+        "order": "",
+        "note": "Both fit shapes onto a grid and need the same footprint, rotate and overlap rules, so one footprint check can serve both."
+      },
+      {
+        "with": "world-state-flags",
+        "order": "Save the grid, the coins and what each building cost, and load them before the first preview.",
+        "note": "Without the prices a building taken down after a reload refunds nothing."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how does grid building placement work in games",
+      "a": "The player picks a building and a preview follows the cursor, snapping to the grid. It shows whether the building fits. A click puts the building down if every cell it covers is free and the player can pay."
+    },
+    {
+      "q": "how do i center a multi-tile building on the cursor",
+      "a": "Round the cursor position down to a cell, then move back by half the building's width and add a half. An odd width then sits on the cell under the cursor and an even width on the nearest grid line."
+    },
+    {
+      "q": "should the player get all the money back when removing a building",
+      "a": "Usually not. Half is a good start: it lets the player fix mistakes without making placement free. Give everything back only in a game where you want players to rearrange freely."
+    },
+    {
+      "q": "what do i tell my ai to add building placement",
+      "a": "Paste this: Add building placement on a grid. A preview follows the cursor, centred on it and snapped, and turns red outside the grid, on something else or when coins run short. A click puts the whole building down or does nothing. Taking one down frees all its cells and returns half the price."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "grid-building-placement"
+}

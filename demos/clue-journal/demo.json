@@ -1,0 +1,67 @@
+{
+  "slug": "clue-journal",
+  "name": "Clue Journal",
+  "model": {
+    "states": [
+      {
+        "id": "empty",
+        "name": "No clues yet",
+        "start": true
+      },
+      {
+        "id": "gathering",
+        "name": "Gathering clues"
+      },
+      {
+        "id": "hinted",
+        "name": "Hint shown"
+      },
+      {
+        "id": "ready",
+        "name": "Ready to close"
+      },
+      {
+        "id": "solved",
+        "name": "Solved",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "empty",
+        "to": "gathering",
+        "on": "first clue found"
+      },
+      {
+        "from": "empty",
+        "to": "ready",
+        "on": "first clue, needs nothing"
+      },
+      {
+        "from": "gathering",
+        "to": "hinted",
+        "on": "too many misses"
+      },
+      {
+        "from": "hinted",
+        "to": "gathering",
+        "on": "a pair fits"
+      },
+      {
+        "from": "gathering",
+        "to": "ready",
+        "on": "last deduction made"
+      },
+      {
+        "from": "hinted",
+        "to": "ready",
+        "on": "last deduction made"
+      },
+      {
+        "from": "ready",
+        "to": "solved",
+        "on": "player closes the case"
+      }
+    ]
+  }
+}

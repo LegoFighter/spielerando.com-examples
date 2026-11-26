@@ -1,0 +1,48 @@
+{
+  "slug": "procedural-dungeons",
+  "name": "Procedural Dungeons",
+  "model": {
+    "states": [
+      {
+        "id": "placing",
+        "name": "Placing rooms",
+        "start": true
+      },
+      {
+        "id": "linking",
+        "name": "Joining rooms"
+      },
+      {
+        "id": "checking",
+        "name": "Checking"
+      },
+      {
+        "id": "ready",
+        "name": "Ready",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "placing",
+        "to": "linking",
+        "on": "enough rooms"
+      },
+      {
+        "from": "linking",
+        "to": "checking",
+        "on": "all joined"
+      },
+      {
+        "from": "checking",
+        "to": "placing",
+        "on": "failed, try again"
+      },
+      {
+        "from": "checking",
+        "to": "ready",
+        "on": "good dungeon"
+      }
+    ]
+  }
+}

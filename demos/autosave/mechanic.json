@@ -1,0 +1,392 @@
+{
+  "format": "0.1",
+  "id": "gm:autosave",
+  "slug": "autosave",
+  "version": "0.1.0",
+  "name": "Autosave",
+  "aliases": [
+    "Auto-save",
+    "Background save",
+    "Automatic saving"
+  ],
+  "category": "world",
+  "summary": "Autosave writes the player's progress by itself. It waits until the player has stopped changing things for a moment, but never longer than a set time, and only at a calm moment. Leaving the game saves at once, and a failed save is tried again after a wait that grows.",
+  "spec": {
+    "purpose": "Autosave means a crash, a dead battery or a closed window costs the player a minute of play and not an evening. The player never has to think about saving, and the game never freezes at a bad moment to do it.",
+    "state": [
+      {
+        "name": "dirty",
+        "type": "boolean",
+        "description": "The last good save does not hold everything. Stays true while a save is running."
+      },
+      {
+        "name": "saving",
+        "type": "boolean",
+        "description": "A save is being written right now."
+      },
+      {
+        "name": "changedDuringWrite",
+        "type": "boolean",
+        "description": "The player changed something after the running save began."
+      },
+      {
+        "name": "idleFor",
+        "type": "number",
+        "description": "Time since the last change, in seconds."
+      },
+      {
+        "name": "unsavedFor",
+        "type": "number",
+        "description": "Time since the last good save, or since the first change after it, in seconds."
+      },
+      {
+        "name": "retryLeft",
+        "type": "number",
+        "description": "Time left before a failed save is tried again, in seconds."
+      },
+      {
+        "name": "writeLeft",
+        "type": "number",
+        "description": "Time left before the running save counts as failed, in seconds."
+      },
+      {
+        "name": "failures",
+        "type": "number",
+        "description": "Failed saves in a row."
+      },
+      {
+        "name": "saves",
+        "type": "number",
+        "description": "Good saves so far."
+      },
+      {
+        "name": "write",
+        "type": "boolean",
+        "description": "True on the one tick the game should start writing."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "settleTime",
+        "unit": "s",
+        "default": 3,
+        "min": 0,
+        "max": 30,
+        "why": "How long the player must stop changing things before a save starts. Saving after every single change would write constantly while the player is busy. A few seconds of quiet is a good time to write."
+      },
+      {
+        "name": "maxUnsaved",
+        "unit": "s",
+        "default": 60,
+        "min": 5,
+        "max": 600,
+        "why": "The longest a change may wait for a save once the moment is calm. A player who never stops moving would otherwise never be saved. This is also the most play a crash can cost."
+      },
+      {
+        "name": "retryDelay",
+        "unit": "s",
+        "default": 5,
+        "min": 1,
+        "max": 60,
+        "why": "How long to wait after a failed save before trying again. The wait is multiplied by the number of failures in a row, up to six times, so a full disk is not hammered every moment. It is never zero."
+      },
+      {
+        "name": "writeTimeout",
+        "unit": "s",
+        "default": 10,
+        "min": 1,
+        "max": 60,
+        "why": "How long a save may run without an answer. A save that hangs would block every later save, so after this time it counts as failed."
+      }
+    ],
+    "algorithm": "each tick:\n  idleFor grows by dt, and so does unsavedFor while dirty; retryLeft and writeLeft shrink by dt (not below 0)\n\n  if saving:\n    if result is ok:\n      saving = false, saves = saves + 1, failures = 0, unsavedFor = 0, retryLeft = 0\n      dirty = changedDuringWrite\n    else if result is failed, or no result and writeLeft is used up:\n      saving = false, failures = failures + 1\n      retryLeft = retryDelay * min(failures, 6)\n\n  if changed:\n    if not dirty: unsavedFor = 0\n    dirty = true, idleFor = 0\n    if saving: changedDuringWrite = true\n\n  calm = retryLeft = 0 and safe and (idleFor >= settleTime or unsavedFor >= maxUnsaved)\n  write = dirty and not saving and (leaving or calm)\n  if write: saving = true, writeLeft = writeTimeout, changedDuringWrite = false",
+    "invariants": [
+      {
+        "id": "clean-means-saved",
+        "statement": "The data only counts as saved when the last good save holds every change the player made."
+      },
+      {
+        "id": "failed-never-clean",
+        "statement": "A save that failed or hung never marks the data as saved."
+      },
+      {
+        "id": "one-at-a-time",
+        "statement": "Only one save runs at a time, however fast changes come in."
+      },
+      {
+        "id": "only-at-calm-moments",
+        "statement": "A save starts only at a calm moment, or when the player is leaving."
+      },
+      {
+        "id": "nothing-to-save",
+        "statement": "No save starts when nothing has changed."
+      },
+      {
+        "id": "bounded-wait",
+        "statement": "While moments are calm and saves work, no change waits longer than the limit."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The player never stops moving",
+        "problem": "If the game waits for a quiet moment and the player keeps changing things, the save never starts. A long session can then be lost at once.",
+        "fix": "Tell your AI: besides the quiet wait, add a longest wait. When it runs out, save anyway, at the next calm moment."
+      },
+      {
+        "title": "Saving in the middle of a fight",
+        "problem": "The save lands while the character is in the air, in a fight or on a loading screen. Loading it later puts the player in a moment that cannot be played, such as a fall that cannot be survived.",
+        "fix": "Tell your AI: only start a save at a calm moment, which the game decides, for example on the ground with no enemy near. When leaving, save anyway, because it may be the last chance."
+      },
+      {
+        "title": "Changes during the save",
+        "problem": "The player picks something up while the save is being written. If the game marks everything as saved when the write ends, that pickup is lost without any warning.",
+        "fix": "Tell your AI: take a copy of the data when the save starts, and remember if anything changed after that. When the write ends, only mark the data saved if nothing changed meanwhile."
+      },
+      {
+        "title": "A failed save looks like a good one",
+        "problem": "The disk is full or the write is cut off. The game thinks it saved and shows no warning, and the next time the player loads, an old or broken file is there.",
+        "fix": "Tell your AI: only count a save as done when the write reports success. Write to a new file first and swap it in when complete, so the old good save stays intact. Try again after a wait."
+      },
+      {
+        "title": "A save that never answers",
+        "problem": "The write hangs, for example because a cloud folder is offline. The game waits for the answer for ever and never starts another save.",
+        "fix": "Tell your AI: give every save a time limit. When it runs out, treat the save as failed and try again later."
+      },
+      {
+        "title": "Retrying every tick",
+        "problem": "A save fails and the game tries again at once, every tick. The game stutters and the disk is hammered, which often makes the failure worse.",
+        "fix": "Tell your AI: after a failure wait a few seconds, and wait longer after each failure in a row, up to a limit."
+      },
+      {
+        "title": "Saving when nothing changed",
+        "problem": "The game writes on a timer even when the player did nothing, for example while paused. This wears the disk and slows weak devices for no reason.",
+        "fix": "Tell your AI: only save when something changed since the last good save."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "waits-for-quiet",
+        "given": "The player changed something",
+        "when": "nothing else changes",
+        "then": "the save starts after exactly 3 seconds of quiet"
+      },
+      {
+        "id": "keeps-waiting-while-changing-but-not-forever",
+        "given": "The player changes something every tick",
+        "when": "60 seconds pass",
+        "then": "the save starts at 60 seconds, not before and not never"
+      },
+      {
+        "id": "no-write-at-unsafe-moment",
+        "given": "There are changes and the moment is not calm for 150 seconds",
+        "when": "the moment becomes calm",
+        "then": "no save started before, and one starts on the first calm tick"
+      },
+      {
+        "id": "leaving-saves-at-once",
+        "given": "There are changes and the moment is not calm",
+        "when": "the player leaves",
+        "then": "a save starts on that tick"
+      },
+      {
+        "id": "nothing-to-save-writes-nothing",
+        "given": "Nothing has changed",
+        "when": "the player leaves",
+        "then": "no save starts"
+      },
+      {
+        "id": "one-write-at-a-time",
+        "given": "A save is running",
+        "when": "the player keeps changing things and leaving",
+        "then": "no second save starts"
+      },
+      {
+        "id": "good-write-makes-it-clean",
+        "given": "A save is running",
+        "when": "it reports success",
+        "then": "nothing is left to save and the count of good saves is 1"
+      },
+      {
+        "id": "change-during-write-stays-unsaved",
+        "given": "A save is running",
+        "when": "the player changes something and then it reports success",
+        "then": "the change is still waiting to be saved"
+      },
+      {
+        "id": "change-on-the-tick-the-write-ends-stays-unsaved",
+        "given": "A save is running",
+        "when": "it reports success on the same tick the player changes something",
+        "then": "the change is still waiting to be saved"
+      },
+      {
+        "id": "failed-write-stays-unsaved-and-retries",
+        "given": "A save is running",
+        "when": "it reports failure",
+        "then": "the data is still unsaved, no good save is counted, and the next try starts after exactly 5 seconds"
+      },
+      {
+        "id": "retry-wait-grows-and-stops-growing",
+        "given": "Eight saves fail in a row",
+        "when": "you look at the waits",
+        "then": "they are 5, 10, 15, 20, 25, 30, 30 and 30 seconds"
+      },
+      {
+        "id": "hanging-write-times-out",
+        "given": "A save is running and gives no answer",
+        "when": "10 seconds pass",
+        "then": "it counts as failed and a retry wait begins"
+      },
+      {
+        "id": "good-write-clears-failures",
+        "given": "One save has failed",
+        "when": "the next one succeeds",
+        "then": "the failures in a row are back to 0"
+      },
+      {
+        "id": "late-result-is-ignored",
+        "given": "No save is running",
+        "when": "a success or failure report arrives",
+        "then": "nothing is counted"
+      },
+      {
+        "id": "leaving-ignores-the-retry-wait",
+        "given": "A save has just failed and a retry wait is running",
+        "when": "the player leaves",
+        "then": "a new save starts at once"
+      },
+      {
+        "id": "a-long-frame-counts-the-time",
+        "given": "The player changed something",
+        "when": "one very long tick of 5 seconds passes",
+        "then": "the save starts on that tick"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "clean",
+        "name": "Nothing to save",
+        "start": true
+      },
+      {
+        "id": "dirty",
+        "name": "Changes waiting"
+      },
+      {
+        "id": "saving",
+        "name": "Writing"
+      },
+      {
+        "id": "retrying",
+        "name": "Waiting to retry"
+      }
+    ],
+    "moves": [
+      {
+        "from": "clean",
+        "to": "dirty",
+        "on": "player changes something"
+      },
+      {
+        "from": "clean",
+        "to": "saving",
+        "on": "change while leaving"
+      },
+      {
+        "from": "dirty",
+        "to": "saving",
+        "on": "calm and quiet or leaving"
+      },
+      {
+        "from": "saving",
+        "to": "clean",
+        "on": "write worked"
+      },
+      {
+        "from": "saving",
+        "to": "dirty",
+        "on": "worked, but more changed"
+      },
+      {
+        "from": "saving",
+        "to": "retrying",
+        "on": "write failed"
+      },
+      {
+        "from": "retrying",
+        "to": "dirty",
+        "on": "wait is over"
+      },
+      {
+        "from": "retrying",
+        "to": "saving",
+        "on": "player leaves"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "checkpoints",
+        "order": "Ask for a save when a marker is touched.",
+        "note": "A marker is a calm, well-chosen moment. Treat it like a change, so the save follows within a few seconds."
+      },
+      {
+        "with": "world-state-flags",
+        "order": "Save the flags with everything else, in one write.",
+        "note": "If flags and items are saved at different moments, a load can show a door opened but the key still in the pocket."
+      },
+      {
+        "with": "inventory-system",
+        "order": "Count an item change as a change to save.",
+        "note": "Picking up, using and dropping items are the changes players hate to lose most."
+      },
+      {
+        "with": "daily-rewards",
+        "order": "Save before showing the reward.",
+        "note": "If the game closes right after a reward, the claim must already be written, or the player can claim it again."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i add autosave to my game",
+      "a": "Paste this: Add autosave. Mark the data as changed whenever the player changes something worth keeping. Save after 3 seconds without changes, or after 60 seconds at the latest, but only at a calm moment. Save at once when the player leaves. If a save fails, wait and try again."
+    },
+    {
+      "q": "how often should a game autosave",
+      "a": "Not on a fixed timer. Save a few seconds after the player stops changing things, and no later than a minute after the first change. That keeps the loss small and the writes few."
+    },
+    {
+      "q": "why does my game freeze when it autosaves",
+      "a": "The save runs on the same thread as the game and writes a big file. Take a copy of the data first, write it in the background, and start only at a calm moment. A short message such as a small icon tells the player it is happening."
+    },
+    {
+      "q": "what if the save file gets broken",
+      "a": "Never write over the only good copy. Write a new file, check that it is complete, then swap it in. Keep the previous good file as a backup, so one cut-off write cannot destroy the whole save."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "autosave"
+}

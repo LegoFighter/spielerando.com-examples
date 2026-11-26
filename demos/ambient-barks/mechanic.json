@@ -1,0 +1,325 @@
+{
+  "format": "0.1",
+  "id": "gm:ambient-barks",
+  "slug": "ambient-barks",
+  "version": "0.1.0",
+  "name": "Ambient Barks",
+  "aliases": [
+    "Barks",
+    "Idle chatter",
+    "Crowd chatter",
+    "Reactive one-liners"
+  ],
+  "category": "narrative",
+  "summary": "Ambient barks are the short lines characters call out on their own when something happens nearby. One line plays at a time, then the character stays quiet for a while. A dice roll decides whether they speak, a failed roll waits before the next try, and recent lines are not repeated.",
+  "spec": {
+    "purpose": "Barks make a world feel lived in. Characters comment on what happens around them, and the player hears something alive between the big story moments, without the same few lines becoming a nuisance.",
+    "state": [
+      {
+        "name": "line",
+        "type": "number",
+        "description": "The id of the line being said, or nothing."
+      },
+      {
+        "name": "lineLeft",
+        "type": "number",
+        "description": "Time left on the line being said, in seconds."
+      },
+      {
+        "name": "cooldownLeft",
+        "type": "number",
+        "description": "Time left before the next roll or line is allowed, in seconds."
+      },
+      {
+        "name": "recent",
+        "type": "list",
+        "description": "The latest lines said, oldest first. Their ids are not repeated while there is something else to say."
+      },
+      {
+        "name": "started",
+        "type": "boolean",
+        "description": "A new line began in this tick."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "lineDuration",
+        "unit": "s",
+        "default": 2.5,
+        "min": 0.5,
+        "max": 8,
+        "why": "How long a line is on screen or in the air. Long enough to read, short enough that it does not block the next thing."
+      },
+      {
+        "name": "cooldown",
+        "unit": "s",
+        "default": 8,
+        "min": 1,
+        "max": 60,
+        "why": "The silence after a line ends, before the character may speak again. This is the main dial for how chatty the world feels."
+      },
+      {
+        "name": "retryDelay",
+        "unit": "s",
+        "default": 3,
+        "min": 0.5,
+        "max": 30,
+        "why": "The wait after a failed roll before the next roll. Without it, an event that fires every frame is rolled sixty times a second and nearly always passes."
+      },
+      {
+        "name": "talkChance",
+        "unit": "",
+        "default": 0.5,
+        "min": 0.05,
+        "max": 1,
+        "why": "The chance, from 0 to 1, that an event leads to a line. At 1 every event is answered. It is never zero, because then the character would never speak."
+      },
+      {
+        "name": "memory",
+        "unit": "lines",
+        "default": 3,
+        "min": 0,
+        "max": 6,
+        "why": "How many of the latest lines are not repeated while something else can be said. Zero allows repeats at any time."
+      }
+    ],
+    "algorithm": "each tick, time passes first:\n  if a line is showing: lineLeft = lineLeft - dt. When it runs out, the line ends and cooldownLeft = cooldown (the silence is counted from the end of the line)\n  else: cooldownLeft = max(0, cooldownLeft - dt)\n\nthen the event:\n  free = no line is showing and cooldownLeft = 0\n  if there is no event, or not free, or the pool is empty, or the roll is not a number: nothing happens\n  if roll >= talkChance: cooldownLeft = retryDelay, and nothing is said\n  else:\n    options = pool lines that are not among the last `memory` lines\n    if there are none: options = pool lines that are not the line said last\n    if there are still none: options = the pool (a pool of one line may repeat)\n    pick = options[floor(pick * number of options)], with pick kept between 0 and 1\n    say it for lineDuration, add it to recent, keep only the last `memory`",
+    "invariants": [
+      {
+        "id": "one-line-at-a-time",
+        "statement": "A character never starts a new line while one is still being said."
+      },
+      {
+        "id": "silence-after-a-line",
+        "statement": "No line starts while the silence after the last line, or after a failed roll, is still running."
+      },
+      {
+        "id": "only-from-the-pool",
+        "statement": "A line that is said always comes from the pool the event offered."
+      },
+      {
+        "id": "no-recent-repeat",
+        "statement": "A line among the latest ones is not said again while another line fits, and the line just said is not said again right away unless it is the only one."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The crowd talks over each other",
+        "problem": "Ten guards all react to the same noise in the same moment, and the player hears ten lines at once, none of them understood.",
+        "fix": "Tell your AI: let the characters in one scene share a single speaker slot, so only one line plays at a time and the others stay quiet."
+      },
+      {
+        "title": "An event fires every frame",
+        "problem": "\"The player is near\" is true for sixty frames a second. A chance of one in two is rolled over and over, so the character speaks almost at once, every time.",
+        "fix": "Tell your AI: after a failed roll, wait a few seconds before rolling again."
+      },
+      {
+        "title": "Lines queue up and play late",
+        "problem": "Events that arrive during a line are stored and played afterwards. The guard shouts about a thief the player left behind half a minute ago.",
+        "fix": "Tell your AI: drop events that arrive while a line is playing instead of queuing them."
+      },
+      {
+        "title": "The same line again and again",
+        "problem": "Choosing at random lets the same line come up twice in a row, which sounds broken. With a small pool it happens often.",
+        "fix": "Tell your AI: remember the last few lines, leave them out of the choice, and never say the line just said again unless it is the only one."
+      },
+      {
+        "title": "Lines of one event block lines of another",
+        "problem": "The memory counts positions in a pool, so a line from the rain pool blocks an unrelated line at the same position in the door pool.",
+        "fix": "Tell your AI: give every line its own id, and remember ids, not positions."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "a-trigger-starts-a-line",
+        "given": "A character who is quiet and ready, and a pool of five lines",
+        "when": "an event arrives and the roll passes",
+        "then": "one line from the pool starts, it runs for the full line time, and the character counts as speaking"
+      },
+      {
+        "id": "a-failed-roll-stays-quiet-and-waits",
+        "given": "A ready character and an event that arrives every frame",
+        "when": "the first roll fails",
+        "then": "nothing is said, a wait of a few seconds starts, no new roll is made during it even if the next roll would pass, and a roll after it can pass"
+      },
+      {
+        "id": "one-line-at-a-time",
+        "given": "A line is being said",
+        "when": "another event arrives",
+        "then": "the line goes on unchanged and the new event is dropped, not queued"
+      },
+      {
+        "id": "silence-after-a-line",
+        "given": "A line has just ended",
+        "when": "events arrive during the silence and then after it",
+        "then": "nothing is said during the silence, and a line can start once it is over"
+      },
+      {
+        "id": "recent-lines-are-not-repeated",
+        "given": "A pool of five lines, a memory of three, and the same pick every time",
+        "when": "five lines are said one after another",
+        "then": "the first four are all different, and the fifth is the first line that has dropped out of memory"
+      },
+      {
+        "id": "a-small-pool-never-says-the-same-line-twice-in-a-row",
+        "given": "A pool of two lines and a memory longer than the pool",
+        "when": "six lines are said one after another",
+        "then": "they alternate and the same line never comes twice in a row"
+      },
+      {
+        "id": "a-pool-of-one-line-may-repeat",
+        "given": "A pool with a single line",
+        "when": "it is needed several times",
+        "then": "that line is said each time, because there is nothing else"
+      },
+      {
+        "id": "an-empty-pool-says-nothing-and-costs-nothing",
+        "given": "An event with no lines to offer",
+        "when": "it arrives",
+        "then": "nothing is said, no wait starts, and the character stays ready"
+      },
+      {
+        "id": "the-edges-of-the-roll-and-the-pick",
+        "given": "A chance of one half",
+        "when": "the roll is 0, the roll is exactly the chance, and the pick is 1, almost 1, or below 0",
+        "then": "a roll of 0 passes, a roll equal to the chance fails, a pick at or near 1 gives the last line, and a pick below 0 gives the first"
+      },
+      {
+        "id": "a-roll-that-is-not-a-number-says-nothing",
+        "given": "A ready character",
+        "when": "the roll is not a number, or the pick is not a number",
+        "then": "a bad roll says nothing and starts no wait, and a bad pick counts as the first option"
+      },
+      {
+        "id": "lines-from-another-pool-are-still-remembered",
+        "given": "A line from one pool was just said",
+        "when": "the next event offers a different pool that contains the same line",
+        "then": "that line is left out, because lines are remembered by id and not by position"
+      },
+      {
+        "id": "a-zero-memory-keeps-no-list",
+        "given": "A memory of zero",
+        "when": "a line is said",
+        "then": "no lines are remembered"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Ready to talk",
+        "start": true
+      },
+      {
+        "id": "speaking",
+        "name": "Speaking"
+      },
+      {
+        "id": "cooldown",
+        "name": "Staying quiet"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "ready",
+        "on": "no event or no lines"
+      },
+      {
+        "from": "ready",
+        "to": "speaking",
+        "on": "event and roll pass"
+      },
+      {
+        "from": "ready",
+        "to": "cooldown",
+        "on": "roll fails"
+      },
+      {
+        "from": "speaking",
+        "to": "speaking",
+        "on": "line goes on"
+      },
+      {
+        "from": "speaking",
+        "to": "cooldown",
+        "on": "line ends"
+      },
+      {
+        "from": "cooldown",
+        "to": "cooldown",
+        "on": "silence goes on"
+      },
+      {
+        "from": "cooldown",
+        "to": "ready",
+        "on": "silence is over"
+      },
+      {
+        "from": "cooldown",
+        "to": "speaking",
+        "on": "silence ends, line plays"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "dialogue-system",
+        "order": "Let a conversation take over: stop barks for that character while the conversation runs.",
+        "note": "A bark is a line nobody asked for, so it should never cut in on a real conversation."
+      },
+      {
+        "with": "relationship-meters",
+        "order": "Choose the pool from the character's level, then pick the line.",
+        "note": "A friendly character greets, an unfriendly one grumbles, and the same event gives a different bark."
+      },
+      {
+        "with": "world-state-flags",
+        "order": "Ask the flags when you build the pool, not when you say the line.",
+        "note": "After the bridge falls, the guards can stop talking about it. The pool changes with the world."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what are barks in games",
+      "a": "Short lines a character calls out on their own when something happens near them, like warning of rain or commenting on the player. They fill the quiet between story scenes and make the world feel awake."
+    },
+    {
+      "q": "how do i stop npcs repeating themselves",
+      "a": "Keep a short memory of the last few lines and leave them out of the choice, and give every line an id so the memory works across different events. Write enough lines, at least five per event."
+    },
+    {
+      "q": "what do i tell my ai to add barks",
+      "a": "Paste this: Add ambient barks. A character says one line at a time, then stays silent for 8 seconds. A bark has a 50 percent chance, and after a failed roll waits 3 seconds. Drop events that arrive during a line, and never repeat any of the last 3 lines."
+    },
+    {
+      "q": "how often should characters bark",
+      "a": "Start with a silence of about eight seconds after each line and a chance of one half. If players mention that it is too much, lengthen the silence first, and lower the chance second."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "ambient-barks"
+}

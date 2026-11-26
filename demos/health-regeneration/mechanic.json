@@ -1,0 +1,246 @@
+{
+  "format": "0.1",
+  "id": "gm:health-regeneration",
+  "slug": "health-regeneration",
+  "version": "0.1.0",
+  "name": "Health Regeneration",
+  "aliases": ["Regenerating health", "Auto-heal", "Self-healing", "Recharging health", "Health recovery"],
+  "category": "resources",
+  "summary": "Health regeneration lets a character heal by itself once it has been left alone for a few seconds. Every hit restarts the wait, and the healing eases in instead of snapping on. It stops at a ceiling that can sit below full, and it never brings back a character who is down.",
+  "spec": {
+    "purpose": "Self-healing lets the player take a risk, retreat and recover, instead of hunting for medical kits. It rewards stepping out of the fight, and the wait stops it from making every hit free.",
+    "state": [
+      { "name": "health", "type": "number", "description": "The character's health, from zero to maxHealth. Zero means down." },
+      { "name": "delayLeft", "type": "number", "description": "Time left before healing may start, in seconds." },
+      { "name": "healingFor", "type": "number", "description": "How long healing has been going without a break, in seconds. It sets how far the easing has come." },
+      { "name": "hurt", "type": "number", "description": "Damage the last tick took off. Above zero means a hit landed." },
+      { "name": "regained", "type": "number", "description": "Health the last tick gave back by regeneration. Items do not count here." }
+    ],
+    "parameters": [
+      { "name": "maxHealth", "unit": "units", "default": 100, "min": 10, "max": 1000, "why": "How big the full health is. Hits and healing are best read as shares of this number." },
+      { "name": "regenRate", "unit": "units/s", "default": 12, "min": 1, "max": 200, "why": "How fast health comes back at full speed. At the starting values a character at one tenth of health is back to full in about ten seconds after the wait. It is never zero, because the character could not recover." },
+      { "name": "regenDelay", "unit": "s", "default": 4, "min": 0, "max": 15, "why": "How long the character must go without a hit before healing starts. Four seconds is long enough that standing in the open costs something, and short enough that taking cover works." },
+      { "name": "rampTime", "unit": "s", "default": 1.5, "min": 0, "max": 5, "why": "How long healing takes to reach full speed. A slow start makes the first moments after cover feel safer without a jump in health. At zero it starts at full speed." },
+      { "name": "regenCeiling", "unit": "share of full", "default": 1, "min": 0.25, "max": 1, "why": "The share of full health that regeneration reaches. Below one, some damage stays until the player finds an item, which makes long fights wear the player down." }
+    ],
+    "algorithm": "each tick:\n  if health <= 0: nothing changes (down stays down)\n  hurt = min(max(0, damage), health)\n  if hurt > 0:\n    health = health - hurt\n    if health = 0: down; done\n    delayLeft = regenDelay; healingFor = 0; no healing this tick\n  else:\n    ceiling = maxHealth * regenCeiling\n    health = min(maxHealth, health + max(0, heal))\n    healTime = max(0, dt - delayLeft)   (the part of the tick after the wait)\n    delayLeft = max(0, delayLeft - dt)\n    if health < ceiling:\n      regained = min(regenRate * easedTime(healingFor, healTime), ceiling - health)\n      health = health + regained; healingFor = healingFor + healTime\n    else: healingFor = 0\n\neasedTime: speed grows in a straight line from 0 to full over rampTime, then stays level; the result is the full-speed seconds that this stretch is worth.",
+    "invariants": [
+      { "id": "stays-in-bounds", "statement": "Health never goes below zero or above full, whatever the player does." },
+      { "id": "dead-stay-dead", "statement": "Healing by itself never brings back a character whose health is zero." },
+      { "id": "wait-after-every-hit", "statement": "Nothing heals by itself in the moment of a hit or during the wait that follows it." },
+      { "id": "ceiling-holds", "statement": "Regeneration never lifts health past the ceiling, and it never takes away health an item has put above it." },
+      { "id": "no-hit-from-nothing", "statement": "An amount of zero, below zero or not a number is no hit, and does not restart the wait." },
+      { "id": "frame-rate-free", "statement": "The same time spent healing brings back the same amount at any frame rate." },
+      { "id": "hit-restarts-easing", "statement": "After a hit, healing eases in from the beginning again." }
+    ],
+    "edgeCases": [
+      { "title": "Healing brings back the dead", "problem": "A character at zero health is also healed by the timer, comes back, and walks on after a death screen was already shown.", "fix": "Tell your AI: when health is zero, healing by itself does nothing. Only an item or a respawn can bring a character back." },
+      { "title": "Healing in the moment of a hit", "problem": "The healing and the hit land in the same moment, so the player takes less than the hit says, or the wait never starts.", "fix": "Tell your AI: when a hit lands, restart the wait and the easing, and do not heal in that same moment." },
+      { "title": "Fast computers heal faster", "problem": "Healing adds a fixed amount per frame, so a computer running at 144 frames a second heals more than twice as fast as one running at 60.", "fix": "Tell your AI: heal by speed times the seconds that passed, and when a frame is long, count only the seconds after the wait." },
+      { "title": "A heal item is lost at the ceiling", "problem": "The ceiling is set below full, a medical kit lifts health above it, and the next moment health is cut back to the ceiling. The player wasted the item.", "fix": "Tell your AI: the ceiling only stops regeneration. Never lower health that is already above it." },
+      { "title": "A hit of zero holds healing back", "problem": "A poison or a fire that deals zero damage in some moments still restarts the wait. The player never heals, and cannot tell why.", "fix": "Tell your AI: only a hit above zero restarts the wait. Zero, below zero or something that is not a number does nothing." }
+    ],
+    "conformance": [
+      { "id": "waits-before-healing", "given": "A full character that takes a hit of 40, with a wait of 4 seconds", "when": "4 seconds go by with no further hit", "then": "health stays at 60 for all of them and starts to rise only after that" },
+      { "id": "eases-up-to-full-speed", "given": "A character at 10 whose wait is over, with healing that eases in over 1.5 seconds and then heals 12 per second", "when": "1.5 seconds pass, and then 1.5 seconds more", "then": "health is 19 after the first 1.5 seconds, because the speed climbed from zero, and 31 after the next 1.5, because it now runs at full speed" },
+      { "id": "a-hit-restarts-the-wait", "given": "A character that has been healing for a while", "when": "it takes another hit of 5", "then": "health drops by 5, the wait of 4 seconds starts again, the easing starts again, and nothing heals during those 4 seconds" },
+      { "id": "stops-at-the-ceiling", "given": "A ceiling at half of full health and a character at 40", "when": "the character heals for as long as it likes", "then": "health stops at exactly 50" },
+      { "id": "keeps-health-above-the-ceiling", "given": "A ceiling at half of full health and a character at 80", "when": "the character rests for a long time", "then": "health stays at 80, and nothing is taken away" },
+      { "id": "stops-at-full", "given": "A character at 95 and a ceiling at full", "when": "it rests long enough", "then": "health stops at exactly 100" },
+      { "id": "the-dead-stay-dead", "given": "A character at zero health", "when": "a long time passes, with or without a heal item offered", "then": "health stays at zero and the character stays down" },
+      { "id": "overkill-ends-at-zero", "given": "A character at 20", "when": "it takes a hit of 500", "then": "health is zero, and the game is told that only 20 were taken off" },
+      { "id": "zero-damage-does-not-restart-the-wait", "given": "A character with one second of wait left", "when": "hits of zero, of minus 5, and of something that is not a number come in", "then": "the wait keeps counting down and health does not change" },
+      { "id": "item-heals-during-the-wait", "given": "A character at 40 who still has to wait", "when": "a heal item of 30 is used", "then": "health is 70 at once, the wait carries on, and nothing counts as regeneration" },
+      { "id": "same-speed-at-any-frame-rate", "given": "A character at 10 whose wait is over", "when": "8 seconds are played at 240, 60, 15 or 4 frames a second", "then": "health ends at 97 in every case, give or take a fraction" }
+    ]
+  },
+  "model": {
+    "states": [
+      { "id": "full", "name": "Healthy", "start": true },
+      { "id": "wait", "name": "Waiting" },
+      { "id": "heal", "name": "Healing" },
+      { "id": "down", "name": "Down", "end": true }
+    ],
+    "moves": [
+      { "from": "full", "to": "wait", "on": "takes a hit" },
+      { "from": "full", "to": "heal", "on": "hit, with no wait" },
+      { "from": "full", "to": "down", "on": "knocked out" },
+      { "from": "wait", "to": "heal", "on": "wait is over" },
+      { "from": "wait", "to": "full", "on": "item restores health" },
+      { "from": "wait", "to": "down", "on": "knocked out" },
+      { "from": "heal", "to": "wait", "on": "takes a hit" },
+      { "from": "heal", "to": "full", "on": "health restored" },
+      { "from": "heal", "to": "down", "on": "knocked out" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "health-and-damage", "order": "Apply the hit first, then let healing run.", "note": "The hit rules decide how much damage lands and when the character is protected. Regeneration only restarts its wait when a hit really lands." }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 1982,
+      "work": "Crisis Mountain (Synergistic Software, Apple II)",
+      "note": "The manual says that with a strength of 1 or 2 out of 3 the player will gradually heal one point at a time, if they can avoid further injury. This is the game's own document, read in the scanned copy.",
+      "sources": [
+        {
+          "title": "Crisis Mountain manual (Synergistic Software, 1982), scan in the Asimov archive",
+          "url": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/games/misc/Crisis%20Mountain%20Manual.pdf",
+          "accessed": "2026-11-26"
+        },
+        {
+          "title": "Health (game terminology) (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Health_(game_terminology)",
+          "accessed": "2026-11-26"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 1982,
+        "work": "Crisis Mountain (Synergistic Software, Apple II)",
+        "note": "The manual says that with a strength of 1 or 2 out of 3 the player will gradually heal one point at a time, if they can avoid further injury. This is the game's own document, read in the scanned copy.",
+        "sources": [
+          {
+            "title": "Crisis Mountain manual (Synergistic Software, 1982), scan in the Asimov archive",
+            "url": "https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/games/misc/Crisis%20Mountain%20Manual.pdf",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Health (game terminology) (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Health_(game_terminology)",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1984,
+        "work": "Hydlide",
+        "note": "Health slowly comes back while the player stands still; released in Japan on 13 December 1984 according to Wikipedia, citing Famitsu. Szczepaniak calls it the earliest documented recharging health bar and GamesRadar the earliest known example, and most later histories repeat these two writers.",
+        "sources": [
+          {
+            "title": "Hydlide (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Hydlide",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "History of Japanese Video Games (John Szczepaniak, Kinephanos, 2015)",
+            "url": "https://www.kinephanos.ca/2015/history-of-japanese-video-games",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Stop, drop and heal: the history of regenerating health (Jeff Dunn, GamesRadar, 2012-11-15)",
+            "url": "https://www.gamesradar.com/stop-drop-and-heal-history-regenerating-health/",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1987,
+        "work": "Ys I: Ancient Ys Vanished (Falcom)",
+        "note": "Health refills only in the overworld and in rooms where a boss was beaten, so where you may heal becomes part of the map.",
+        "sources": [
+          {
+            "title": "Stop, drop and heal: the history of regenerating health (Jeff Dunn, GamesRadar, 2012-11-15)",
+            "url": "https://www.gamesradar.com/stop-drop-and-heal-history-regenerating-health/",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2001,
+        "work": "Halo: Combat Evolved (Bungie)",
+        "note": "A shield in front of health recharges when no damage is taken for a short time, while health itself needs health packs. Notes from a Bungie talk at GDC 2002 give the reason: the shield let the player take temporary damage so the designers could show a wrong tactic without killing them.",
+        "sources": [
+          {
+            "title": "Halo: Combat Evolved (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Halo:_Combat_Evolved",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Notes of a Bungie talk on Halo's AI, GDC 2002 (halo.bungie.org)",
+            "url": "https://halo.bungie.org/misc/gdc.2002.haloai/talk.html?page=17",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2002,
+        "work": "The Getaway (Team Soho)",
+        "note": "Full health comes back by leaning against a wall, with no health meter; damage shows as a limp and blood on the suit. GamesRadar traces the form most players know today to this game.",
+        "sources": [
+          {
+            "title": "The Getaway (video game) (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/The_Getaway_(video_game)",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Stop, drop and heal: the history of regenerating health (Jeff Dunn, GamesRadar, 2012-11-15)",
+            "url": "https://www.gamesradar.com/stop-drop-and-heal-history-regenerating-health/",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2005,
+        "work": "Call of Duty 2",
+        "note": "Released for Windows on 25 October 2005; health comes back only by recharging when the player is not under fire, a sentence without a footnote on Wikipedia. PC Gamer adds that Condemned, Prey and F.E.A.R. set a floor in 2005 and 2006: below around 25% of health, regeneration no longer climbs back above that line.",
+        "sources": [
+          {
+            "title": "Call of Duty 2 (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Call_of_Duty_2",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "The history of hit points, page 2 (Jody Macgregor, PC Gamer, 2018-07-18)",
+            "url": "https://www.pcgamer.com/the-history-of-hit-points/2/",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2009,
+        "work": "Halo 3: ODST (Bungie)",
+        "note": "Medical packs return. Story director Joseph Staten said the health system adds tension because it reminds the player that they are vulnerable.",
+        "sources": [
+          {
+            "title": "Halo 3: ODST (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Halo_3:_ODST",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2015,
+        "work": "Doom, announced before its 2016 release",
+        "note": "Left out on purpose: executive producer Marty Stratton said there is no regenerative health, because the game is built on movement and regeneration would reward taking cover.",
+        "sources": [
+          {
+            "title": "New Doom won't have regenerating health (Cameron Koch, Tech Times, 2015-07-29)",
+            "url": "https://www.techtimes.com/articles/72852/20150729/new-doom-wont-have-regenerating-health.htm",
+            "accessed": "2026-11-26"
+          }
+        ]
+      }
+    ],
+    "notes": "Researched for the origins page on regenerating health. The usual answer, Hydlide (1984), rests on Szczepaniak and Dunn, which Wikipedia's Hydlide and health articles cite. Crisis Mountain (1982) is earlier and rests on its own manual, so it is the earliest documented here. Punch-Out!! (arcade, 1984) is named by Film Stories (2021) as the earliest it knows of, 'technically stamina'; per Wikipedia, citing a 1984 magazine, its meter refills when the player lands punches, which is a reward for attacking rather than waiting, so it is left out of the timeline. Definitions that change the answer: healing over time while avoiding injury (1982), healing while standing still (1984), a shield over health that does not regenerate (Halo, 2001, which PC Gamer says popularised regeneration without really having it), full health after a pause out of danger (The Getaway, 2002; Call of Duty 2, 2005), and healing capped by a floor (2005 to 2006). Film Stories gives Halo 2 the role GamesRadar gives The Getaway. Giant Bomb could not be opened. No statement from the makers of Crisis Mountain, Hydlide, The Getaway or Call of Duty 2 on why they chose it was found."
+  },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "how does health regeneration work in games", "a": "After a few seconds without a hit, health starts to come back by itself. Every new hit restarts the wait. Most games ease the healing in and stop it at full or at a ceiling." },
+    { "q": "how long should the wait before regeneration be", "a": "Start with about four seconds. Shorter makes hits almost free, longer makes the player hide for a long time." },
+    { "q": "should health regeneration go all the way to full", "a": "It can, and it keeps the game moving. Stopping at a lower ceiling, such as half, makes a long fight wear the player down until they find an item." },
+    { "q": "what do i tell my ai to add health regeneration", "a": "Paste this: Add health regeneration. After 4 seconds without a hit, health comes back at 12 per second, easing in over 1.5 seconds. Every hit restarts the wait. It never heals a character at zero and never lowers health above its ceiling." }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "health-regeneration"
+}

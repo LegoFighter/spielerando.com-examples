@@ -1,0 +1,100 @@
+{
+  "slug": "dodge-roll",
+  "name": "Dodge Roll",
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Ready",
+        "start": true
+      },
+      {
+        "id": "startup",
+        "name": "Open start"
+      },
+      {
+        "id": "evading",
+        "name": "Protected"
+      },
+      {
+        "id": "recovery",
+        "name": "Open end"
+      },
+      {
+        "id": "tired",
+        "name": "Waiting"
+      },
+      {
+        "id": "hurt",
+        "name": "Hurt"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "startup",
+        "on": "presses roll"
+      },
+      {
+        "from": "ready",
+        "to": "hurt",
+        "on": "is hit"
+      },
+      {
+        "from": "startup",
+        "to": "evading",
+        "on": "protection begins"
+      },
+      {
+        "from": "startup",
+        "to": "hurt",
+        "on": "hit before protection"
+      },
+      {
+        "from": "evading",
+        "to": "recovery",
+        "on": "protection ends"
+      },
+      {
+        "from": "startup",
+        "to": "recovery",
+        "on": "slow tick skips window"
+      },
+      {
+        "from": "startup",
+        "to": "tired",
+        "on": "a slow tick ends the roll"
+      },
+      {
+        "from": "evading",
+        "to": "tired",
+        "on": "a slow tick ends the roll"
+      },
+      {
+        "from": "recovery",
+        "to": "tired",
+        "on": "roll ends"
+      },
+      {
+        "from": "recovery",
+        "to": "hurt",
+        "on": "hit after protection"
+      },
+      {
+        "from": "tired",
+        "to": "ready",
+        "on": "wait is over"
+      },
+      {
+        "from": "tired",
+        "to": "hurt",
+        "on": "is hit"
+      },
+      {
+        "from": "hurt",
+        "to": "ready",
+        "on": "stun wears off"
+      }
+    ]
+  }
+}

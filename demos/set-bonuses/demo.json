@@ -1,0 +1,58 @@
+{
+  "slug": "set-bonuses",
+  "name": "Set Bonuses",
+  "model": {
+    "states": [
+      {
+        "id": "none",
+        "name": "No set bonus",
+        "start": true
+      },
+      {
+        "id": "partial",
+        "name": "Some bonuses"
+      },
+      {
+        "id": "full",
+        "name": "Set complete"
+      }
+    ],
+    "moves": [
+      {
+        "from": "none",
+        "to": "none",
+        "on": "gear changes"
+      },
+      {
+        "from": "none",
+        "to": "partial",
+        "on": "reach a step"
+      },
+      {
+        "from": "partial",
+        "to": "none",
+        "on": "lose the last step"
+      },
+      {
+        "from": "partial",
+        "to": "partial",
+        "on": "gear changes"
+      },
+      {
+        "from": "partial",
+        "to": "full",
+        "on": "complete a set"
+      },
+      {
+        "from": "full",
+        "to": "partial",
+        "on": "take a piece off"
+      },
+      {
+        "from": "full",
+        "to": "full",
+        "on": "gear changes"
+      }
+    ]
+  }
+}

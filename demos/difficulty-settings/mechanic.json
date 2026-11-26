@@ -1,0 +1,93 @@
+{
+  "format": "0.1",
+  "id": "gm:difficulty-settings",
+  "slug": "difficulty-settings",
+  "version": "0.1.0",
+  "name": "Difficulty Settings",
+  "aliases": ["Difficulty levels", "Difficulty modes", "Easy normal hard", "Difficulty picker"],
+  "category": "progression",
+  "summary": "Difficulty settings let the player choose how hard the game is. Each choice is a few multipliers for damage taken, enemy health and loot, and every other rule asks them. A hit never rounds down to nothing, an enemy is never born dead, and changing the setting mid-fight keeps each enemy's share of health.",
+  "spec": {
+    "purpose": "Players come with very different skill and patience. A choice they make themselves lets a newcomer finish the game and gives an expert a real challenge, without building two games.",
+    "state": [
+      { "name": "level", "type": "string", "description": "The chosen setting: relaxed, normal or hard." },
+      { "name": "locked", "type": "boolean", "description": "Whether the choice has been locked for good, for a challenge mode." },
+      { "name": "changes", "type": "number", "description": "How many times the setting was really changed, for stats and for warning the player." }
+    ],
+    "parameters": [
+      { "name": "damageStep", "unit": "x", "default": 0.5, "min": 0, "max": 0.9, "why": "How far damage taken moves from normal. At 0.5, relaxed takes half and hard takes half as much again. It stays below one, or relaxed would take no damage at all." },
+      { "name": "healthStep", "unit": "x", "default": 0.25, "min": 0, "max": 0.9, "why": "How far enemy health moves from normal. Smaller than the damage step on purpose, because a fight that lasts twice as long is felt more than a hit that hurts twice as much." },
+      { "name": "lootStep", "unit": "x", "default": 0.25, "min": 0, "max": 0.9, "why": "How far loot moves from normal, the opposite way: relaxed gives more and hard gives less. A small move keeps hard players from being starved." },
+      { "name": "minDamage", "unit": "points", "default": 1, "min": 0, "max": 5, "why": "The least a hit that was meant to hurt can do. One keeps every hit worth dodging, even on the most relaxed setting." }
+    ],
+    "algorithm": "multipliers(level):\n  side = -1 relaxed, 0 normal, +1 hard\n  damage = 1 + side * damageStep\n  health = 1 + side * healthStep\n  loot   = 1 - side * lootStep\n\ndamageTaken(base):  0 if base is 0, else max(minDamage, round(base * damage))\nenemyHealth(base):  max(1, round(base * health))\nlootAmount(base, roll):  floor(base * loot + roll)      # roll is from 0 up to, not including, 1\n\nchoose(level): ignored if locked, unknown or the same as now; else level = new, changes += 1\nlock: locked = true, for good\n\nrescaleHealth(current, oldMax, newMax):\n  0 if current is 0, else max(1, round(current / oldMax * newMax)), at most newMax",
+    "invariants": [
+      { "id": "harder-never-easier", "statement": "On the same hit, the same enemy and the same roll, a harder setting never gives the player less damage or fewer enemy health points, and never more loot." },
+      { "id": "a-hit-always-hurts", "statement": "A hit that was meant to hurt always does at least the smallest damage you set, on every setting." },
+      { "id": "no-dead-on-arrival", "statement": "No enemy starts with less than one health point." },
+      { "id": "a-lock-holds", "statement": "Once the choice is locked, no later choice changes it." }
+    ],
+    "edgeCases": [
+      { "title": "A small hit rounds to nothing", "problem": "A hit of 1 on a setting that halves damage rounds to 0 or 1 depending on how it is written, and with a stronger cut it rounds to nothing, so a whole weapon or trap stops mattering.", "fix": "Tell your AI: round the damage, then never go below the smallest damage you chose, and let a hit of zero stay zero." },
+      { "title": "Changing the setting in the middle of a fight", "problem": "If enemy health is recalculated, an enemy on half health can jump back to full, or die on the spot because its new maximum is below what it has left.", "fix": "Tell your AI: keep the same share of health on the new maximum, and never let a living enemy round down to zero." },
+      { "title": "Small loot never improves", "problem": "A drop of 1 times a multiplier of 1.25 rounds back to 1 every time, so the relaxed setting never gives more of the things that come one at a time.", "fix": "Tell your AI: round loot with a random roll that is passed in, so 1.25 gives one most of the time and two now and then, and the average is right." },
+      { "title": "The multiplier is applied twice", "problem": "If the weapon scales the damage and the enemy scales it too, a relaxed player takes a quarter and a hard player more than twice.", "fix": "Tell your AI: ask for the multiplier in exactly one place, where the damage reaches the player, and nowhere else." },
+      { "title": "A locked choice that can be bypassed", "problem": "A challenge mode that locks the setting is spoiled if the menu, a saved file or a hotkey can still change it.", "fix": "Tell your AI: keep the lock beside the setting itself and check it in the one place that changes the level." },
+      { "title": "Mixing the setting with other help", "problem": "If extras like a shorter timer are tied to the same setting, a player who wants easy fights but a hard clock cannot have both.", "fix": "Tell your AI: keep help options separate from the setting, so the player can combine them." }
+    ],
+    "conformance": [
+      { "id": "normal-changes-nothing", "given": "The setting is normal", "when": "The player takes a hit of 10 from an enemy with 80 health and the enemy drops 4 coins", "then": "The hit is 10, the enemy has 80 and the drop is 4" },
+      { "id": "relaxed-takes-less-damage", "given": "The setting is relaxed, with the starting values", "when": "A hit of 10 lands on an enemy with 80 health", "then": "The player takes 5 and the enemy has 60 health" },
+      { "id": "hard-takes-more-damage", "given": "The setting is hard, with the starting values", "when": "A hit of 10 lands on an enemy with 80 health", "then": "The player takes 15 and the enemy has 100 health" },
+      { "id": "a-hit-never-rounds-to-nothing", "given": "The setting is relaxed with the damage step at its largest, 0.9", "when": "Hits of 1 and 3 land", "then": "Both do 1, and a hit of 0 still does 0" },
+      { "id": "enemy-health-never-reaches-zero", "given": "The setting is relaxed with the health step at its largest, 0.9", "when": "An enemy with 1 health and one with 4 health are made", "then": "Both start with 1 health" },
+      { "id": "loot-averages-out", "given": "A drop of 3 coins on relaxed, and rolls spread evenly from 0 to 1", "when": "You take the average of the loot over all the rolls", "then": "The average is 3.75, and on hard the average is 2.25" },
+      { "id": "choosing-another-level-changes-the-numbers", "given": "The game starts on normal", "when": "The player chooses hard", "then": "A hit of 10 now does 15, and the change is counted once" },
+      { "id": "choosing-the-same-level-changes-nothing", "given": "The setting is normal", "when": "The player chooses normal again", "then": "Nothing changes and no change is counted" },
+      { "id": "lock-stops-changes", "given": "The player chose hard and locked the choice", "when": "The player tries to choose relaxed", "then": "The setting stays hard" },
+      { "id": "changing-mid-fight-keeps-the-share-of-health", "given": "An enemy with 30 of 60 health", "when": "The setting changes so its maximum becomes 90", "then": "It has 45 of 90 health, still half" }
+    ]
+  },
+  "model": {
+    "states": [
+      { "id": "relaxed", "name": "Relaxed" },
+      { "id": "normal", "name": "Normal", "start": true },
+      { "id": "hard", "name": "Hard" },
+      { "id": "locked", "name": "Locked in", "end": true }
+    ],
+    "moves": [
+      { "from": "relaxed", "to": "normal", "on": "picks normal" },
+      { "from": "relaxed", "to": "hard", "on": "picks hard" },
+      { "from": "normal", "to": "relaxed", "on": "picks relaxed" },
+      { "from": "normal", "to": "hard", "on": "picks hard" },
+      { "from": "hard", "to": "relaxed", "on": "picks relaxed" },
+      { "from": "hard", "to": "normal", "on": "picks normal" },
+      { "from": "relaxed", "to": "locked", "on": "locks the choice" },
+      { "from": "normal", "to": "locked", "on": "locks the choice" },
+      { "from": "hard", "to": "locked", "on": "locks the choice" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "health-and-damage", "order": "Let the damage rules work out the hit first, then apply the multiplier once.", "note": "The multiplier belongs where damage reaches the player, so the weapon and the enemy never scale it again." },
+      { "with": "loot-table", "order": "", "note": "The loot setting multiplies the amount, not the odds. Roll what drops first, then scale how many." },
+      { "with": "meta-progression", "order": "", "note": "Upgrades earned over many runs and a difficulty the player picked both change how hard the game is. Show both, so the player knows what they chose." }
+    ],
+    "conflictsWith": [
+      { "with": "dynamic-difficulty", "issue": "A game that adapts quietly can undo the setting the player chose, so a player on hard finds the game easing off.", "resolution": "Make the adapting part work inside the chosen setting, or switch it off on the hardest setting and tell the player." }
+    ],
+    "variants": []
+  },
+  "history": { "earliestDocumented": null, "timeline": [], "notes": "Where this mechanic comes from has not been researched yet." },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "what do i tell my ai to add difficulty settings", "a": "Paste this: Add difficulty settings with relaxed, normal and hard. Each is a set of multipliers for damage taken, enemy health and loot, asked in one place. A hit never rounds to zero, an enemy never has zero health, and changing mid-fight keeps each enemy's share of health." },
+    { "q": "how many difficulty levels should a game have", "a": "Three is a good start: one for people who want the story, one for the intended game and one for people who want a fight. More levels only help if each feels clearly different." },
+    { "q": "should the player be able to change difficulty during the game", "a": "Usually yes, because a wall that stops someone is worse than an easy game. Let them change it freely, apart from a challenge mode that locks it on purpose." },
+    { "q": "what should a difficulty setting change besides damage", "a": "Enemy health, loot, and how much help the player gets. Keep each as a separate number so you can tune them one by one, and keep the player's help options apart from the setting." }
+  ],
+  "provenance": { "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.", "noExtractedData": true, "sources": [] },
+  "demo": "difficulty-settings"
+}

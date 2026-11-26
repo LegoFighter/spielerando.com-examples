@@ -1,0 +1,58 @@
+{
+  "slug": "turn-order-initiative",
+  "name": "Turn Order by Initiative",
+  "model": {
+    "states": [
+      {
+        "id": "before",
+        "name": "Before the fight",
+        "start": true
+      },
+      {
+        "id": "first",
+        "name": "First turn"
+      },
+      {
+        "id": "later",
+        "name": "Later turn"
+      },
+      {
+        "id": "over",
+        "name": "Fight over",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "before",
+        "to": "first",
+        "on": "fight begins"
+      },
+      {
+        "from": "before",
+        "to": "over",
+        "on": "only one team came"
+      },
+      {
+        "from": "first",
+        "to": "later",
+        "on": "turn ends or waits"
+      },
+      {
+        "from": "first",
+        "to": "over",
+        "on": "last enemy falls"
+      },
+      {
+        "from": "later",
+        "to": "first",
+        "on": "new round starts"
+      },
+      {
+        "from": "later",
+        "to": "over",
+        "on": "enemy falls or limit"
+      }
+    ]
+  }
+}

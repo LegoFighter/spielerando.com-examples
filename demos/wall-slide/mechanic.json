@@ -1,0 +1,289 @@
+{
+  "format": "0.1",
+  "id": "gm:wall-slide",
+  "slug": "wall-slide",
+  "version": "0.1.0",
+  "name": "Wall Slide",
+  "aliases": [
+    "Wall cling",
+    "Wall friction",
+    "Slow wall fall"
+  ],
+  "category": "movement",
+  "summary": "A wall slide slows a fall while the character presses against a wall. Limit the fall speed instead of setting it, so a slower fall stays slow and a rising jump is left alone. Keep the slide going for a short moment after the push is released, so a quick tap away does not drop the character.",
+  "spec": {
+    "purpose": "A slow slide down a wall gives the player time to look, aim and choose, and it turns a wall from a dead end into a place to stop and think.",
+    "state": [
+      {
+        "name": "y",
+        "type": "number",
+        "description": "Height of the body, up is positive."
+      },
+      {
+        "name": "vy",
+        "type": "number",
+        "description": "Vertical speed, up is positive."
+      },
+      {
+        "name": "grounded",
+        "type": "boolean",
+        "description": "Standing on the ground at the end of the last tick."
+      },
+      {
+        "name": "sliding",
+        "type": "boolean",
+        "description": "Sliding down a wall at the end of the last tick."
+      },
+      {
+        "name": "releaseLeft",
+        "type": "number",
+        "description": "Time left in which the slide goes on without a push, in seconds."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "slideSpeed",
+        "unit": "units/s",
+        "default": 4,
+        "min": 1,
+        "max": 12,
+        "why": "The fastest the character falls while sliding. A fifth of the normal fastest fall: slow enough to read the wall and time a jump, fast enough to still feel like falling."
+      },
+      {
+        "name": "letGoTime",
+        "unit": "s",
+        "default": 0.12,
+        "min": 0,
+        "max": 0.5,
+        "why": "How long the slide goes on after the player stops pressing toward the wall. About the length of a quick tap, so a flicker of the stick does not end it. Zero ends the slide at once."
+      },
+      {
+        "name": "gravity",
+        "unit": "units/s²",
+        "default": 32,
+        "min": 5,
+        "max": 120,
+        "why": "How fast a fall speeds up. The same as on the other movement pages, so they fit together."
+      },
+      {
+        "name": "maxFallSpeed",
+        "unit": "units/s",
+        "default": 20,
+        "min": 5,
+        "max": 60,
+        "why": "The fastest the character can fall when not sliding. The slide never goes above it, even if the slide speed is set higher."
+      }
+    ],
+    "algorithm": "each tick:\n  if standing on the ground: stay there, sliding = false, return\n\n  keepsGoing = was sliding and the let-go time is still running\n  sliding = wall touches and vy <= 0 and (pushing or keepsGoing)\n  if not sliding: letGoLeft = 0\n  else if pushing: letGoLeft = letGoTime\n  else: letGoLeft = letGoLeft - dt\n\n  limit = sliding ? min(slideSpeed, maxFallSpeed) : maxFallSpeed\n  vy = max(vy, -limit)          # a cap, never a new speed\n\n  move by vy * dt\n  if moving down and at or below the floor: land, sliding = false\n  else: vy = max(vy - gravity * dt, -limit)",
+    "invariants": [
+      {
+        "id": "slide-stays-under-the-cap",
+        "statement": "While sliding, the character never falls faster than the slide speed."
+      },
+      {
+        "id": "slide-needs-a-wall",
+        "statement": "A slide only goes on while a wall touches the character. The let-go time never keeps it alive without one."
+      },
+      {
+        "id": "ground-is-not-a-slide",
+        "statement": "A character on the ground is never sliding."
+      },
+      {
+        "id": "slide-never-lifts",
+        "statement": "A fall never turns into a rise, and a rise is never slowed by the slide."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The slide sets the speed",
+        "problem": "If the slide sets the fall speed to the slide speed, a character that was falling slower suddenly speeds up, and the top of a jump turns into a drop.",
+        "fix": "Tell your AI: only limit the fall speed to the slide speed. A slower fall stays as slow as it is."
+      },
+      {
+        "title": "Rising along the wall",
+        "problem": "A slide that works whenever the character touches a wall also slows the way up, so every jump next to a wall falls short.",
+        "fix": "Tell your AI: slide only while the character is falling or has stopped rising."
+      },
+      {
+        "title": "A flicker of the push",
+        "problem": "Sticks and quick taps lose the push for a tick or two. Without a let-go time the slide ends, the character drops fast, and the jump away from the wall feels late.",
+        "fix": "Tell your AI: keep the slide going for a short let-go time after the push is released."
+      },
+      {
+        "title": "The wall ends under the character",
+        "problem": "At the bottom edge of a wall, a slide that is only switched off by letting go keeps the character falling slowly through open air.",
+        "fix": "Tell your AI: look for the wall on every tick and end the slide at once when it is gone."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "falling-against-a-wall-slows-the-fall",
+        "given": "Your character falls fast next to a wall",
+        "when": "The player presses toward the wall",
+        "then": "The fall drops to the slide speed and stays there"
+      },
+      {
+        "id": "no-push-no-slide",
+        "given": "Your character falls fast next to a wall",
+        "when": "The player does not press toward the wall",
+        "then": "The character keeps falling and speeds up as usual"
+      },
+      {
+        "id": "a-slower-fall-is-not-sped-up",
+        "given": "Your character falls slower than the slide speed next to a wall",
+        "when": "The player presses toward the wall",
+        "then": "The fall does not jump up to the slide speed, it speeds up only as gravity does"
+      },
+      {
+        "id": "rising-is-not-slowed",
+        "given": "Your character is rising next to a wall",
+        "when": "The player presses toward the wall",
+        "then": "The rise goes on as if there were no wall"
+      },
+      {
+        "id": "a-short-let-go-keeps-the-slide",
+        "given": "Your character is sliding",
+        "when": "The player stops pressing toward the wall for less than the let-go time",
+        "then": "The character keeps sliding at the slide speed"
+      },
+      {
+        "id": "a-long-let-go-ends-the-slide",
+        "given": "Your character is sliding",
+        "when": "The player stops pressing toward the wall for longer than the let-go time",
+        "then": "The slide ends and the character falls faster again"
+      },
+      {
+        "id": "a-wall-that-ends-ends-the-slide",
+        "given": "Your character is sliding and the player keeps pressing",
+        "when": "The wall ends",
+        "then": "The slide ends on that tick"
+      },
+      {
+        "id": "landing-ends-the-slide",
+        "given": "Your character is sliding just above the ground",
+        "when": "It reaches the ground",
+        "then": "It stands on the ground and is no longer sliding"
+      },
+      {
+        "id": "standing-by-a-wall-does-not-slide",
+        "given": "Your character stands on the ground next to a wall",
+        "when": "The player presses toward the wall",
+        "then": "Nothing happens, the character is not sliding"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "air",
+        "name": "In the air"
+      },
+      {
+        "id": "slide",
+        "name": "Sliding"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "air",
+        "on": "walks off an edge"
+      },
+      {
+        "from": "ground",
+        "to": "slide",
+        "on": "steps off beside a wall"
+      },
+      {
+        "from": "air",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "air",
+        "to": "slide",
+        "on": "falls against a wall"
+      },
+      {
+        "from": "slide",
+        "to": "air",
+        "on": "lets go or wall ends"
+      },
+      {
+        "from": "slide",
+        "to": "ground",
+        "on": "lands"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "wall-jump",
+        "order": "Check for the wall jump before the slide on every tick.",
+        "note": "A press that jumps off the wall must not be eaten by the slide. The slide is what keeps the character next to the wall long enough to jump."
+      },
+      {
+        "with": "ledge-grab",
+        "order": "",
+        "note": "At the top of a wall the slide ends and a ledge grab can begin. Let the grab win when both fit."
+      },
+      {
+        "with": "stamina-system",
+        "order": "Spend stamina while sliding, and treat an empty bar like letting go.",
+        "note": "A slide that costs stamina turns every wall into a short rest instead of a free stop."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "double-jump",
+        "issue": "A press in the air next to a wall can mean a jump off the wall or an air jump.",
+        "resolution": "Let the wall jump go first and keep the air jump for when there is no wall."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add a wall slide",
+      "a": "Paste this: Add a wall slide: when the character is falling and presses toward a wall, limit the fall speed to a slow slide speed. Never speed up a slower fall, leave rising alone, keep the slide for a short moment after the push is released, and end it on landing or when the wall is gone."
+    },
+    {
+      "q": "how fast should a wall slide be",
+      "a": "A fifth of the normal fastest fall is a good start: 4 against 20 here. Much slower feels like glue, and much faster leaves the player no time to aim a jump off the wall."
+    },
+    {
+      "q": "should the wall slide need a push toward the wall",
+      "a": "Usually yes. It lets the player choose to fall normally by letting go, and it stops the character from slowing down at every wall it brushes past."
+    },
+    {
+      "q": "why is my jump next to a wall too short",
+      "a": "The slide is probably slowing the rise. Let it work only while the character is falling, and the jump will be the same next to a wall as in open air."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "wall-slide"
+}

@@ -1,0 +1,77 @@
+{
+  "slug": "daily-rewards",
+  "name": "Daily Rewards",
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Can claim",
+        "start": true
+      },
+      {
+        "id": "claimed",
+        "name": "Claimed today"
+      },
+      {
+        "id": "finale",
+        "name": "Prize taken"
+      },
+      {
+        "id": "lapsed",
+        "name": "Streak lost"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "claimed",
+        "on": "claims a normal day"
+      },
+      {
+        "from": "ready",
+        "to": "finale",
+        "on": "claims the last day"
+      },
+      {
+        "from": "ready",
+        "to": "lapsed",
+        "on": "too many days missed"
+      },
+      {
+        "from": "claimed",
+        "to": "ready",
+        "on": "a new day starts"
+      },
+      {
+        "from": "claimed",
+        "to": "finale",
+        "on": "claims the last day"
+      },
+      {
+        "from": "claimed",
+        "to": "lapsed",
+        "on": "days missed in a row"
+      },
+      {
+        "from": "finale",
+        "to": "ready",
+        "on": "a new day starts"
+      },
+      {
+        "from": "finale",
+        "to": "claimed",
+        "on": "claims a normal day"
+      },
+      {
+        "from": "finale",
+        "to": "lapsed",
+        "on": "days missed in a row"
+      },
+      {
+        "from": "lapsed",
+        "to": "claimed",
+        "on": "claims and starts over"
+      }
+    ]
+  }
+}

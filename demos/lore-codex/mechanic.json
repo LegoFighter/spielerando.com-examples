@@ -1,0 +1,297 @@
+{
+  "format": "0.1",
+  "id": "gm:lore-codex",
+  "slug": "lore-codex",
+  "version": "0.1.0",
+  "name": "Lore Codex",
+  "aliases": [
+    "Codex",
+    "Journal entries",
+    "Bestiary and lore book",
+    "Collectible lore"
+  ],
+  "category": "narrative",
+  "summary": "A lore codex is a book of entries that fill in as the player finds their pieces: a torn page, a carving, an overheard story. Each new piece is marked until it is read, and an entry is complete when every piece is found and read. Finding the same piece twice never makes a read entry new again.",
+  "spec": {
+    "purpose": "A codex gives the story a place to live outside the action. The player collects it at their own pace, sees how much is still missing, and comes back to a half-understood mystery later.",
+    "state": [
+      {
+        "name": "entries",
+        "type": "name to lists",
+        "description": "For each entry the player has touched: the piece numbers found, and the piece numbers read. Only these two lists are saved."
+      },
+      {
+        "name": "result",
+        "type": "text",
+        "description": "What the last action did: found a piece, found one already known, read, had nothing to read, or did not know the entry or piece."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "badgeCap",
+        "unit": "entries",
+        "default": 9,
+        "min": 1,
+        "max": 99,
+        "why": "The most entries the new-marker badge on the codex button counts. Above it the badge says \"this many or more\", so it never grows wider than the button."
+      },
+      {
+        "name": "nameAfter",
+        "unit": "pieces",
+        "default": 1,
+        "min": 1,
+        "max": 5,
+        "why": "How many pieces of an entry must be found before its real name shows instead of question marks. A higher number keeps a mystery hidden for longer. A short entry shows its name once all of its pieces are found."
+      }
+    ],
+    "algorithm": "the game's list says how many pieces each entry has, and the save never does.\n\nfind (entry, piece):\n  if the entry is not in the list, or the piece is not a whole number from 0 up to the entry's size minus 1: ignore it, result = unknown\n  if the piece is already found: result = already-found, nothing else changes\n  else: add it to the found list, result = found. It is unread.\nread (entry):\n  if nothing found is unread: result = nothing-to-read\n  else: every found piece counts as read, result = read\n\nunread pieces = found pieces (that the list still has) that are not read\nthe entry is: hidden if nothing is found; new if anything is unread; done if all pieces are found and read; read otherwise\nthe name shows when found > 0 and found >= min(nameAfter, size of the entry)\nbadge = number of entries with anything unread, cut at badgeCap, plus a flag for \"more\"\n\nloading a save: drop entries and pieces the list no longer has, and drop \"read\" marks for pieces that are not found",
+    "invariants": [
+      {
+        "id": "read-only-what-was-found",
+        "statement": "A piece can only count as read if it was found."
+      },
+      {
+        "id": "found-twice-is-nothing",
+        "statement": "Finding a piece the player already has changes nothing, and in particular never turns a read piece back into an unread one."
+      },
+      {
+        "id": "saved-only-what-exists",
+        "statement": "The saved lists only hold entries and piece numbers that the game's list has."
+      },
+      {
+        "id": "done-means-everything",
+        "statement": "An entry is complete only when every piece the game's list gives it is found and read, so an entry made longer by an update is no longer complete."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Finding a piece again brings the marker back",
+        "problem": "The player passes the same torn page twice. The codex treats it as new, the entry lights up again, and the player opens it for nothing.",
+        "fix": "Tell your AI: when a piece is found, check first whether it is already found, and if so change nothing at all."
+      },
+      {
+        "title": "An update makes a finished entry unfinished",
+        "problem": "The save stores \"done\" and a new version adds a fourth piece to the entry. The codex still shows a gold star while a piece is missing, and the player never looks for it.",
+        "fix": "Tell your AI: never save whether an entry is finished or how long it is. Save only which pieces were found and read, and work out the rest from the game's list each time."
+      },
+      {
+        "title": "A piece that does not exist",
+        "problem": "A mistyped number or entry name quietly creates a found piece nobody can ever read, and the entry never reaches complete.",
+        "fix": "Tell your AI: ignore any entry or piece number the list does not have, and report it so the mistake can be fixed."
+      },
+      {
+        "title": "The badge grows wider than the button",
+        "problem": "After a big find the badge says 47 and spills out of the codex button.",
+        "fix": "Tell your AI: count entries with something new, not pieces, and cut the number at a cap, showing \"9+\" above it."
+      },
+      {
+        "title": "The name gives the mystery away",
+        "problem": "An entry called \"The Drowned Choir\" appears in the book the moment the first scrap is found, and the player knows the twist before they have earned it.",
+        "fix": "Tell your AI: show question marks until enough pieces are found, and for a very short entry show the name once all its pieces are found."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "first-piece-opens-the-entry",
+        "given": "An entry with three pieces and nothing found",
+        "when": "the player finds piece 1",
+        "then": "the entry is no longer hidden, it is marked as having something new, and it shows one of three found"
+      },
+      {
+        "id": "same-piece-twice-is-not-new",
+        "given": "A piece was found and read",
+        "when": "the player finds the same piece again",
+        "then": "the game says it is already found, and the entry stays read, with nothing new"
+      },
+      {
+        "id": "reading-clears-the-new-marker",
+        "given": "An entry with two unread pieces",
+        "when": "the player opens and reads it",
+        "then": "nothing is marked new any more, and the entry is not complete while pieces are missing"
+      },
+      {
+        "id": "a-later-piece-brings-the-marker-back",
+        "given": "A read entry with one piece found",
+        "when": "the player finds another piece",
+        "then": "the entry is marked new again, and only the new piece counts as unread"
+      },
+      {
+        "id": "all-pieces-found-and-read-completes-the-entry",
+        "given": "An entry whose pieces are found out of order",
+        "when": "the last piece is found and then everything is read",
+        "then": "the entry is complete, and a one-piece entry is complete after one find and one read"
+      },
+      {
+        "id": "a-piece-the-entry-does-not-have-is-ignored",
+        "given": "An entry with three pieces",
+        "when": "the game reports piece 3, piece -1, piece 1.5 or something that is not a number",
+        "then": "every one is ignored as unknown and nothing is saved"
+      },
+      {
+        "id": "an-entry-the-game-does-not-have-is-ignored",
+        "given": "A list of entries without \"sea-glass\"",
+        "when": "a find or a read names \"sea-glass\", or a name that is built into the language such as \"toString\"",
+        "then": "it is ignored as unknown and no entry is created"
+      },
+      {
+        "id": "reading-with-nothing-new-changes-nothing",
+        "given": "An entry with nothing found, or with everything read",
+        "when": "the player tries to read it",
+        "then": "the game says there is nothing to read and the saved lists stay as they were"
+      },
+      {
+        "id": "the-badge-stops-at-its-cap",
+        "given": "Twelve entries all have something unread and the cap is 9",
+        "when": "you ask for the badge, then read three entries",
+        "then": "it shows 9 with a flag for \"more\", then 9 without it, and a fresh game shows 0"
+      },
+      {
+        "id": "the-name-shows-after-enough-pieces",
+        "given": "The name shows after two pieces",
+        "when": "one piece is found, then a second",
+        "then": "the name stays hidden after the first and shows after the second"
+      },
+      {
+        "id": "a-short-entry-shows-its-name-with-all-its-pieces",
+        "given": "The name shows after four pieces, but an entry has only one",
+        "when": "that one piece is found",
+        "then": "the name shows, because the entry cannot give more"
+      },
+      {
+        "id": "a-longer-entry-after-an-update-is-not-complete",
+        "given": "An entry with three pieces is complete and saved",
+        "when": "an update makes the entry four pieces long and the save is loaded",
+        "then": "it is no longer complete, it shows as read with a piece missing, and the badge does not light up"
+      },
+      {
+        "id": "an-old-save-is-brought-in-line-with-the-game",
+        "given": "A save holds an entry the game dropped, repeated and out-of-range piece numbers, and \"read\" marks for pieces never found",
+        "when": "the save is loaded",
+        "then": "the dropped entry and impossible numbers are gone, the repeats are gone, and only found pieces stay marked as read"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "hidden",
+        "name": "Still hidden",
+        "start": true
+      },
+      {
+        "id": "new",
+        "name": "Unread pieces"
+      },
+      {
+        "id": "read",
+        "name": "All read"
+      },
+      {
+        "id": "done",
+        "name": "Complete",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "hidden",
+        "to": "hidden",
+        "on": "nothing found"
+      },
+      {
+        "from": "hidden",
+        "to": "new",
+        "on": "first piece found"
+      },
+      {
+        "from": "new",
+        "to": "new",
+        "on": "more found or no change"
+      },
+      {
+        "from": "new",
+        "to": "read",
+        "on": "pieces read"
+      },
+      {
+        "from": "new",
+        "to": "done",
+        "on": "last pieces read"
+      },
+      {
+        "from": "read",
+        "to": "read",
+        "on": "no change"
+      },
+      {
+        "from": "read",
+        "to": "new",
+        "on": "a new piece found"
+      },
+      {
+        "from": "done",
+        "to": "done",
+        "on": "no change"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "world-state-flags",
+        "order": "Set a flag when a piece is found, then let doors and talk ask for it.",
+        "note": "The codex remembers what was read, while the flags remember what the world should do about it. Keep both lists, so reading a page does not have to change the world."
+      },
+      {
+        "with": "dialogue-system",
+        "order": "Let a conversation hand out a piece, then show it in the codex.",
+        "note": "Characters can also ask what the player knows, so a character can react to an entry the player has completed."
+      },
+      {
+        "with": "achievements",
+        "order": "Check for complete entries after each find, not each frame.",
+        "note": "\"Complete every entry\" is a natural reward and needs no code beyond a count of entries that are done."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i build a lore codex for my game",
+      "a": "Keep a list of entries, each with a fixed number of pieces. Save only which pieces were found and read, mark new pieces until the player opens them, and call an entry complete when every piece is found and read."
+    },
+    {
+      "q": "why shouldn't i save that an entry is complete",
+      "a": "Because a later update may add a piece to it. If you save only the found pieces, the entry simply becomes incomplete again and the player gets a reason to look for the new one."
+    },
+    {
+      "q": "what do i tell my ai to add a codex",
+      "a": "Paste this: Add a lore codex. Each entry has a set number of pieces from my list. Mark new pieces until they are read, ignore a piece that is already found, show question marks for the name until enough pieces are found, and keep the new-entry badge at a cap of 9."
+    },
+    {
+      "q": "should the codex show how many pieces are missing",
+      "a": "Usually yes, as \"2 of 5\". It gives the player a goal without telling them where to look. Hide the number only if finding out how long the secret is would spoil it."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "lore-codex"
+}

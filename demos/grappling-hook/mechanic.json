@@ -1,0 +1,102 @@
+{
+  "format": "0.1",
+  "id": "gm:grappling-hook",
+  "slug": "grappling-hook",
+  "version": "0.1.0",
+  "name": "Grappling Hook",
+  "aliases": ["Grapple", "Rope hook", "Grapple line"],
+  "category": "movement",
+  "summary": "A grappling hook flies out along the aim, catches the first anchor on its path and pulls the character in while the button is held. Check the whole stretch the hook covers each step so it cannot skip an anchor, set the pull speed instead of adding to it, and fire again only on a fresh press.",
+  "spec": {
+    "purpose": "A hook lets the player cross gaps and pick their own route. It trades the safety of the ground for speed and reach, so catching an anchor has to feel reliable and the pull has to feel the same every time.",
+    "state": [
+      { "name": "phase", "type": "ready | flying | pulling | retracting", "description": "What the hook is doing right now." },
+      { "name": "tipX, tipY", "type": "number", "description": "Where the tip of the hook is." },
+      { "name": "aimX, aimY", "type": "number", "description": "The direction the hook was fired in, as a length of 1. It is fixed when the hook leaves." },
+      { "name": "anchorX, anchorY", "type": "number", "description": "The anchor the hook holds while it pulls." },
+      { "name": "holdWas", "type": "boolean", "description": "The button was held on the last tick, so that holding it counts as one press." },
+      { "name": "drive, vx, vy", "type": "boolean, number, number", "description": "When drive is true, the game gives the body this speed for this tick." }
+    ],
+    "parameters": [
+      { "name": "hookSpeed", "unit": "units/s", "default": 40, "min": 10, "max": 120, "why": "How fast the hook flies out. About three times the pull speed makes the throw feel quick without being instant." },
+      { "name": "maxRange", "unit": "units", "default": 12, "min": 3, "max": 40, "why": "The farthest an anchor can be from the character. About six body heights is enough to cross a gap but not the whole level." },
+      { "name": "hookRadius", "unit": "units", "default": 0.6, "min": 0.1, "max": 2, "why": "How close the hook must pass to an anchor to catch it. A little wider than the anchor forgives a slightly bad aim." },
+      { "name": "reelSpeed", "unit": "units/s", "default": 14, "min": 4, "max": 40, "why": "How fast the pull is. About twice a running speed, so the hook is a shortcut and not a teleport." },
+      { "name": "arriveDistance", "unit": "units", "default": 1, "min": 0.3, "max": 3, "why": "Closer than this to the anchor, the pull ends. It stops the character from pushing into the anchor and shaking." },
+      { "name": "keepMomentum", "unit": "", "default": 0.5, "min": 0, "max": 1, "why": "The share of the pull speed the character keeps on letting go. Half carries it over the edge without making chained hooks too fast to aim." },
+      { "name": "retractSpeed", "unit": "units/s", "default": 60, "min": 10, "max": 200, "why": "How fast the hook flies back. It is also the wait before the next shot, so a quick return keeps the player moving." }
+    ],
+    "algorithm": "each tick:\n  pressed = hold and not holdWas\n\n  ready:\n    if pressed and the aim has a length: aim = aim / its length, phase = flying, tip = character\n\n  flying:\n    if not hold: phase = retracting\n    newTip = tip + aim * hookSpeed * dt\n    for each anchor within maxRange of the character:\n      look at the whole stretch from tip to newTip, find how close it comes and where along it\n    the anchor that is close enough (hookRadius) at the earliest point on the stretch is caught: phase = pulling\n    else if newTip is maxRange or more from the character: phase = retracting\n\n  pulling:\n    if blocked: phase = retracting, no push\n    if not hold or distance to anchor <= arriveDistance: phase = retracting, push = toward anchor * reelSpeed * keepMomentum\n    else push = toward anchor * reelSpeed   # set, never add\n\n  retracting:\n    move the tip toward the character by retractSpeed * dt\n    if it is back: phase = ready\n\n  holdWas = hold",
+    "invariants": [
+      { "id": "hook-stays-within-range", "statement": "A flying hook is never more than one step farther from the character than the range." },
+      { "id": "pull-speed-is-fixed", "statement": "While the hook pulls, the speed it gives the character is always exactly the pull speed, whatever the character did before." },
+      { "id": "fresh-press-for-every-shot", "statement": "A new shot only starts on a press, never because the button was already held." }
+    ],
+    "edgeCases": [
+      { "title": "A fast hook skips a thin anchor", "problem": "The hook moves in steps. When one step is longer than the anchor is wide, the hook can sit before the anchor in one step and past it in the next, and nothing is ever caught. It happens on slow computers and with fast hooks.", "fix": "Tell your AI: check the whole stretch the hook covers in one step against each anchor, not only where the hook ends up." },
+      { "title": "Two anchors on one path", "problem": "If the game takes the first anchor in its list that is close enough, the hook can reach through a near anchor and grab a far one.", "fix": "Tell your AI: of all the anchors the hook passes in one step, catch the one it meets first along its way." },
+      { "title": "Holding the button after the hook comes back", "problem": "A player who keeps holding the button fires again the moment the hook is back, and swings off where they did not mean to go.", "fix": "Tell your AI: remember if the button was held on the last tick, and fire only on a new press." },
+      { "title": "A wall between the character and the hook", "problem": "The pull keeps pushing the character into the wall, or drags it through a corner it should have caught on.", "fix": "Tell your AI: when something solid is between the character and the hook, let go at once and give no push." },
+      { "title": "The pull adds to the speed", "problem": "A pull that adds speed every tick makes the character faster the longer it hangs on, and a pull while falling feels weak. The same hook feels different each time.", "fix": "Tell your AI: set the speed toward the anchor to the pull speed every tick, never add to it." },
+      { "title": "A long aim is a faster hook", "problem": "If the aim comes from a stick or a mouse, a long or diagonal aim can fly faster than a short straight one.", "fix": "Tell your AI: keep only the direction of the aim, scale it to a length of 1, and fix it when the hook is fired." }
+    ],
+    "conformance": [
+      { "id": "press-fires-the-hook-along-the-aim", "given": "The hook is ready and the player aims right", "when": "Press the button, then wait one tick", "then": "The hook flies out and has moved 0.67 units to the right" },
+      { "id": "no-aim-no-shot", "given": "The hook is ready and there is no aim", "when": "Press the button", "then": "Nothing is fired" },
+      { "id": "diagonal-or-long-aim-is-not-faster", "given": "The player aims with a long diagonal stick", "when": "Fire and wait one tick", "then": "The hook moves the same 0.67 units as for a short aim, split 0.4 across and 0.53 up" },
+      { "id": "the-aim-is-fixed-when-fired", "given": "A hook is flying to the right", "when": "The player swings the aim up and then down", "then": "The hook keeps flying straight to the right" },
+      { "id": "hook-catches-an-anchor-on-its-path", "given": "An anchor is 5 units away, a little off the line", "when": "The hook flies toward it", "then": "The hook catches the anchor and starts to pull" },
+      { "id": "a-fast-hook-cannot-skip-an-anchor", "given": "A fast hook moves 8 units in one step and an anchor sits 4 units away", "when": "One step is taken", "then": "The hook catches the anchor anyway" },
+      { "id": "the-first-anchor-on-the-path-wins", "given": "Two anchors lie on the path, the far one listed first", "when": "One long step passes both", "then": "The near anchor is the one caught" },
+      { "id": "out-of-range-misses-and-comes-back", "given": "The only anchor is 13 units away and the range is 12", "when": "The hook flies out", "then": "The hook is not caught and flies back, while an anchor at 11.9 units is caught" },
+      { "id": "letting-go-while-flying-brings-the-hook-back", "given": "The hook is flying", "when": "Let go of the button", "then": "The hook flies back and the character gets no push" },
+      { "id": "pull-sets-the-speed-toward-the-anchor", "given": "The hook holds an anchor straight ahead, and another at 3 across and 4 up", "when": "Hold the button for one tick", "then": "The speed is 14 straight ahead, and 8.4 across with 11.2 up for the other, always 14 in all" },
+      { "id": "arriving-lets-go-and-keeps-some-speed", "given": "The character is half a unit from the anchor", "when": "The pull takes one more tick", "then": "The hook lets go and the character keeps a speed of 7" },
+      { "id": "letting-go-of-the-button-while-pulling-keeps-some-speed", "given": "The hook is pulling", "when": "Let go of the button", "then": "The hook lets go and the character keeps half the pull speed" },
+      { "id": "a-blocked-rope-lets-go-without-a-push", "given": "The hook is pulling and a wall comes between the character and the hook", "when": "One tick passes", "then": "The hook lets go and the character gets no push at all" },
+      { "id": "the-hook-flies-back-and-is-ready", "given": "The hook has let go 10 units from the character", "when": "Wait 10 ticks", "then": "The hook is back and ready" },
+      { "id": "holding-the-button-does-not-fire-again", "given": "The hook just came back and the button is still held", "when": "Keep holding, then let go and press again", "then": "Nothing happens while held, and the new press fires" }
+    ]
+  },
+  "model": {
+    "states": [
+      { "id": "ready", "name": "Hook ready", "start": true },
+      { "id": "flying", "name": "Hook flying" },
+      { "id": "pulling", "name": "Pulling in" },
+      { "id": "retracting", "name": "Hook returning" }
+    ],
+    "moves": [
+      { "from": "ready", "to": "flying", "on": "button pressed" },
+      { "from": "flying", "to": "pulling", "on": "hook catches" },
+      { "from": "flying", "to": "retracting", "on": "misses or let go" },
+      { "from": "pulling", "to": "retracting", "on": "arrives or lets go" },
+      { "from": "retracting", "to": "ready", "on": "hook is back" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "stamina-system", "order": "Check the meter first, then fire.", "note": "A hook that costs stamina to fire or to hold needs the meter's answer before the press counts. Let the pull end when the meter runs out." },
+      { "with": "double-jump", "order": "", "note": "Give the air jumps back when the hook lets go, so a pull can be followed by a jump. Decide if a caught anchor counts as landing." }
+    ],
+    "conflictsWith": [
+      { "with": "coyote-time", "issue": "A pull that lets go at an edge can leave the character just over the edge, where the grace time of a late jump may start.", "resolution": "Start the grace time only from the ground, not from the end of a pull." }
+    ],
+    "variants": []
+  },
+  "history": { "earliestDocumented": null, "timeline": [], "notes": "Where this mechanic comes from has not been researched yet." },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "how do i add a grappling hook to my game", "a": "Paste this: Add a grappling hook. A press fires it along the aim, it catches the first anchor on its path, pulls the character in at a fixed speed while the button is held, lets go on arrival, and cannot fire again until the hook is back." },
+    { "q": "how fast should a grappling hook pull", "a": "Start with a pull about twice the running speed. It then feels like a shortcut. Much faster feels like teleporting, and slower than running makes the hook pointless." },
+    { "q": "should the player keep speed after letting go of the hook", "a": "Keep some of it. Half the pull speed here: the character does not stop dead, and a hop over an edge works, but keeping all of it makes chained hooks too fast to aim." },
+    { "q": "why does my grappling hook fly through thin anchors", "a": "The hook moves in steps, and a fast one can jump over a small target between two steps. Check the whole stretch the hook covered in one step, not just where it ended." }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "grappling-hook"
+}

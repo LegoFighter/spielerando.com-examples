@@ -1,0 +1,53 @@
+{
+  "slug": "weight-limit",
+  "name": "Weight Limit",
+  "model": {
+    "states": [
+      {
+        "id": "light",
+        "name": "Light load",
+        "start": true
+      },
+      {
+        "id": "burdened",
+        "name": "Burdened"
+      },
+      {
+        "id": "full",
+        "name": "At the limit"
+      }
+    ],
+    "moves": [
+      {
+        "from": "light",
+        "to": "burdened",
+        "on": "picks up past comfort"
+      },
+      {
+        "from": "light",
+        "to": "full",
+        "on": "picks up to the limit"
+      },
+      {
+        "from": "burdened",
+        "to": "light",
+        "on": "drops below comfort"
+      },
+      {
+        "from": "burdened",
+        "to": "full",
+        "on": "reaches the limit"
+      },
+      {
+        "from": "full",
+        "to": "burdened",
+        "on": "drops a little"
+      },
+      {
+        "from": "full",
+        "to": "light",
+        "on": "drops a lot"
+      }
+    ]
+  }
+}

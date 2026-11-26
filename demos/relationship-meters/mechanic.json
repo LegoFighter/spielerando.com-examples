@@ -1,0 +1,328 @@
+{
+  "format": "0.1",
+  "id": "gm:relationship-meters",
+  "slug": "relationship-meters",
+  "version": "0.1.0",
+  "name": "Relationship Meters",
+  "aliases": [
+    "Affinity",
+    "Friendship meter",
+    "Companion bond",
+    "Like meter"
+  ],
+  "category": "narrative",
+  "summary": "A relationship meter tracks how much one character likes the player, from minus 100 to 100. Kind deeds raise it and unkind ones lower it. Gains are capped per day, a mood is entered at one line and left at another so it does not flicker, and neglect fades the meter slowly toward neutral.",
+  "spec": {
+    "purpose": "A meter for how much a character likes the player turns many small deeds into one feeling the whole game can react to: a warmer shop, a closed door, a friend who shows up when it counts.",
+    "state": [
+      {
+        "name": "value",
+        "type": "number",
+        "description": "How much the character likes the player, from -100 to 100. Zero is a stranger."
+      },
+      {
+        "name": "gainedToday",
+        "type": "number",
+        "description": "What the meter has gained today. It never goes above the daily limit."
+      },
+      {
+        "name": "contactToday",
+        "type": "boolean",
+        "description": "The player did something with this character today, even if it changed nothing."
+      },
+      {
+        "name": "tier",
+        "type": "text",
+        "description": "The level the rest of the game reads: unfriendly, neutral or friendly."
+      },
+      {
+        "name": "applied",
+        "type": "number",
+        "description": "What the last input changed the meter by. Below zero for a loss, and zero if nothing counted."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "enterAt",
+        "unit": "units",
+        "default": 30,
+        "min": 10,
+        "max": 90,
+        "why": "How far from zero the meter must be to reach the friendly or unfriendly level. A higher line makes friendship harder to earn."
+      },
+      {
+        "name": "tierGap",
+        "unit": "units",
+        "default": 10,
+        "min": 0,
+        "max": 10,
+        "why": "How far inside that line the meter may fall before the level is lost. Without a gap, a value hovering at the line flips the character's mood on every small deed."
+      },
+      {
+        "name": "dailyGainLimit",
+        "unit": "units",
+        "default": 15,
+        "min": 1,
+        "max": 100,
+        "why": "The most the meter can gain in one day. It stops one gift from being handed over again and again. Losses are never limited."
+      },
+      {
+        "name": "decayPerDay",
+        "unit": "units",
+        "default": 2,
+        "min": 0,
+        "max": 10,
+        "why": "How far an ignored relationship drifts back toward zero each day. Zero means the feeling lasts forever."
+      }
+    ],
+    "algorithm": "deed with amount a:\n  if a is not a finite number, or is 0: nothing happens\n  if a > 0: applied = min(a, dailyGainLimit - gainedToday, 100 - value)\n  if a < 0: applied = max(a, -100 - value)\n  value = value + applied\n  gainedToday = gainedToday + max(0, applied)\n  contactToday = true\n\nn days pass (a whole number from 1 up):\n  driftDays = n - 1 if contactToday, else n\n  move value toward 0 by driftDays * decayPerDay, never past 0\n  gainedToday = 0, contactToday = false\n\nlevel after every change:\n  value >= enterAt: friendly\n  value <= -enterAt: unfriendly\n  was friendly and value >= enterAt - tierGap: stays friendly\n  was unfriendly and value <= -(enterAt - tierGap): stays unfriendly\n  otherwise: neutral",
+    "invariants": [
+      {
+        "id": "stays-in-range",
+        "statement": "The meter is never below -100 or above 100, whatever is added."
+      },
+      {
+        "id": "gain-never-over-the-limit",
+        "statement": "What the meter gains in one day never goes above the daily limit."
+      },
+      {
+        "id": "fade-stops-at-neutral",
+        "statement": "Drifting back never changes a feeling from good to bad or the other way round, and never makes it stronger."
+      },
+      {
+        "id": "level-fits-the-value",
+        "statement": "A friendly character always has a value at or above the inner line, an unfriendly one at or below its mirror, and a neutral one is always inside the outer lines."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "One gift buys a friend",
+        "problem": "The player finds a flower that every character loves and hands one to the same person a hundred times. The meter hits the top in a minute.",
+        "fix": "Tell your AI: limit how much the meter can gain in one day, and do not limit losses."
+      },
+      {
+        "title": "The mood flickers at the line",
+        "problem": "The meter sits at 30, the friendly line. One small favour makes the character friendly and the next small insult makes her neutral, and her greeting changes back and forth.",
+        "fix": "Tell your AI: enter a level at one line and leave it at a line a little closer to zero."
+      },
+      {
+        "title": "The fade overshoots zero",
+        "problem": "A value of 1 loses 2 points overnight and ends at -1, so a forgotten friend turns into a mild enemy.",
+        "fix": "Tell your AI: move the value toward zero and stop at zero, never past it."
+      },
+      {
+        "title": "A refused gift is treated as no contact",
+        "problem": "The player has used up today's allowance and offers another gift. Nothing changes, the game counts the day as ignored, and the relationship fades anyway.",
+        "fix": "Tell your AI: any real attempt counts as contact for the day, even when the amount is cut to nothing."
+      },
+      {
+        "title": "The player is away for a week",
+        "problem": "The game loops over seven days by hand and forgets that yesterday's visit should pause the fade only once, or it applies seven fades to a character the player saw this morning.",
+        "fix": "Tell your AI: when days pass, say how many, pause the fade for the one day of contact only, and fade the rest."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "a-kind-deed-raises-the-meter",
+        "given": "A stranger at zero",
+        "when": "the player does a deed worth 8",
+        "then": "the meter shows 8, the game reports 8 as the change, and the character is still neutral"
+      },
+      {
+        "id": "gains-stop-at-the-daily-limit",
+        "given": "A daily limit of 15",
+        "when": "the player does ten deeds worth 5 each on the same day",
+        "then": "the meter stops at 15 and the later deeds change nothing"
+      },
+      {
+        "id": "a-new-day-brings-a-new-allowance",
+        "given": "The limit was used up today",
+        "when": "a day passes and the player does a deed worth 20",
+        "then": "15 more is gained, so the meter shows 30"
+      },
+      {
+        "id": "losses-are-never-capped-by-the-limit",
+        "given": "The daily gain is used up and the meter is at 10",
+        "when": "the player does a deed worth minus 40",
+        "then": "the full 40 is taken, so the meter shows minus 30"
+      },
+      {
+        "id": "the-meter-stays-between-the-ends",
+        "given": "A meter near the top or near the bottom, with a large daily limit",
+        "when": "a deed pushes past the end",
+        "then": "the meter stops at 100 or at minus 100 and nothing more is reported as changed"
+      },
+      {
+        "id": "a-level-is-entered-at-the-line",
+        "given": "The friendly line is at 30",
+        "when": "the meter reaches 30, or only 29",
+        "then": "30 is friendly, 29 is still neutral, and the same holds mirrored for unfriendly"
+      },
+      {
+        "id": "a-level-holds-inside-the-gap",
+        "given": "A friendly character at 30 and a gap of 10",
+        "when": "a deed lowers the meter to 24, then to 19",
+        "then": "she stays friendly at 24 and becomes neutral at 19, and the same holds mirrored for unfriendly"
+      },
+      {
+        "id": "neglect-fades-the-meter-toward-neutral",
+        "given": "Meters at 10 and at minus 10, a fade of 2 a day, and no contact",
+        "when": "one day passes for the first and three for the second",
+        "then": "they show 8 and minus 4"
+      },
+      {
+        "id": "a-day-of-contact-pauses-the-fade-once",
+        "given": "The player did something today",
+        "when": "one day passes, or four days",
+        "then": "one day brings no fade, and four days bring only three days of fade"
+      },
+      {
+        "id": "the-fade-never-crosses-neutral",
+        "given": "Meters at 1, at minus 1 and at 0",
+        "when": "days pass",
+        "then": "each stops at 0, never goes below it or above it, and 0 stays 0"
+      },
+      {
+        "id": "a-refused-gift-still-counts-as-contact",
+        "given": "Today's allowance is used up",
+        "when": "the player offers another gift and a day passes",
+        "then": "the gift changes nothing, but the day counts as contact and the meter does not fade"
+      },
+      {
+        "id": "a-deed-that-is-not-a-number-is-ignored",
+        "given": "A meter at 10",
+        "when": "a deed with no number, an endless number or zero arrives, or a number of days that is zero or not whole",
+        "then": "the meter stays at 10 and it does not count as contact"
+      },
+      {
+        "id": "a-jump-over-the-middle-level-is-allowed",
+        "given": "An unfriendly character at minus 40 and a large daily limit",
+        "when": "a deed worth 80 arrives",
+        "then": "she is friendly straight away, without a stop at neutral"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "neutral",
+        "name": "Neutral",
+        "start": true
+      },
+      {
+        "id": "friendly",
+        "name": "Friendly"
+      },
+      {
+        "id": "unfriendly",
+        "name": "Unfriendly"
+      }
+    ],
+    "moves": [
+      {
+        "from": "neutral",
+        "to": "neutral",
+        "on": "stays in the middle"
+      },
+      {
+        "from": "neutral",
+        "to": "friendly",
+        "on": "rises to friendly"
+      },
+      {
+        "from": "neutral",
+        "to": "unfriendly",
+        "on": "falls to unfriendly"
+      },
+      {
+        "from": "friendly",
+        "to": "friendly",
+        "on": "stays friendly"
+      },
+      {
+        "from": "friendly",
+        "to": "neutral",
+        "on": "falls back to neutral"
+      },
+      {
+        "from": "friendly",
+        "to": "unfriendly",
+        "on": "falls all the way"
+      },
+      {
+        "from": "unfriendly",
+        "to": "unfriendly",
+        "on": "stays unfriendly"
+      },
+      {
+        "from": "unfriendly",
+        "to": "neutral",
+        "on": "recovers to neutral"
+      },
+      {
+        "from": "unfriendly",
+        "to": "friendly",
+        "on": "jumps all the way up"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "dialogue-system",
+        "order": "Read the character's level when the conversation starts, then offer the answers for that level.",
+        "note": "Use the level and not the raw number, so lines do not change on every small deed."
+      },
+      {
+        "with": "faction-reputation",
+        "order": "Keep the two apart: a meter for one person, a standing for a whole group.",
+        "note": "A person can like the player while her group does not, which makes for good stories. Let deeds change both, by different amounts."
+      },
+      {
+        "with": "daily-rewards",
+        "order": "Use the same day counter for both, so there is one idea of a day.",
+        "note": "A daily visit can pause the fade, which rewards players who come back without making them grind."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do relationship meters work in games",
+      "a": "Each character has a number for how much they like the player. Deeds move it up or down, and the game reads a few levels such as unfriendly, neutral and friendly instead of the raw number."
+    },
+    {
+      "q": "how do i stop players from farming gifts",
+      "a": "Limit how much the meter can gain per day, and leave losses unlimited. A good starting point is a daily gain of about 15 on a scale of 100, so a friendship takes at least a few days."
+    },
+    {
+      "q": "what do i tell my ai to add a relationship meter",
+      "a": "Paste this: Add a relationship meter from -100 to 100 per character. Cap gains at 15 per day but not losses, enter the friendly level at 30 and leave it at 20, drift ignored relationships toward zero by 2 a day without crossing zero, and let any contact pause the drift for that day."
+    },
+    {
+      "q": "should relationships fade over time",
+      "a": "A slow fade keeps the world alive and rewards players who come back, but a fast one feels like a chore. Two points a day is a gentle start. Let the player turn it off if it frustrates them."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "relationship-meters"
+}

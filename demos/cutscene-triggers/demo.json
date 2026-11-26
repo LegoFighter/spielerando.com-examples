@@ -1,0 +1,73 @@
+{
+  "slug": "cutscene-triggers",
+  "name": "Cutscene Triggers",
+  "model": {
+    "states": [
+      {
+        "id": "armed",
+        "name": "Ready",
+        "start": true
+      },
+      {
+        "id": "playing",
+        "name": "Playing"
+      },
+      {
+        "id": "spent",
+        "name": "Must leave first"
+      },
+      {
+        "id": "done",
+        "name": "Finished for good",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "armed",
+        "to": "armed",
+        "on": "nothing to start it"
+      },
+      {
+        "from": "armed",
+        "to": "playing",
+        "on": "enters, condition met"
+      },
+      {
+        "from": "playing",
+        "to": "playing",
+        "on": "scene goes on"
+      },
+      {
+        "from": "playing",
+        "to": "done",
+        "on": "ends, no plays left"
+      },
+      {
+        "from": "playing",
+        "to": "spent",
+        "on": "ends, still inside"
+      },
+      {
+        "from": "playing",
+        "to": "armed",
+        "on": "ends, player outside"
+      },
+      {
+        "from": "spent",
+        "to": "spent",
+        "on": "still inside"
+      },
+      {
+        "from": "spent",
+        "to": "armed",
+        "on": "player leaves"
+      },
+      {
+        "from": "done",
+        "to": "done",
+        "on": "never again"
+      }
+    ]
+  }
+}

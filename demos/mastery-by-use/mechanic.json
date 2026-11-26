@@ -1,0 +1,90 @@
+{
+  "format": "0.1",
+  "id": "gm:mastery-by-use",
+  "slug": "mastery-by-use",
+  "version": "0.1.0",
+  "name": "Mastery by Use",
+  "aliases": ["Learning by doing", "Use-based skills", "Practice-based progression", "Skill usage levelling"],
+  "category": "progression",
+  "summary": "In mastery by use, a skill grows from being used, not from spent points. Every use adds experience to that skill only. Tasks far below the skill teach nothing, tasks harder than it teach no extra, and a tired skill learns little. Rest brings the gain back, so spamming one move earns less than varied practice.",
+  "spec": {
+    "purpose": "Mastery by use makes a character grow in the way the player plays. Swing a sword often and you get better with the sword, and the game never asks the player to choose from a menu what they have already shown.",
+    "state": [
+      { "name": "level", "type": "number", "description": "The skill's level, from zero up to maxLevel. It never goes down." },
+      { "name": "xp", "type": "number", "description": "Experience towards the next level. Always less than that level needs." },
+      { "name": "tiredness", "type": "number", "description": "How worn the skill is from recent use, from 0 for rested to 1 for as tired as it gets." }
+    ],
+    "parameters": [
+      { "name": "baseXp", "unit": "xp", "default": 10, "min": 1, "max": 100, "why": "What the first level needs. At one experience per fresh use, ten well-spaced uses bring the first level." },
+      { "name": "xpGrowth", "unit": "x", "default": 1.3, "min": 1, "max": 2, "why": "Each level needs this many times the one before. The early levels come quickly, so the player sees the skill grow, and the late ones take more practice." },
+      { "name": "maxLevel", "unit": "levels", "default": 10, "min": 1, "max": 30, "why": "The top level. A skill with no top level can be ground for ever, and a top level gives the player something to finish." },
+      { "name": "baseGain", "unit": "xp", "default": 1, "min": 0.1, "max": 10, "why": "What one fresh use of a task at the skill's level teaches. Everything else in the mechanic scales down from this." },
+      { "name": "easyGap", "unit": "levels", "default": 3, "min": 1, "max": 10, "why": "How many levels below the skill a task must be before it teaches nothing. Three keeps easy practice useful for a while, but not for ever." },
+      { "name": "tirePerUse", "unit": "", "default": 0.15, "min": 0, "max": 0.5, "why": "How tired one use makes the skill. At 0.15 about seven quick uses in a row wear it down, and zero turns tiredness off." },
+      { "name": "recovery", "unit": "per s", "default": 0.5, "min": 0.05, "max": 3, "why": "How much tiredness goes each second. At the default a worn skill is rested again in two seconds, so a short pause between uses is enough." },
+      { "name": "minFreshness", "unit": "", "default": 0.1, "min": 0, "max": 0.5, "why": "The least a tired skill still learns, as a share of a fresh use. Above zero, because a skill that learns nothing at all feels broken instead of tired." }
+    ],
+    "algorithm": "need(level) = round(baseXp * xpGrowth ^ level)\nfreshness = max(minFreshness, 1 - tiredness)\nrelevance(challenge) = 1 if challenge >= level, else clamp(1 - (level - challenge) / easyGap, 0, 1)\n\nuse(challenge):\n  nothing if the skill is at maxLevel or the challenge is not a number\n  nothing if relevance is 0               # it also adds no tiredness\n  xp += baseGain * relevance * freshness\n  while level < maxLevel and xp >= need(level): xp -= need(level), level += 1\n  if level == maxLevel: xp = 0\n  tiredness = min(1, tiredness + tirePerUse)\n\ntick(dt): tiredness = max(0, tiredness - recovery * dt)",
+    "invariants": [
+      { "id": "level-never-drops", "statement": "A skill's level never goes down, and never goes past the top level." },
+      { "id": "experience-below-the-next-level", "statement": "The experience held is always less than the next level needs, and zero at the top level." },
+      { "id": "no-use-beats-a-fresh-one", "statement": "One use never teaches more than a fresh use of a task at the skill's level." },
+      { "id": "tiredness-in-range", "statement": "Tiredness always stays between 0 and 1." }
+    ],
+    "edgeCases": [
+      { "title": "Grinding something trivial", "problem": "If every use counts the same, the player trains a high skill by hitting something harmless for an hour.", "fix": "Tell your AI: let a use teach less the further the task is below the skill's level, and nothing at all past a set gap." },
+      { "title": "Spamming the same move", "problem": "Pressing the same action a hundred times a minute beats playing the game, and the player does it, even though it is dull.", "fix": "Tell your AI: let each use tire the skill a little and rest wear it off, so quick repeats teach less than spaced ones." },
+      { "title": "Leftover experience thrown away", "problem": "A use that takes the skill from 9.5 to 10.5 of a 10 needed resets to zero, so the player loses the half point and feels cheated.", "fix": "Tell your AI: subtract what the level needed and keep the rest for the next one." },
+      { "title": "One gain, several levels", "problem": "A big gain on a low level, such as a boss fight, can pay for more than one level, and a single check promotes only one and leaves the skill sitting above its next level.", "fix": "Tell your AI: keep levelling up in a loop until the experience is below what the next level needs." },
+      { "title": "Hard tasks that teach more", "problem": "If a harder task always teaches more, the player throws the character at something too strong, dies, and learns the wrong thing: that risk is how to improve.", "fix": "Tell your AI: cap the lesson at a task of the skill's own level, and let danger be its own reward." },
+      { "title": "Tiredness from a use that taught nothing", "problem": "If a trivial use tires the skill, a player doing something easy in the background finds the real practice slowed.", "fix": "Tell your AI: a use that teaches nothing changes nothing, no tiredness, no experience." }
+    ],
+    "conformance": [
+      { "id": "a-use-adds-experience", "given": "A new skill at level 0", "when": "It is used once on a task at its level", "then": "It gains 1 experience, is 0.15 tired, and is still level 0" },
+      { "id": "enough-use-levels-up", "given": "A new skill and a rest of ten seconds before each use", "when": "It is used ten times", "then": "It is level 1 with no experience left over, and the first four levels need 10, 13, 17 and 22" },
+      { "id": "spamming-teaches-less", "given": "A skill used once just now", "when": "It is used again straight away", "then": "The second use teaches 0.85 instead of 1" },
+      { "id": "resting-restores-the-gain", "given": "A skill used once just now", "when": "Two seconds pass and it is used again", "then": "Its tiredness is gone and the use teaches the full 1" },
+      { "id": "a-worn-skill-still-learns-a-little", "given": "A skill as tired as it gets", "when": "It is used", "then": "It teaches 0.1, a tenth of a fresh use, and not nothing" },
+      { "id": "easy-tasks-teach-nothing", "given": "A skill at level 5", "when": "It is used on a task of level 2 or lower", "then": "Nothing changes, not the experience and not the tiredness" },
+      { "id": "slightly-easy-tasks-teach-less", "given": "A skill at level 3", "when": "It is used on a task of level 2", "then": "It teaches two thirds of a full use" },
+      { "id": "harder-tasks-do-not-teach-extra", "given": "A skill at level 3", "when": "It is used on a task of level 9", "then": "It teaches exactly what a task of level 3 would, which is 1" },
+      { "id": "leftover-experience-carries-over", "given": "A level 0 skill holding 9.5 of the 10 it needs", "when": "It is used once", "then": "It is level 1 and holds 0.5 experience" },
+      { "id": "the-top-level-stops-gaining", "given": "A skill at the top level", "when": "It is used", "then": "Nothing changes" }
+    ]
+  },
+  "model": {
+    "states": [
+      { "id": "fresh", "name": "Learning well", "start": true },
+      { "id": "worn", "name": "Worn down" },
+      { "id": "mastered", "name": "Mastered", "end": true }
+    ],
+    "moves": [
+      { "from": "fresh", "to": "worn", "on": "repeats wear it down" },
+      { "from": "worn", "to": "fresh", "on": "rest brings it back" },
+      { "from": "fresh", "to": "mastered", "on": "reaches the top level" },
+      { "from": "worn", "to": "mastered", "on": "tired, reaches the top" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "stamina-system", "order": "", "note": "Tiredness here belongs to the skill, stamina belongs to the character. Keep them apart, or a tired character will seem to forget how to fight." },
+      { "with": "experience-and-levels", "order": "", "note": "A character level can still exist beside the skills. Let the character's level come from the sum of the skill levels, so every use counts towards both." }
+    ],
+    "conflictsWith": [
+      { "with": "skill-tree", "issue": "A skill that grows with use and a skill bought with points both answer the question of how the character gets better, and the player does not know which to do.", "resolution": "Keep the two for different things: use to deepen what a character already does, points to choose what new things it can do." }
+    ],
+    "variants": []
+  },
+  "history": { "earliestDocumented": null, "timeline": [], "notes": "Where this mechanic comes from has not been researched yet." },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "what do i tell my ai to add mastery by use", "a": "Paste this: Add mastery by use: each use of a skill adds experience to that skill only. Tasks well below the skill's level teach nothing, tasks above it teach no extra, each use tires the skill and rest wears the tiredness off, leftover experience carries to the next level, and the top level stops gaining." },
+    { "q": "how do i stop players from grinding a skill by use", "a": "Make practice worth less the easier it gets, and nothing past a gap. Add a tiredness that wears off with time, so repeating the same move quickly teaches less than spreading the practice out." },
+    { "q": "should a use on a very hard task teach more", "a": "Not beyond the skill's own level. If it did, the player would be pushed into fights that are too dangerous to learn from. The risk itself is the reward for a hard task." },
+    { "q": "how is mastery by use different from experience levels", "a": "Experience levels are earned by the whole character and spent as points. Mastery by use ties each bit of growth to the skill that earned it, so a character who sneaks a lot becomes a better sneaker and nothing else." }
+  ],
+  "provenance": { "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.", "noExtractedData": true, "sources": [] },
+  "demo": "mastery-by-use"
+}

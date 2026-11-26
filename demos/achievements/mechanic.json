@@ -1,0 +1,459 @@
+{
+  "format": "0.1",
+  "id": "gm:achievements",
+  "slug": "achievements",
+  "version": "0.1.0",
+  "name": "Achievements",
+  "aliases": [
+    "Trophies",
+    "Badges",
+    "Milestones",
+    "Unlockable goals"
+  ],
+  "category": "progression",
+  "summary": "Achievements are goals that unlock exactly once, when a counter the game keeps reaches a target or a group of other goals is done. Counters only go up. A pop-up tells the player, one at a time. When too many unlock together, the rest fold into one pop-up, and no unlock is ever lost.",
+  "spec": {
+    "purpose": "Achievements give the player extra goals beside the main one and a reason to try things the story never asks for. The pop-up makes a small win feel seen, and the list of goals shows what is still left to do.",
+    "state": [
+      {
+        "name": "defs",
+        "type": "Defs",
+        "description": "The counters and the goals: which counter each goal watches and its target, or which other goals it waits for. It does not change during play."
+      },
+      {
+        "name": "stats",
+        "type": "Record<string, number>",
+        "description": "The value of each counter. A counter without an entry is zero."
+      },
+      {
+        "name": "unlocked",
+        "type": "string[]",
+        "description": "The goals that are done, in the order they unlocked, each once. This list is the truth."
+      },
+      {
+        "name": "toast",
+        "type": "string | null",
+        "description": "The pop-up on screen, or nothing. The special pop-up 'more' stands for all that did not fit in the line."
+      },
+      {
+        "name": "left",
+        "type": "number",
+        "description": "Seconds the pop-up has left."
+      },
+      {
+        "name": "queue",
+        "type": "string[]",
+        "description": "Pop-ups waiting behind the one on screen."
+      },
+      {
+        "name": "more",
+        "type": "number",
+        "description": "Unlocks that did not fit in the line and are waiting to be folded into one pop-up."
+      },
+      {
+        "name": "outcome",
+        "type": "'ok' | 'ignored'",
+        "description": "What the last action did. 'ignored' means nothing changed."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "toastTime",
+        "unit": "s",
+        "default": 3,
+        "min": 1,
+        "max": 10,
+        "why": "How long each pop-up stays on screen. Under a second is too quick to read, and over five the screen fills with old news."
+      },
+      {
+        "name": "queueLimit",
+        "unit": "items",
+        "default": 5,
+        "min": 1,
+        "max": 20,
+        "why": "How many pop-ups may wait behind the one on screen. More than this fold into a single 'and more' pop-up. Five is about the most a player will sit through before losing patience."
+      }
+    ],
+    "algorithm": "record(stat, value):\n  if the counter is unknown, or value is not a real number: ignored\n  total counter: if value <= 0 ignored, else stat = stat + value\n  best counter: stat = the higher of stat and value\n  then unlock what is met\n\nunlock what is met, repeat until nothing new unlocks:\n  take the first goal not yet unlocked whose condition holds\n    counter goal: counter >= target\n    group goal: every goal in its list is unlocked\n  add it to unlocked, then announce it\n\nannounce(id):\n  if no pop-up is showing: show it for toastTime\n  else if the line is shorter than queueLimit: add it to the line\n  else: more = more + 1\n\ntick(dt):\n  if a pop-up is showing: left = left - max(dt, 0)\n  when left runs out:\n    if the line has one: show it for toastTime\n    else if more > 0 and this was not the summary: show the summary\n    else: nothing is showing, more = 0",
+    "invariants": [
+      {
+        "id": "unlock-happens-once",
+        "statement": "A goal unlocks exactly once, no matter how often its condition keeps being true afterwards."
+      },
+      {
+        "id": "unlock-only-when-met",
+        "statement": "A goal is unlocked only when its condition holds: its counter has reached the target, or every goal it waits for is already unlocked."
+      },
+      {
+        "id": "unlocks-never-go-away",
+        "statement": "An unlocked goal stays unlocked, and the list only grows."
+      },
+      {
+        "id": "counters-only-go-up",
+        "statement": "A counter never goes down, and it is always a real number."
+      },
+      {
+        "id": "line-stays-short",
+        "statement": "No more than the allowed number of pop-ups wait in line."
+      },
+      {
+        "id": "no-unlock-is-lost",
+        "statement": "Every unlock is shown, waiting in the line, or folded into the summary. A dropped pop-up never drops an unlock."
+      },
+      {
+        "id": "hidden-goals-stay-hidden",
+        "statement": "A hidden goal shows no progress and no target until it is unlocked."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "It unlocks every time the goal is true",
+        "problem": "The check runs after every jump, and each time the counter is above the target the achievement unlocks again. The pop-up appears over and over.",
+        "fix": "Tell your AI: only unlock goals that are not in the unlocked list yet, and add a goal to the list in the same step."
+      },
+      {
+        "title": "A negative or broken count takes progress away",
+        "problem": "A bug or a refund sends a count of minus four, or a number that is not a number. The counter drops, or turns into nothing, and the goal can never be reached.",
+        "fix": "Tell your AI: counters only go up. Ignore any count that is zero, below zero, or not a real number."
+      },
+      {
+        "title": "An old save floods the screen",
+        "problem": "A new version adds twenty goals, the player's old save already meets most of them, and twenty pop-ups roll across the screen one after another.",
+        "fix": "Tell your AI: when the game loads, check all goals once, show a few pop-ups, and fold the rest into one 'and more' pop-up."
+      },
+      {
+        "title": "A dropped pop-up loses the unlock",
+        "problem": "The line is full, so the game throws the new pop-up away, and the achievement with it. It never shows up in the list.",
+        "fix": "Tell your AI: the list of unlocked goals is the truth. Write it first and treat the pop-up as decoration that may be left out."
+      },
+      {
+        "title": "A secret goal shows its progress",
+        "problem": "A hidden goal is drawn as a question mark, but its progress bar still fills. The player can read off what it is about from the numbers.",
+        "fix": "Tell your AI: for a hidden goal that is still locked, send no counter value, no target and no progress to the screen."
+      },
+      {
+        "title": "A best-of counter is added up",
+        "problem": "A counter for the longest combo is added to each time instead of keeping the highest. Two combos of 3 add up to 6 and unlock a goal that needs 5.",
+        "fix": "Tell your AI: say for each counter whether it adds up or keeps the best value, and keep the higher one for best-of counters."
+      },
+      {
+        "title": "A goal with a target of zero or less",
+        "problem": "A goal asks for zero of something. The progress bar divides by zero and shows nothing, or the goal never unlocks.",
+        "fix": "Tell your AI: a goal with a target of zero or less counts as already met, and its progress is shown as full."
+      },
+      {
+        "title": "A collect-them-all goal names a goal that does not exist",
+        "problem": "A goal that waits for 'all the others' includes a misspelled name. It sits at 4 of 5 for ever and the player cannot finish the list.",
+        "fix": "Tell your AI: when the game starts, check that every goal named in a collect-them-all goal exists, and report any that does not."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "first-unlock-happens-once",
+        "given": "A new game with a goal for 1 jump",
+        "when": "the player jumps three times",
+        "then": "the goal unlocks on the first jump and is in the list exactly once"
+      },
+      {
+        "id": "reaching-the-target-unlocks",
+        "given": "A goal for 100 jumps, and the player has jumped 99 times",
+        "when": "the player jumps once more",
+        "then": "the goal unlocks at exactly 100"
+      },
+      {
+        "id": "total-adds-and-best-keeps-the-highest",
+        "given": "A coin counter that adds up and a combo counter that keeps the best",
+        "when": "the player collects 30 and 20 coins, and makes combos of 4, 3 and 6",
+        "then": "the coins read 50 and the combo reads 6"
+      },
+      {
+        "id": "stats-never-go-down-and-bad-numbers-count-for-nothing",
+        "given": "A counter at 40",
+        "when": "the game sends minus 5, zero, or a number that is not a number",
+        "then": "the counter stays at 40 and the game notes that nothing changed"
+      },
+      {
+        "id": "several-unlock-at-once-show-one-after-another",
+        "given": "A new game with goals for 1 jump and for 100 jumps",
+        "when": "the player's count jumps straight to 100",
+        "then": "both unlock, the first pop-up is on screen and the second waits in line"
+      },
+      {
+        "id": "toast-ends-after-its-time",
+        "given": "A pop-up is on screen for 3 seconds and another is waiting",
+        "when": "2.9 seconds pass, then 0.1 more, then 3 more",
+        "then": "the first stays, the second takes over with its full 3 seconds, and then the screen is clear"
+      },
+      {
+        "id": "too-many-toasts-become-a-summary",
+        "given": "A line that holds only 1 and a save that meets five goals at once",
+        "when": "the game checks the goals",
+        "then": "all five unlock, two pop-ups come as they are, and the other three come folded into one 'and more' pop-up"
+      },
+      {
+        "id": "collect-them-all-unlocks-in-the-same-moment",
+        "given": "A collect-them-all goal that waits for four others, and three of them are done",
+        "when": "the player finishes the fourth",
+        "then": "the fourth and the collect-them-all goal unlock in the same moment"
+      },
+      {
+        "id": "hidden-stays-hidden-until-unlocked",
+        "given": "A hidden goal that needs a combo of 5, and the player has made one of 3",
+        "when": "the achievements screen is drawn",
+        "then": "it shows a mystery with no number and no target, and shows the real goal once it unlocks"
+      },
+      {
+        "id": "progress-is-capped-at-the-goal",
+        "given": "A goal for 100 jumps",
+        "when": "the player has jumped 25 times, and in another game 250 times",
+        "then": "the screen shows 25 of 100 and a quarter full, and 100 of 100 and full"
+      },
+      {
+        "id": "check-unlocks-what-is-already-met",
+        "given": "A loaded save with 500 coins and a goal for 500 coins that is not unlocked yet",
+        "when": "the game checks all goals",
+        "then": "the goal unlocks and its pop-up appears"
+      },
+      {
+        "id": "unknown-stat-is-ignored",
+        "given": "A counter name that no goal and no counter list knows",
+        "when": "the game records it",
+        "then": "nothing changes"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "quiet",
+        "name": "Quiet",
+        "start": true
+      },
+      {
+        "id": "showing",
+        "name": "Pop-up showing"
+      },
+      {
+        "id": "backlog",
+        "name": "Pop-ups waiting"
+      },
+      {
+        "id": "complete",
+        "name": "All done",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "quiet",
+        "to": "showing",
+        "on": "a goal unlocks"
+      },
+      {
+        "from": "quiet",
+        "to": "backlog",
+        "on": "several unlock at once"
+      },
+      {
+        "from": "showing",
+        "to": "backlog",
+        "on": "another unlocks"
+      },
+      {
+        "from": "showing",
+        "to": "quiet",
+        "on": "pop-up ends"
+      },
+      {
+        "from": "showing",
+        "to": "complete",
+        "on": "last pop-up ends"
+      },
+      {
+        "from": "backlog",
+        "to": "showing",
+        "on": "pop-up ends, next shows"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "combo-system",
+        "order": "Update the combo first, then record its best value as a counter.",
+        "note": "A longest-combo goal wants a counter that keeps the best, not one that adds up. Record the value when a combo ends, not on every hit."
+      },
+      {
+        "with": "currency-wallet",
+        "order": "Count coins when they are earned, not when the wallet changes.",
+        "note": "A goal for 500 coins collected should not go away when the player spends the coins. Keep a separate counter that only goes up, next to the wallet balance."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 1980,
+      "work": "Dragster (Activision, Atari 2600)",
+      "note": "A goal set by the designer and rewarded outside the game. The manual asks a player who beats 6 seconds to photograph the screen and send it in to join the World Class Dragster Club, and the Atari Archive dates the game to August 1980 and calls it the earliest Activision game with a commemorative patch. Wikipedia dates the patches to 1982.",
+      "sources": [
+        {
+          "title": "Dragster: August 1980 (Kevin Bunch, Atari Archive, 2025-10-08)",
+          "url": "https://www.atariarchive.org/blog/dragster-august-1980/",
+          "accessed": "2026-11-26"
+        },
+        {
+          "title": "Dragster instruction manual (Activision, 1980), text copy on textfiles.com",
+          "url": "https://discmaster.textfiles.com/view/1886/1000gamemanuals.iso/Atari%202600/Dragster.txt",
+          "accessed": "2026-11-26"
+        },
+        {
+          "title": "Activision Badges: The Original Gaming Achievement (Kyle Hilliard, Game Informer, 2013-10-26)",
+          "url": "https://gameinformer.com/b/features/archive/2013/10/26/activision-badges-the-original-gaming-achievement.aspx",
+          "accessed": "2026-11-26"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 1976,
+        "work": "Sea Wolf (Midway, arcade)",
+        "note": "Precursor: the machine shows the best score so far, a record to beat rather than a goal set by the designer. Medler (2009) names it as the earliest high score recorded in a video game; player names followed in 1979 with Star Fire.",
+        "sources": [
+          {
+            "title": "Generations of Game Analytics, Achievements and High Scores (Ben Medler, Eludamos 3(2), 2009)",
+            "url": "https://septentrio.uit.no/index.php/eludamos/article/download/vol3no2-4/5896",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1980,
+        "work": "Dragster (Activision, Atari 2600)",
+        "note": "A goal set by the designer and rewarded outside the game. The manual asks a player who beats 6 seconds to photograph the screen and send it in to join the World Class Dragster Club, and the Atari Archive dates the game to August 1980 and calls it the earliest Activision game with a commemorative patch. Wikipedia dates the patches to 1982.",
+        "sources": [
+          {
+            "title": "Dragster: August 1980 (Kevin Bunch, Atari Archive, 2025-10-08)",
+            "url": "https://www.atariarchive.org/blog/dragster-august-1980/",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Dragster instruction manual (Activision, 1980), text copy on textfiles.com",
+            "url": "https://discmaster.textfiles.com/view/1886/1000gamemanuals.iso/Atari%202600/Dragster.txt",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Activision Badges: The Original Gaming Achievement (Kyle Hilliard, Game Informer, 2013-10-26)",
+            "url": "https://gameinformer.com/b/features/archive/2013/10/26/activision-badges-the-original-gaming-achievement.aspx",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1983,
+        "work": "Activision patches (Activision)",
+        "note": "Game Informer counts more than 40 patches across several consoles, each for a target such as 20,000 points in Pitfall!, offered from Activision's earliest games until around 1983.",
+        "sources": [
+          {
+            "title": "Activision Badges: The Original Gaming Achievement (Kyle Hilliard, Game Informer, 2013-10-26)",
+            "url": "https://gameinformer.com/b/features/archive/2013/10/26/activision-badges-the-original-gaming-achievement.aspx",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2005,
+        "work": "Xbox 360 Achievements and Gamerscore (Microsoft)",
+        "note": "Announced at E3 on 16 May 2005 as a new concept, a record of everything a player has done across their whole library of games, and live from the console's launch on 22 November 2005. Wikipedia calls it the earliest easily accessible system across many games.",
+        "sources": [
+          {
+            "title": "Robbie Bach, J Allard and Peter Moore at E3 2005, transcript (Microsoft, 2005-05-16)",
+            "url": "https://news.microsoft.com/speeches/robbie-bach-j-allard-peter-moore-electronic-entertainment-expo-e3-2005/",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Achievement (video games) (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Achievement_(video_games)",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2008,
+        "work": "PlayStation 3 trophies (Sony)",
+        "note": "Firmware 2.40, out on 2 July 2008, brought trophies in bronze, silver and gold and a platinum trophy for earning all of a game's trophies. At first developers chose whether to include them.",
+        "sources": [
+          {
+            "title": "Firmware v2.40 Walkthrough Part 2: Trophies (Eric Lempel, PlayStation Blog, 2008-06-30)",
+            "url": "https://blog.playstation.com/2008/06/30/firmware-v240-walkthrough-part-2-trophies/",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Everything you need to know about firmware 2.40 (Andrew Yoon, Engadget, 2008-06-30)",
+            "url": "https://www.engadget.com/2008-06-30-everything-you-need-to-know-about-firmware-2-40.html",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2009,
+        "work": "Steam achievement statistics (Valve)",
+        "note": "From 7 May 2009 each achievement shows what percentage of players have unlocked it, which only the platform can know.",
+        "sources": [
+          {
+            "title": "Steam news, 2009-05-07 (Valve)",
+            "url": "https://store.steampowered.com/news/2488",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2013,
+        "work": "Xbox One achievements and challenges (Microsoft)",
+        "note": "Achievements can be added after a game is released, and new challenges give no Gamerscore, so the score stays comparable between players.",
+        "sources": [
+          {
+            "title": "Xbox One Achievements (Major Nelson, Xbox Wire, 2013-06-12)",
+            "url": "https://news.xbox.com/en-us/2013/06/12/xbox-one-achievements/",
+            "accessed": "2026-11-26"
+          }
+        ]
+      }
+    ],
+    "notes": "Researched for the origins page on achievements. The answer depends on the definition: a goal set by the designer and rewarded outside the game (Activision's patches from 1980), a goal kept inside one game (E-Motion, 1990, per Wikipedia, whose source could not be opened), or goals kept by the platform across all games (Xbox 360, 2005). Date dispute: the Atari Archive dates Dragster to August 1980, citing newspapers of 1980, and Game Informer says the patches came with Activision's very first games, while Wikipedia says 1982 without either source saying so. The Dragster manual offers club membership, not a patch by name. A 2009 Game Developer feature says badges appeared on casual game websites before Xbox Live, without dates, so Wikipedia's 'second company' for Valve holds only if web portals are left out. Hamari and Eranti (DiGRA 2011) note that the name became standard because Xbox Live and Steam adopted it. Giant Bomb and Jakobsson's 2011 Game Studies paper could not be opened. No source was found on who coined the word."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i add achievements to my game",
+      "a": "Keep a few counters that only go up, such as jumps or coins collected. Give each achievement a counter and a target, and unlock it once when the counter reaches the target. Tell your AI to keep a list of what is unlocked, so nothing unlocks twice."
+    },
+    {
+      "q": "why does my achievement pop up again and again",
+      "a": "The game checks the goal after every action and does not remember that it already unlocked. Keep a list of unlocked achievements and skip anything on it."
+    },
+    {
+      "q": "what should happen when many achievements unlock at once",
+      "a": "Show them one at a time for about three seconds each. If more than five are waiting, fold the rest into one pop-up that says how many more there were. They all still unlock, only the pop-up is shortened."
+    },
+    {
+      "q": "what do i tell my ai to make an achievement system",
+      "a": "Paste this: Add achievements. Keep counters that only go up, ignore zero, negative or broken counts, and keep the highest value for best-of counters. Each achievement unlocks once at its target, and one can wait for a group of others. Show pop-ups one at a time for about three seconds, and fold more than five waiting into one summary without losing any unlock."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "achievements"
+}

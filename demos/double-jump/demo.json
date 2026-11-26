@@ -1,0 +1,58 @@
+{
+  "slug": "double-jump",
+  "name": "Double Jump",
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "ready",
+        "name": "Air jump left"
+      },
+      {
+        "id": "spent",
+        "name": "None left"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "ready",
+        "on": "jumps or walks off"
+      },
+      {
+        "from": "ground",
+        "to": "spent",
+        "on": "press while walking off"
+      },
+      {
+        "from": "ready",
+        "to": "ready",
+        "on": "air jump, more left"
+      },
+      {
+        "from": "ready",
+        "to": "spent",
+        "on": "last air jump"
+      },
+      {
+        "from": "ready",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "spent",
+        "to": "spent",
+        "on": "press does nothing"
+      },
+      {
+        "from": "spent",
+        "to": "ground",
+        "on": "lands"
+      }
+    ]
+  }
+}

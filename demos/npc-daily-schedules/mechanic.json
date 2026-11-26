@@ -1,0 +1,352 @@
+{
+  "format": "0.1",
+  "id": "gm:npc-daily-schedules",
+  "slug": "npc-daily-schedules",
+  "version": "0.1.0",
+  "name": "NPC Daily Schedules",
+  "aliases": [
+    "Character routines",
+    "Daily routines",
+    "Timetables for characters",
+    "Villager schedules"
+  ],
+  "category": "world",
+  "summary": "A daily schedule puts a character in a different place at different hours: at work in the morning, in the square at noon, at home at night. The character sets off early to arrive on time, stops walking while you talk, hurries if that made it late, and goes straight to the right place if the clock jumps.",
+  "spec": {
+    "purpose": "Characters with a routine make a world feel lived in, and they give the player a reason to plan: find the baker before noon, wait for the guard to leave, catch someone at the tavern.",
+    "state": [
+      {
+        "name": "at",
+        "type": "number",
+        "description": "The number of the timetable entry whose place the character is at, or left last."
+      },
+      {
+        "name": "heading",
+        "type": "number",
+        "description": "The number of the entry whose place the character is walking to. The same as at when it is not walking."
+      },
+      {
+        "name": "walk",
+        "type": "number",
+        "description": "How far along the walk the character is, from 0 to 1."
+      },
+      {
+        "name": "late",
+        "type": "boolean",
+        "description": "The walk began or resumed behind the clock, so the character hurries until it arrives."
+      },
+      {
+        "name": "talking",
+        "type": "boolean",
+        "description": "The player is talking to the character."
+      },
+      {
+        "name": "lastHour",
+        "type": "number",
+        "description": "The clock at the last step, in hours. It is how the next step knows how much time went by."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "travelHours",
+        "unit": "h",
+        "default": 0.25,
+        "min": 0,
+        "max": 2,
+        "why": "How many game hours a walk between two places takes. The character sets off this long before an entry starts, to arrive when it starts. Zero makes the character appear at once. Keep entries further apart than this."
+      },
+      {
+        "name": "hurryFactor",
+        "unit": "",
+        "default": 2,
+        "min": 1,
+        "max": 4,
+        "why": "How many times faster a late character walks. Two catches up with a short delay and is still easy to read as hurrying."
+      },
+      {
+        "name": "skipHours",
+        "unit": "h",
+        "default": 2,
+        "min": 0.5,
+        "max": 12,
+        "why": "A jump of the clock bigger than this counts as sleeping or skipping time, and the character goes straight to where the timetable says. Set it above the biggest step of your normal clock."
+      }
+    ],
+    "algorithm": "each step, with the clock hour (wrapped into 0 to 24):\n  passed = hour - lastHour, wrapped into 0 to 24\n  want = the entry that holds at (hour + travelHours)\n          # the entry that has started, or the last one of yesterday before the first\n\n  if passed > skipHours:\n    at = heading = want, walk = 0, late = false           # a jump, no walking\n    return\n  if the player is talking: change nothing, return\n\n  if walking and the talk just ended:\n    late = walk < (where the clock says it should be) - 0.1\n  if not walking and at != want:\n    if travelHours = 0: at = want\n    else: heading = want, set off\n          late = the clock says it should be well along already\n          walk = 0 if late, else where the clock says it should be\n  else if walking:\n    walk += passed / travelHours * (hurryFactor if late else 1)\n    if walk >= 1: arrive, at = heading, walk = 0, late = false",
+    "invariants": [
+      {
+        "id": "always-somewhere",
+        "statement": "The character is always at a place on the timetable or on the way between two of them, and never nowhere."
+      },
+      {
+        "id": "walk-stays-in-range",
+        "statement": "The walk is never below the start or beyond arrival, and a character that is not walking has a walk of zero."
+      },
+      {
+        "id": "talking-freezes",
+        "statement": "While the player talks to the character, the character does not move, whatever the clock does."
+      },
+      {
+        "id": "on-time-without-interruption",
+        "statement": "Left alone with a normal clock, the character is at each entry's place within a step or two of the entry's start."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Nobody before the first entry",
+        "problem": "The first entry starts at six. At three in the morning no entry has started yet, so the code finds nothing and the character vanishes or stands in the wall.",
+        "fix": "Tell your AI: before the first entry of the day, the last entry of the day before still holds."
+      },
+      {
+        "title": "Midnight breaks the clock",
+        "problem": "The clock goes from 23.9 to 0.1. Subtracting gives a jump of minus 23.8 hours, and the code either skips a whole day or walks the character backward.",
+        "fix": "Tell your AI: work out the time that went by with the day wrapped round, so 23.9 to 0.1 is a fifth of an hour."
+      },
+      {
+        "title": "The character walks through the whole night",
+        "problem": "The player sleeps until morning and the clock jumps eight hours. The character walks from stop to stop in one blink, or is seen halfway between places.",
+        "fix": "Tell your AI: if the clock jumps by more than a set amount, in either direction, put the character at the place the timetable gives and skip the walking."
+      },
+      {
+        "title": "The character pops in at the start time",
+        "problem": "The entry says the character is at the square at noon. At noon it appears there, with no walk, and the player who watches it sees it flicker into place.",
+        "fix": "Tell your AI: set off early by the walking time, so the character arrives when the entry starts."
+      },
+      {
+        "title": "Stopped by a talk, then lost",
+        "problem": "The player talks to a character on the way to work. Afterwards the character either keeps walking as if no time passed and arrives an hour late, or jumps to the place.",
+        "fix": "Tell your AI: freeze the walk during the talk. Afterwards, if the character is behind the clock, let it walk faster until it arrives."
+      },
+      {
+        "title": "Two entries closer than the walk",
+        "problem": "The entries are ten minutes apart but the walk takes fifteen. The character is told to be in two places, and turns around halfway or never arrives anywhere.",
+        "fix": "Tell your AI: let a started walk finish before the next one begins, and keep the entries in the timetable further apart than the walk."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "follows-the-day",
+        "given": "A timetable with the bakery at six, the square at twelve and the tavern at nineteen",
+        "when": "the clock runs from seven through the day",
+        "then": "the character is at the bakery at seven, at the square after twelve and at the tavern after nineteen"
+      },
+      {
+        "id": "before-the-first-entry-the-last-one-holds",
+        "given": "A timetable whose first entry is at six and whose last entry, home, starts at twenty-three",
+        "when": "the clock shows three in the morning",
+        "then": "the character is at home"
+      },
+      {
+        "id": "leaves-early-to-arrive-on-time",
+        "given": "A character at the bakery and a walk of a quarter of an hour to the square, which starts at twelve",
+        "when": "the clock runs from eleven to a little after twelve",
+        "then": "the character stays at the bakery until a quarter to twelve, is walking just before twelve and is at the square by twelve"
+      },
+      {
+        "id": "the-day-wraps-past-midnight",
+        "given": "A character at home at night",
+        "when": "the clock goes from 23.98 to 0.02 and on to the morning",
+        "then": "the character stays at home through midnight, with no skip and no walk, and goes to the bakery in the morning"
+      },
+      {
+        "id": "a-conversation-stops-the-walk",
+        "given": "A character on its way to the square",
+        "when": "the player talks to it for a while",
+        "then": "the character stays exactly where it is on the way until the talk is over"
+      },
+      {
+        "id": "a-conversation-at-the-place-delays-the-departure",
+        "given": "A character at the bakery who should set off at a quarter to twelve",
+        "when": "the player talks to it until after twelve",
+        "then": "it stays, and sets off hurrying the moment the talk ends"
+      },
+      {
+        "id": "running-late-after-a-conversation-hurries",
+        "given": "A character that a talk made late",
+        "when": "the talk ends",
+        "then": "it walks at twice the normal speed and arrives at the square within a short time"
+      },
+      {
+        "id": "a-short-conversation-on-the-way-is-no-problem",
+        "given": "A character on its way, still within a few minutes of the schedule",
+        "when": "the player talks to it for a minute only",
+        "then": "it keeps walking at the normal speed, not hurrying"
+      },
+      {
+        "id": "a-long-skip-puts-the-character-in-place",
+        "given": "A character at the bakery at seven, and one in the middle of a walk",
+        "when": "the clock jumps to twenty, and for the second one to fifteen",
+        "then": "the first is at the tavern at once, and the second is at the bakery, neither one walking"
+      },
+      {
+        "id": "going-back-in-time-puts-the-character-in-place",
+        "given": "A character at the bakery at fifteen",
+        "when": "the clock moves back, even by a very small amount",
+        "then": "the character is at the place the timetable gives for that hour, not walking"
+      },
+      {
+        "id": "zero-travel-time-arrives-at-once",
+        "given": "A walking time of zero",
+        "when": "an entry starts",
+        "then": "the character is at its place in that same step"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "working",
+        "name": "At a place",
+        "start": true
+      },
+      {
+        "id": "walking",
+        "name": "Walking"
+      },
+      {
+        "id": "hurrying",
+        "name": "Hurrying"
+      },
+      {
+        "id": "talking",
+        "name": "Talking"
+      }
+    ],
+    "moves": [
+      {
+        "from": "working",
+        "to": "working",
+        "on": "stays, or clock jumps"
+      },
+      {
+        "from": "working",
+        "to": "walking",
+        "on": "time to set off"
+      },
+      {
+        "from": "working",
+        "to": "hurrying",
+        "on": "already behind"
+      },
+      {
+        "from": "working",
+        "to": "talking",
+        "on": "player talks"
+      },
+      {
+        "from": "walking",
+        "to": "walking",
+        "on": "keeps walking"
+      },
+      {
+        "from": "walking",
+        "to": "working",
+        "on": "arrives or clock jumps"
+      },
+      {
+        "from": "walking",
+        "to": "talking",
+        "on": "player talks"
+      },
+      {
+        "from": "hurrying",
+        "to": "hurrying",
+        "on": "keeps hurrying"
+      },
+      {
+        "from": "hurrying",
+        "to": "working",
+        "on": "arrives or clock jumps"
+      },
+      {
+        "from": "hurrying",
+        "to": "talking",
+        "on": "player talks"
+      },
+      {
+        "from": "talking",
+        "to": "talking",
+        "on": "still talking"
+      },
+      {
+        "from": "talking",
+        "to": "working",
+        "on": "talk ends, stays"
+      },
+      {
+        "from": "talking",
+        "to": "walking",
+        "on": "talk ends, on time"
+      },
+      {
+        "from": "talking",
+        "to": "hurrying",
+        "on": "talk ends, behind"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "day-night-cycle",
+        "order": "Let the day and night cycle own the clock, and pass its hour to the schedule at every step.",
+        "note": "If the schedule keeps its own clock, the two drift apart and characters go home in broad daylight."
+      },
+      {
+        "with": "dialogue-system",
+        "order": "Tell the schedule that a talk has started before the first line is shown, and that it ended after the last one.",
+        "note": "A character that keeps walking during a talk drags the speech bubble across the street."
+      },
+      {
+        "with": "world-state-flags",
+        "order": "Save the clock and the character's place, and rebuild the walk from them on load.",
+        "note": "After a load the character stands where the timetable puts it at that hour, so nothing about the walk has to be saved."
+      },
+      {
+        "with": "enemy-patrol-and-chase",
+        "order": "Let a guard follow its timetable until something alerts it, and return to the timetable when it calms down.",
+        "note": "A chase that never hands control back leaves the guard stuck at the place where it gave up."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do npc daily schedules work in games",
+      "a": "Each character has a list of hours and places. The character is at the place of the last hour that has started, and walks to the next place just before its hour, so it arrives on time."
+    },
+    {
+      "q": "what happens to a schedule when the player sleeps or skips time",
+      "a": "Do not walk the character through the missed hours. If the clock jumps by more than about two hours, put the character at the place the timetable gives for the new hour."
+    },
+    {
+      "q": "what should a character do when the player talks to it",
+      "a": "Stop walking for the whole talk. When it ends, if the character is behind, let it walk about twice as fast until it arrives, so the day catches up without a jump."
+    },
+    {
+      "q": "what do i tell my ai to add character routines",
+      "a": "Paste this: Give each character a timetable of hours and places. Before the first entry of the day, the last one from the night before holds. Characters set off a quarter hour early to arrive on time, stop while the player talks, hurry twice as fast if late, and if the clock jumps by more than two hours they go straight to the right place."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "npc-daily-schedules"
+}

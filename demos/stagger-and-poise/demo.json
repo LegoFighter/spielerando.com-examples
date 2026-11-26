@@ -1,0 +1,87 @@
+{
+  "slug": "stagger-and-poise",
+  "name": "Stagger and Poise",
+  "model": {
+    "states": [
+      {
+        "id": "steady",
+        "name": "Full poise",
+        "start": true
+      },
+      {
+        "id": "worn",
+        "name": "Worn down"
+      },
+      {
+        "id": "staggered",
+        "name": "Staggered"
+      },
+      {
+        "id": "braced",
+        "name": "Braced"
+      }
+    ],
+    "moves": [
+      {
+        "from": "steady",
+        "to": "steady",
+        "on": "no hit"
+      },
+      {
+        "from": "steady",
+        "to": "worn",
+        "on": "a hit wears the bar"
+      },
+      {
+        "from": "steady",
+        "to": "staggered",
+        "on": "one heavy hit breaks it"
+      },
+      {
+        "from": "worn",
+        "to": "worn",
+        "on": "wait or another hit"
+      },
+      {
+        "from": "worn",
+        "to": "steady",
+        "on": "bar is full again"
+      },
+      {
+        "from": "worn",
+        "to": "staggered",
+        "on": "the bar breaks"
+      },
+      {
+        "from": "staggered",
+        "to": "staggered",
+        "on": "reeling"
+      },
+      {
+        "from": "staggered",
+        "to": "braced",
+        "on": "reel ends"
+      },
+      {
+        "from": "braced",
+        "to": "braced",
+        "on": "hits do nothing"
+      },
+      {
+        "from": "braced",
+        "to": "steady",
+        "on": "brace ends"
+      },
+      {
+        "from": "braced",
+        "to": "worn",
+        "on": "brace ends, a hit lands"
+      },
+      {
+        "from": "braced",
+        "to": "staggered",
+        "on": "brace ends, hit breaks"
+      }
+    ]
+  }
+}

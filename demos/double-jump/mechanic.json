@@ -1,0 +1,398 @@
+{
+  "format": "0.1",
+  "id": "gm:double-jump",
+  "slug": "double-jump",
+  "version": "0.1.0",
+  "name": "Double Jump",
+  "aliases": [
+    "Air jump",
+    "Midair jump",
+    "Multi-jump"
+  ],
+  "category": "movement",
+  "summary": "A double jump lets the character jump again in mid-air. Count the air jumps, use one per press and fill the count up again on landing. Set the upward speed instead of adding to it, so the jump feels the same rising or falling and fast presses cannot launch the character into the sky.",
+  "spec": {
+    "purpose": "A second jump gives the player control in the air: a way to fix a misjudged jump, reach further or recover from a fall.",
+    "state": [
+      {
+        "name": "y",
+        "type": "number",
+        "description": "Height of the body, up is positive."
+      },
+      {
+        "name": "vy",
+        "type": "number",
+        "description": "Vertical speed, up is positive."
+      },
+      {
+        "name": "grounded",
+        "type": "boolean",
+        "description": "Standing on the ground at the end of the last tick."
+      },
+      {
+        "name": "airJumpsLeft",
+        "type": "number",
+        "description": "Air jumps still available this airtime."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "airJumps",
+        "unit": "",
+        "default": 1,
+        "min": 0,
+        "max": 5,
+        "why": "How many jumps the character has in the air. Zero turns it off."
+      },
+      {
+        "name": "jumpSpeed",
+        "unit": "units/s",
+        "default": 12,
+        "min": 4,
+        "max": 30,
+        "why": "How hard the character pushes off from the ground."
+      },
+      {
+        "name": "airJumpSpeed",
+        "unit": "units/s",
+        "default": 10,
+        "min": 2,
+        "max": 30,
+        "why": "How hard the air jump pushes. A little under the ground jump keeps the ground jump the stronger one."
+      },
+      {
+        "name": "gravity",
+        "unit": "units/s²",
+        "default": 32,
+        "min": 5,
+        "max": 120,
+        "why": "How fast a rise slows down."
+      },
+      {
+        "name": "maxFallSpeed",
+        "unit": "units/s",
+        "default": 20,
+        "min": 5,
+        "max": 60,
+        "why": "The fastest the character can fall, and so the worst fall an air jump has to recover from."
+      }
+    ],
+    "algorithm": "each tick:\n  supported = grounded and the floor is at or above the body\n  groundJump = pressed and supported\n  airJump = pressed and not supported and airJumpsLeft > 0\n\n  if supported and not groundJump:\n    stand on the floor, vy = 0, airJumpsLeft = airJumps\n    return\n\n  if groundJump: vy = jumpSpeed, airJumpsLeft = airJumps\n  if airJump: vy = airJumpSpeed, airJumpsLeft -= 1   # set, never add\n\n  move by vy * dt\n  if moving down and at or below the floor: land, vy = 0, airJumpsLeft = airJumps\n  else: vy = max(vy - gravity * dt, -maxFallSpeed)",
+    "invariants": [
+      {
+        "id": "air-jumps-within-the-limit",
+        "statement": "The character never gets more air jumps before landing than you set."
+      },
+      {
+        "id": "counter-stays-in-range",
+        "statement": "The number of air jumps left never drops below zero and never goes above what you set."
+      },
+      {
+        "id": "lift-does-not-depend-on-speed",
+        "statement": "An air jump always gives the same speed, however fast the character was going before."
+      },
+      {
+        "id": "no-stacking",
+        "statement": "Fast presses never make the character rise faster than the stronger of the two jumps."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The air jump adds to the speed",
+        "problem": "An air jump that adds to the speed is weak in a fall and huge on the way up, and fast presses launch the character into the sky.",
+        "fix": "Tell your AI: set the speed to the air jump speed, never add to it."
+      },
+      {
+        "title": "Walking off a ledge",
+        "problem": "If the air jumps only come back after a ground jump, a character that walks off a ledge has none left, or one too many, depending on how it was built.",
+        "fix": "Tell your AI: fill up the air jumps on the ground, not on the jump, and decide if a fall uses one up. Here it does not."
+      },
+      {
+        "title": "A late press near a ledge",
+        "problem": "With coyote time, a press just after a ledge uses up the air jump although it was meant as the ground jump.",
+        "fix": "Tell your AI: look at coyote time before the air jump."
+      },
+      {
+        "title": "Landing and pressing at the same moment",
+        "problem": "A press at the moment of landing can count as an air jump if the game decides on the air jump before the landing.",
+        "fix": "Tell your AI: handle the landing while moving the character, and decide on jumps from where the character was when that step started."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "ground-jump-does-not-spend-an-air-jump",
+        "given": "Your character stands on the ground",
+        "when": "Press jump",
+        "then": "The character jumps and still has all its air jumps"
+      },
+      {
+        "id": "press-in-the-air-jumps-again",
+        "given": "Your character is falling with an air jump left",
+        "when": "Press jump",
+        "then": "The character rises again and has one air jump less"
+      },
+      {
+        "id": "no-air-jumps-left-does-nothing",
+        "given": "Your character is falling with no air jump left",
+        "when": "Press jump",
+        "then": "The character keeps falling"
+      },
+      {
+        "id": "air-jump-sets-the-speed-it-does-not-add",
+        "given": "Your character has an air jump left",
+        "when": "Try the air jump once while falling fast and once while still rising",
+        "then": "Both times it gives the same speed"
+      },
+      {
+        "id": "landing-refills-air-jumps",
+        "given": "Your character has used up all its air jumps",
+        "when": "Land",
+        "then": "All air jumps are back"
+      },
+      {
+        "id": "walking-off-a-ledge-keeps-the-air-jump",
+        "given": "Your character walks off a ledge",
+        "when": "Stay in the air without pressing anything",
+        "then": "All air jumps are still there"
+      },
+      {
+        "id": "zero-air-jumps-turns-it-off",
+        "given": "Air jumps are set to zero",
+        "when": "Press jump in the air",
+        "then": "Nothing happens"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "ready",
+        "name": "Air jump left"
+      },
+      {
+        "id": "spent",
+        "name": "None left"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "ready",
+        "on": "jumps or walks off"
+      },
+      {
+        "from": "ground",
+        "to": "spent",
+        "on": "press while walking off"
+      },
+      {
+        "from": "ready",
+        "to": "ready",
+        "on": "air jump, more left"
+      },
+      {
+        "from": "ready",
+        "to": "spent",
+        "on": "last air jump"
+      },
+      {
+        "from": "ready",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "spent",
+        "to": "spent",
+        "on": "press does nothing"
+      },
+      {
+        "from": "spent",
+        "to": "ground",
+        "on": "lands"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "coyote-time",
+        "order": "Let coyote time go first, before the air jump.",
+        "note": "Otherwise a late press uses up the air jump."
+      },
+      {
+        "with": "variable-jump-height",
+        "order": "",
+        "note": "An air jump can be shortened too. A fixed air jump is easier to judge, a shortened one gives more control."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "jump-buffering",
+        "issue": "A press in the air can mean an air jump now or a remembered jump on landing.",
+        "resolution": "Use the air jump first, and remember the press only when none is left."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 1984,
+      "work": "Dragon Buster (Namco, arcade)",
+      "note": "Game Informer, Guinness World Records and Destructoid all connect the double jump with this game, in which the hero Clovis jumps again in mid-air. The year follows Guinness (December 1984) and the Arcade Archives release text (1984). Game Informer says 1985, and Wikipedia gives January 1985 for Japan. No contemporary or developer source for the mechanic was found.",
+      "sources": [
+        {
+          "title": "First videogame to use the \"double jump\" (Guinness World Records)",
+          "url": "https://www.guinnessworldrecords.com/world-records/504794-first-videogame-to-use-the-double-jump",
+          "accessed": "2026-11-02"
+        },
+        {
+          "title": "An Ode To The Most Important Power-Up: Double Jump (Ben Reeves, Game Informer, 2014-11-04)",
+          "url": "https://gameinformer.com/b/features/archive/2014/11/04/an-ode-to-the-double-jump.aspx",
+          "accessed": "2026-11-02"
+        },
+        {
+          "title": "Announcing the release date of Arcade Archives DRAGON BUSTER (press release on Game Developer, 2021-12-09)",
+          "url": "https://gamedeveloper.com/press-release/announcing-the-release-date-of-arcade-archives-dragon-buster",
+          "accessed": "2026-11-02"
+        },
+        {
+          "title": "Relive the dawn of dungeon crawling with Arcade Archives' Dragon Buster (Chris Moyse, Destructoid, 2021-12-12)",
+          "url": "https://destructoid.com/?p=299673",
+          "accessed": "2026-11-02"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 1984,
+        "work": "Dragon Buster (Namco, arcade)",
+        "note": "Game Informer, Guinness World Records and Destructoid all connect the double jump with this game, in which the hero Clovis jumps again in mid-air. The year follows Guinness (December 1984) and the Arcade Archives release text (1984). Game Informer says 1985, and Wikipedia gives January 1985 for Japan. No contemporary or developer source for the mechanic was found.",
+        "sources": [
+          {
+            "title": "First videogame to use the \"double jump\" (Guinness World Records)",
+            "url": "https://www.guinnessworldrecords.com/world-records/504794-first-videogame-to-use-the-double-jump",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "An Ode To The Most Important Power-Up: Double Jump (Ben Reeves, Game Informer, 2014-11-04)",
+            "url": "https://gameinformer.com/b/features/archive/2014/11/04/an-ode-to-the-double-jump.aspx",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Announcing the release date of Arcade Archives DRAGON BUSTER (press release on Game Developer, 2021-12-09)",
+            "url": "https://gamedeveloper.com/press-release/announcing-the-release-date-of-arcade-archives-dragon-buster",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Relive the dawn of dungeon crawling with Arcade Archives' Dragon Buster (Chris Moyse, Destructoid, 2021-12-12)",
+            "url": "https://destructoid.com/?p=299673",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1984,
+        "work": "Super Mario Bros. test version (Nintendo, internal)",
+        "note": "In Iwata Asks, Miyamoto recalls asking for a test version around December 1984 in which repeated button presses made Mario jump in the air as well. This was an unreleased experiment, and the source does not call it a double jump. It shows the idea being tried elsewhere at about the same time, not a link to Dragon Buster. It is the only developer statement on repeated mid-air jumping found for this period.",
+        "sources": [
+          {
+            "title": "Iwata Asks: Super Mario Bros. 25th Anniversary, Vol. 5: Original Super Mario Developers, 1. Using the D-pad to Jump (Nintendo)",
+            "url": "https://www.nintendo.com/en-gb/Iwata-Asks/Super-Mario-Bros-25th-Anniversary/Vol-5-Original-Super-Mario-Developers/1-Using-the-D-pad-to-Jump/1-Using-the-D-pad-to-Jump-212727.html",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1991,
+        "work": "Super Ghouls 'n Ghosts (Capcom, Super Nintendo)",
+        "note": "Nintendo Life credits this game with popularising the double jump and says its level design is built around the move. A second press during a jump launches Arthur again. The Game Informer writer also names it as where he met the ability. The popularising claim is the reviewer's judgement.",
+        "sources": [
+          {
+            "title": "Super Ghouls 'n Ghosts Review (Damien McFerran, Nintendo Life, 2013-05-23)",
+            "url": "https://www.nintendolife.com/reviews/wiiu-eshop/super_ghouls_n_ghosts_snes",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "An Ode To The Most Important Power-Up: Double Jump (Ben Reeves, Game Informer, 2014-11-04)",
+            "url": "https://gameinformer.com/b/features/archive/2014/11/04/an-ode-to-the-double-jump.aspx",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2014,
+        "work": "Ben Reeves, 'An Ode To The Most Important Power-Up: Double Jump' (Game Informer)",
+        "note": "A trade-press essay traces the double jump from platformers into action games and shooters, naming Super Smash Bros., Castlevania: Symphony of the Night, Titanfall and Unreal Tournament. It is a personal appreciation rather than a researched history, and the only year it gives is for Dragon Buster.",
+        "sources": [
+          {
+            "title": "An Ode To The Most Important Power-Up: Double Jump (Ben Reeves, Game Informer, 2014-11-04)",
+            "url": "https://gameinformer.com/b/features/archive/2014/11/04/an-ode-to-the-double-jump.aspx",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2018,
+        "work": "The Messenger (Sabotage), 'Cloudstep', Game Design Deep Dive",
+        "note": "A developer account of reworking the mechanic: instead of a fixed extra jump, the player regains jumps in the air by landing attacks. The article presents this as a twist on the established double jump, which shows the mechanic was by then a convention that designers vary. The year is the game's launch, August 2018, as the 2019 article gives it.",
+        "sources": [
+          {
+            "title": "Game Design Deep Dive: Re-imagining the double jump in The Messenger (Game Developer, 2019-05-23)",
+            "url": "https://www.gamedeveloper.com/design/game-design-deep-dive-re-imagining-the-double-jump-in-i-the-messenger-i-",
+            "accessed": "2026-11-02"
+          }
+        ]
+      }
+    ],
+    "notes": "Dragon Buster is the earliest game opened sources describe as having a double jump, but the evidence is thin: late secondary sources repeating each other, with no developer statement and no contemporary description found. Source claims: Guinness World Records titles its entry 'First videogame to use the double jump' and says Clovis was the first digital hero to do the move; Game Informer hedges with 'reportedly originated'; Destructoid says the game is considered one of the first; Wikipedia calls it the earliest game with the mechanic but cites only Game Informer. These are those sources' claims, not this project's. Date dispute: Guinness says December 1984 and the Arcade Archives text says 1984, Destructoid also says 1984, while Game Informer says 1985 and Wikipedia says January 1985 in Japan, citing Akagi's arcade list, which could not be checked directly. Both could be true if the copyright or location-test date differs from general release, but no source says so. The Guinness entry also says the game reached the NES in 1985, which was not verified, so its dates deserve caution. Earlier candidate: Pac-Land (Namco, 1984, with Wikipedia giving August or October) has boots, on a return trip, that let Pac-Man keep jumping in the air. It may predate Dragon Buster, but it is a limited power-up allowing unlimited air jumps, no source opened here calls it a double jump, and the only source is Wikipedia citing a later Atari Lynx manual. It is kept out of the timeline as a judgement call, and a reviewer using a broad definition (any mid-air jump) could prefer it. Miyamoto's December 1984 test version is similar: real, but unreleased and not called a double jump. Pointer outcome: the Wikipedia page 'Double jumping' does not exist; the term now points to a glossary definition with no history. The Dragon Buster article carries the claim instead. How the move was performed in Dragon Buster is undocumented here, because the only page describing it could not be opened. Symphony of the Night, Super Smash Bros. and Maria Renard in Rondo of Blood were seen only as unsupported mentions or weak fan pages, so they get no dated events. No source was found on who coined the term."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    },
+    {
+      "engine": "godot",
+      "file": "reference.gd",
+      "test": "reference_test.gd"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add a double jump",
+      "a": "Paste this: Add a double jump: give the character one air jump, use it up on a press in the air, set the upward speed instead of adding to it, and fill it up again on landing."
+    },
+    {
+      "q": "should a double jump add to velocity or set it",
+      "a": "Set it. Adding makes the jump weak in a fall and huge while rising, and lets fast presses launch the character into the sky."
+    },
+    {
+      "q": "should a double jump be weaker than the first jump",
+      "a": "Usually a little. A start of about five sixths of the ground jump's speed keeps the ground jump the main one while the air jump still rescues a fall."
+    },
+    {
+      "q": "does walking off a ledge use up the double jump",
+      "a": "That is your choice. Here it does not: the character keeps its air jump, which feels more forgiving. To use it up, take one off the count when the character leaves the ground without a jump."
+    }
+  ],
+  "provenance": {
+    "method": "Written from the public design writing listed under history and from our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": [
+      {
+        "title": "Game Design Deep Dive: Re-imagining the double jump in The Messenger (Game Developer, 2019)",
+        "url": "https://www.gamedeveloper.com/design/game-design-deep-dive-re-imagining-the-double-jump-in-i-the-messenger-i-",
+        "accessed": "2026-11-02"
+      }
+    ]
+  },
+  "demo": "double-jump"
+}

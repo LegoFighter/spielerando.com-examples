@@ -1,0 +1,327 @@
+{
+  "format": "0.1",
+  "id": "gm:perk-choices",
+  "slug": "perk-choices",
+  "version": "0.1.0",
+  "name": "Perk Choices",
+  "aliases": [
+    "Level-up choices",
+    "Upgrade cards",
+    "Pick one of three",
+    "Perk draft"
+  ],
+  "category": "progression",
+  "summary": "Perk choices put a small hand of different upgrades in front of the player at every level-up, and the player keeps exactly one. The hand is drawn by weight from a pool. Upgrades at their limit never show, some wait for another upgrade first, and a few rerolls let the player ask for a new hand.",
+  "spec": {
+    "purpose": "Perk choices make every level-up a small decision instead of a gift. Because the hand is partly luck, no two runs build the same character, and the player has to work with what shows up.",
+    "state": [
+      {
+        "name": "pool",
+        "type": "Perk[]",
+        "description": "All upgrades in the game: name, weight, how often each can be taken, and an optional upgrade that must be taken first. It does not change during play."
+      },
+      {
+        "name": "level",
+        "type": "number",
+        "description": "How many level-ups have happened."
+      },
+      {
+        "name": "owed",
+        "type": "number",
+        "description": "Choices the player has earned and not made yet, the open one included."
+      },
+      {
+        "name": "offer",
+        "type": "string[]",
+        "description": "The hand on the table. Empty when no choice is open."
+      },
+      {
+        "name": "taken",
+        "type": "Record<string, number>",
+        "description": "How often each upgrade was taken. An upgrade without an entry was never taken."
+      },
+      {
+        "name": "rerolls",
+        "type": "number",
+        "description": "Rerolls the player still has."
+      },
+      {
+        "name": "outcome",
+        "type": "'ok' | 'ignored' | 'refused'",
+        "description": "What the last action did, so the screen can react to a click that did nothing."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "offerSize",
+        "unit": "items",
+        "default": 3,
+        "min": 1,
+        "max": 6,
+        "why": "How many upgrades a hand holds at most. Three is enough to feel a real choice without reading a wall of cards. One means no choice at all, only luck."
+      },
+      {
+        "name": "startingRerolls",
+        "unit": "uses",
+        "default": 2,
+        "min": 0,
+        "max": 10,
+        "why": "How many times the player may ask for a new hand during a run. Zero makes every hand final, and a high number lets the player dig for one perfect card."
+      },
+      {
+        "name": "skipRerolls",
+        "unit": "uses",
+        "default": 1,
+        "min": 0,
+        "max": 3,
+        "why": "How many rerolls the player gets for turning down a whole hand. Without this, skipping is never better than picking something."
+      }
+    ],
+    "algorithm": "eligible = upgrades with weight above 0, taken fewer times than their limit,\n  and (no requirement, or the required upgrade taken at least once)\n\ndraw(candidates, count, rolls):\n  repeat up to count times, while candidates are left:\n    target = roll * total weight of the candidates left   (roll: 0 up to but not 1, anything else is 0)\n    take the first candidate where the running weight passes target\n    move it from the candidates into the hand\n\nlevelUp(rolls):\n  level = level + 1; owed = owed + 1\n  if no hand is open: open the next hand\n\nopen the next hand:\n  if eligible is empty: owed = 0, no hand\n  else hand = draw(eligible, offerSize, rolls)\n\npick(perk):\n  if perk is not in the hand: ignored\n  taken[perk] + 1; hand = empty; owed = owed - 1\n  if eligible is now empty: owed = 0\n\nskip: hand = empty; owed = owed - 1; rerolls = rerolls + skipRerolls\n\nreroll(rolls):\n  if no hand is open: ignored\n  fresh = eligible without the cards in the hand\n  if rerolls = 0 or fresh is empty: refused, nothing is spent\n  new hand = draw(fresh, min(offerSize, eligible), rolls), filled up from the old hand if short\n  rerolls = rerolls - 1",
+    "invariants": [
+      {
+        "id": "hand-is-different-and-allowed",
+        "statement": "A hand never shows the same upgrade twice, and every card in it is one the player may take right now."
+      },
+      {
+        "id": "never-past-the-limit",
+        "statement": "No upgrade is ever taken more often than its limit."
+      },
+      {
+        "id": "need-comes-first",
+        "statement": "An upgrade that needs another one is never taken before that one."
+      },
+      {
+        "id": "no-empty-choice",
+        "statement": "A choice is only owed while at least one upgrade can still be offered."
+      },
+      {
+        "id": "rerolls-stay-whole",
+        "statement": "The number of rerolls is always a whole number of zero or more."
+      },
+      {
+        "id": "one-card-per-choice",
+        "statement": "Each choice adds exactly one stack, or none if the player skips."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Maxed upgrades keep showing",
+        "problem": "An upgrade the player has taken as often as it allows still lands in the hand. The player clicks it and nothing happens, or the level-up is wasted.",
+        "fix": "Tell your AI: before drawing a hand, remove every upgrade that has reached its limit."
+      },
+      {
+        "title": "A locked upgrade shows up too early",
+        "problem": "An upgrade that builds on another one is offered before the player has the first one. Taking it gives a bonus to something that does not exist yet.",
+        "fix": "Tell your AI: only offer an upgrade once the one it needs has been taken at least once."
+      },
+      {
+        "title": "Fewer upgrades than cards",
+        "problem": "Late in a run only one or two upgrades are left, but the hand wants three. The game shows blank cards, repeats a card, or crashes.",
+        "fix": "Tell your AI: show as many different cards as are left, never a blank and never a repeat."
+      },
+      {
+        "title": "Nothing left, but a choice opens",
+        "problem": "Every upgrade is maxed, yet each level-up opens an empty choice screen. The player is stuck on a screen with nothing to click, or the game waits for a pick that can never come.",
+        "fix": "Tell your AI: when nothing can be offered, skip the choice, still count the level, and clear any choices that were waiting."
+      },
+      {
+        "title": "The last pick leaves a choice waiting",
+        "problem": "The player levels up twice in a row. After the first pick the last upgrade is gone, but the second choice is still owed, and it can never open.",
+        "fix": "Tell your AI: after every pick, check whether anything is left to offer, and if not, clear the waiting choices."
+      },
+      {
+        "title": "A reroll shows the same hand",
+        "problem": "The player spends a reroll and gets the same cards back. It feels like a bug, and the reroll is lost.",
+        "fix": "Tell your AI: a reroll draws only from cards that are not in the hand, and if there are none, it refuses and costs nothing."
+      },
+      {
+        "title": "A reroll shrinks the hand",
+        "problem": "Only one new card is left, so the reroll replaces three cards with one. The player pays a reroll and gets less choice than before.",
+        "fix": "Tell your AI: fill the hand up with cards from the old hand, so a reroll never shows fewer cards."
+      },
+      {
+        "title": "A bad random number breaks the draw",
+        "problem": "A random number that is missing, not a number, or outside zero to one makes the draw pick nothing or pick the same card twice.",
+        "fix": "Tell your AI: treat a missing or broken random number as zero and keep the others inside the range."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "level-up-opens-a-hand",
+        "given": "A new game with a pool of seven upgrades and a hand size of 3",
+        "when": "the player levels up",
+        "then": "a hand of 3 different upgrades opens, the level is 1 and one choice is owed"
+      },
+      {
+        "id": "same-rolls-same-hand",
+        "given": "Two games in the same position",
+        "when": "both level up with the same random numbers",
+        "then": "both show the same hand in the same order"
+      },
+      {
+        "id": "heavier-perks-show-more-often",
+        "given": "Four upgrades that may be offered, with weights 10, 10, 8 and 4",
+        "when": "320 evenly spaced random numbers each draw a single card",
+        "then": "the cards come up 100, 100, 80 and 40 times"
+      },
+      {
+        "id": "pick-keeps-one-and-closes-the-hand",
+        "given": "A hand of three upgrades is open",
+        "when": "the player picks one",
+        "then": "that upgrade counts once, the other two are gone, the hand closes and no choice is owed"
+      },
+      {
+        "id": "maxed-perk-is-never-offered",
+        "given": "An upgrade with a limit of 1 has been taken",
+        "when": "the player levels up with a hand size of 6",
+        "then": "that upgrade is not in the hand"
+      },
+      {
+        "id": "locked-perk-waits-for-its-need",
+        "given": "An upgrade that needs another one, and the player does not have that one",
+        "when": "the player levels up with a hand size of 6",
+        "then": "the locked upgrade is not offered, and it is offered once the needed one is taken"
+      },
+      {
+        "id": "small-pool-shows-fewer-cards",
+        "given": "Only two upgrades can still be offered and the hand size is 3",
+        "when": "the player levels up",
+        "then": "the hand has those two cards, no blank and no repeat"
+      },
+      {
+        "id": "level-ups-queue-up",
+        "given": "A hand is open",
+        "when": "the player levels up twice more and then picks",
+        "then": "3 choices are owed first, the pick leaves 2, the hand closes, and the next hand opens only when asked"
+      },
+      {
+        "id": "reroll-swaps-the-hand-and-costs-one",
+        "given": "A hand is open and the player has 2 rerolls",
+        "when": "the player rerolls",
+        "then": "all three cards are replaced by cards that were not in the hand, and 1 reroll is left"
+      },
+      {
+        "id": "reroll-is-refused-when-nothing-new-can-show",
+        "given": "A hand already shows every upgrade that can be offered, or the player has no rerolls",
+        "when": "the player rerolls",
+        "then": "the reroll is refused, the hand stays and no reroll is spent"
+      },
+      {
+        "id": "skip-gives-a-reroll-back",
+        "given": "A hand is open and the player has 2 rerolls",
+        "when": "the player skips it",
+        "then": "nothing is taken, the hand closes and the player has 3 rerolls"
+      },
+      {
+        "id": "pick-outside-the-hand-is-ignored",
+        "given": "A hand is open, or no hand is open",
+        "when": "the player picks an upgrade that is not in the hand",
+        "then": "nothing changes except that the game notes the click did nothing"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "idle",
+        "name": "No choice open",
+        "start": true
+      },
+      {
+        "id": "choosing",
+        "name": "Hand shown"
+      },
+      {
+        "id": "waiting",
+        "name": "Choice waiting"
+      },
+      {
+        "id": "full",
+        "name": "Nothing left",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "idle",
+        "to": "choosing",
+        "on": "level up"
+      },
+      {
+        "from": "choosing",
+        "to": "idle",
+        "on": "pick or skip"
+      },
+      {
+        "from": "choosing",
+        "to": "waiting",
+        "on": "pick, more are owed"
+      },
+      {
+        "from": "choosing",
+        "to": "full",
+        "on": "last upgrade taken"
+      },
+      {
+        "from": "waiting",
+        "to": "choosing",
+        "on": "next hand opens"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "skill-tree",
+        "order": "Give the points to the tree first, then use the hand for the surprises on top.",
+        "note": "A tree lets the player plan, a hand makes the player adapt. Many games use both: the tree for the long plan, the hand for the small twists each level."
+      },
+      {
+        "with": "loot-table",
+        "order": "",
+        "note": "Both draw by weight from a list, so the same drawing code can serve both. The difference is that a hand has no repeats and is filtered by what the player already has."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i add upgrade choices when the player levels up",
+      "a": "Keep a pool of upgrades with a weight and a limit each. At every level-up, draw three different ones that are still allowed, let the player pick one, and count it. Tell your AI to leave out any upgrade that has reached its limit."
+    },
+    {
+      "q": "how many cards should a level up choice show",
+      "a": "Start with three. That is enough for a real decision and still quick to read. With two it feels thin, and above four players stop reading and just take the first."
+    },
+    {
+      "q": "should players be able to reroll upgrade choices",
+      "a": "A few rerolls help, because a bad hand with no way out feels unfair. Start with two per run, and give one back when the player skips a hand, so declining becomes a choice too."
+    },
+    {
+      "q": "what do i tell my ai to make a pick one of three upgrade screen",
+      "a": "Paste this: At each level-up, show three different upgrades drawn by weight from a pool. Leave out any that are maxed or need an upgrade the player does not have. The player keeps one. If fewer than three are left, show those, and if none, skip the screen."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "perk-choices"
+}

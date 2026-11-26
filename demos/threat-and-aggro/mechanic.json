@@ -1,0 +1,365 @@
+{
+  "format": "0.1",
+  "id": "gm:threat-and-aggro",
+  "slug": "threat-and-aggro",
+  "version": "0.1.0",
+  "name": "Threat and Aggro",
+  "aliases": [
+    "Aggro",
+    "Enemy targeting",
+    "Threat table",
+    "Taunt"
+  ],
+  "category": "combat",
+  "summary": "Threat and aggro decide whom an enemy attacks. The enemy keeps a threat score for each player, damage and healing raise it, time lowers it, and the highest score gets attacked. A rival must pass by a margin and the enemy needs a moment to turn, so it does not flip. A taunt forces the target for a while.",
+  "spec": {
+    "purpose": "Threat lets a team of players share a fight on purpose: one holds the enemy's attention while the others do their work. Players can read why the enemy chose someone, and can change it.",
+    "state": [
+      {
+        "name": "phase",
+        "type": "string",
+        "description": "What the enemy is doing: idle, locked, turning or taunted."
+      },
+      {
+        "name": "threat",
+        "type": "number[]",
+        "description": "The threat score for each player, from zero up. A player who is not alive has zero."
+      },
+      {
+        "name": "target",
+        "type": "number",
+        "description": "Whom the enemy attacks, as the player's number. Minus one when it has nobody."
+      },
+      {
+        "name": "timer",
+        "type": "number",
+        "description": "Time left in the turn or the taunt, in seconds."
+      },
+      {
+        "name": "tauntBy",
+        "type": "number",
+        "description": "Who taunted, as the player's number. Minus one when nobody did."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "switchMargin",
+        "unit": "",
+        "default": 1.1,
+        "min": 1,
+        "max": 3,
+        "why": "How many times the current target's threat a rival needs before the enemy leaves its target. A tenth more is enough to stop two close players from swapping the enemy back and forth, and still feels fair. Raise it to make the tank harder to pull away from."
+      },
+      {
+        "name": "switchDelay",
+        "unit": "s",
+        "default": 0.4,
+        "min": 0,
+        "max": 2,
+        "why": "The moment the enemy needs to turn once a rival has passed the margin. It gives the player a short warning that the enemy is about to change and a chance to react, instead of a sudden switch."
+      },
+      {
+        "name": "decayRate",
+        "unit": "units/s",
+        "default": 2,
+        "min": 0,
+        "max": 20,
+        "why": "How much threat every player loses each second. It is small next to a hit of ten or twenty, so a player who stops fighting slowly lets go of the enemy, but one good pause does not reset the fight."
+      },
+      {
+        "name": "healShare",
+        "unit": "",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "why": "How much of the healing counts as threat. Half keeps healers a little out of the front line without making them invisible, so a healer who does everything alone still gets noticed."
+      },
+      {
+        "name": "tauntTime",
+        "unit": "s",
+        "default": 3,
+        "min": 0.5,
+        "max": 10,
+        "why": "How long a taunt holds the enemy. Three seconds gives the others time to act, and it is short enough that the taunt has to be used again."
+      }
+    ],
+    "algorithm": "each tick:\n  for each player:\n    if not alive: threat = 0\n    else: threat = max(0, threat - decayRate * dt)        # fade first, then add: a hit always counts in full\n          threat += damage + healing * healShare           # bad numbers add nothing\n\n  if a living player taunts:\n    threat[taunter] = max(threat[taunter], highest threat)       # to the top, not above it\n    target = taunter, taunted for tauntTime\n    return\n\n  idle:    if someone has threat: lock on to the highest\n  taunted: count down; if the time is up or the taunter is gone:\n             keep the taunter if still alive with threat, else lock on to the highest (or go idle)\n  locked:  if the target is gone: lock on to the highest at once (or go idle)\n           if a rival has more than target * switchMargin: turning, wait switchDelay\n  turning: if the target is gone: lock on to the highest at once\n           when the wait is over: switch only if the rival is still past the margin\n\n  the highest: the most threat above zero, the lower number wins a tie",
+    "invariants": [
+      {
+        "id": "threat-never-negative",
+        "statement": "A player's threat is never below zero, and never a broken number."
+      },
+      {
+        "id": "dead-have-no-threat",
+        "statement": "A player who is not alive has no threat, and starts from nothing when they come back."
+      },
+      {
+        "id": "never-targets-the-dead",
+        "statement": "The enemy never attacks a player who is not alive."
+      },
+      {
+        "id": "margin-holds",
+        "statement": "The enemy only leaves its target for a rival who has more than the margin allows, and only after the turn is over."
+      },
+      {
+        "id": "tie-keeps-the-target",
+        "statement": "When two players are exactly level, the enemy keeps the one it already attacks."
+      },
+      {
+        "id": "taunt-holds",
+        "statement": "While a taunt lasts and the taunter is alive, the enemy attacks the taunter, whatever the others do."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Swapping back and forth between two players",
+        "problem": "Two players deal almost the same damage. Every hit puts a different one in front by a hair, and the enemy turns to the other one again and again without ever finishing an attack.",
+        "fix": "Tell your AI: a rival must have more threat than the current target times a margin, such as one and a tenth, and the enemy needs a short moment to turn. Cancel the turn if the rival is no longer ahead."
+      },
+      {
+        "title": "Attacking someone who has fallen",
+        "problem": "A player falls, but their threat stays. The enemy keeps attacking the spot where they lie, or goes for them again the instant they get up.",
+        "fix": "Tell your AI: when a player is not alive, set their threat to zero and pick a new target at once, with no turning. A player who comes back starts from nothing."
+      },
+      {
+        "title": "A taunt that is forgotten at once",
+        "problem": "The taunt holds the enemy for three seconds, but the taunter has hardly any threat. The moment it ends, the enemy turns away to whoever was hurting it most.",
+        "fix": "Tell your AI: a taunt lifts the taunter's threat to the highest in the fight, not above it. When it ends, the taunter keeps the lead until someone passes them by the margin."
+      },
+      {
+        "title": "Healing that counts as full threat",
+        "problem": "A healer heals the whole team and gets as much threat as the fighter who dealt the damage. The enemy ignores the fighter and chases the healer.",
+        "fix": "Tell your AI: count only a share of the healing as threat, such as half."
+      },
+      {
+        "title": "Threat that never fades",
+        "problem": "A player who ran away ten minutes ago still has the highest score, so the enemy keeps coming back for them while the players in front of it do whatever they like.",
+        "fix": "Tell your AI: take a little threat from everyone each second. Apply the fading before adding the new hit, so a hit always counts in full."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "damage-adds-threat",
+        "given": "An enemy that has nobody to attack",
+        "when": "A player hits it for 10",
+        "then": "That player has 10 threat and the enemy attacks them"
+      },
+      {
+        "id": "healing-adds-a-share",
+        "given": "An enemy that has nobody to attack",
+        "when": "A player heals for 10",
+        "then": "That player has 5 threat and the enemy attacks them"
+      },
+      {
+        "id": "highest-threat-is-attacked",
+        "given": "An enemy that has nobody to attack",
+        "when": "Three players hit it for 10, 30 and 20 in the same moment",
+        "then": "The enemy attacks the one who hit for 30"
+      },
+      {
+        "id": "rival-needs-to-pass-by-the-margin",
+        "given": "The enemy attacks a player with 100 threat",
+        "when": "A rival gets 105, and then 111",
+        "then": "At 105 nothing changes, and at 111 the enemy starts to turn"
+      },
+      {
+        "id": "equal-threat-keeps-the-current-target",
+        "given": "The enemy attacks a player with 50 threat, and the margin is the smallest allowed",
+        "when": "A rival gets exactly 50",
+        "then": "The enemy stays with its target"
+      },
+      {
+        "id": "switch-takes-a-moment",
+        "given": "A rival has just passed the margin",
+        "when": "You watch the enemy",
+        "then": "It keeps its old target for the turning time, and then attacks the rival"
+      },
+      {
+        "id": "switch-is-cancelled-if-the-lead-is-gone",
+        "given": "The enemy is turning towards a rival",
+        "when": "The old target hits hard before the turn is over",
+        "then": "The enemy stays with the old target"
+      },
+      {
+        "id": "dead-target-is-dropped",
+        "given": "The enemy attacks a player, and others have less threat",
+        "when": "That player falls",
+        "then": "The enemy goes for the next in line at once, with no turning, and the fallen player has no threat"
+      },
+      {
+        "id": "taunt-forces-the-target",
+        "given": "The enemy attacks a player",
+        "when": "Another player taunts, and the first player then hits for 500",
+        "then": "The enemy keeps attacking the taunter for the whole taunt"
+      },
+      {
+        "id": "taunt-sets-threat-to-the-top",
+        "given": "The highest threat is 100",
+        "when": "A player with 5 threat taunts",
+        "then": "Their threat becomes 100, and if it was already higher, it stays where it was"
+      },
+      {
+        "id": "taunt-ends-and-keeps-the-lead",
+        "given": "A taunt runs out",
+        "when": "A rival has 105 percent of the taunter's threat",
+        "then": "The enemy stays with the taunter"
+      },
+      {
+        "id": "dead-taunter-ends-the-taunt",
+        "given": "A taunt is running",
+        "when": "The taunter falls",
+        "then": "The taunt ends and the enemy picks the highest of the rest"
+      },
+      {
+        "id": "threat-fades-with-time",
+        "given": "Players with 50 and 30 threat, and nothing happening",
+        "when": "A second passes",
+        "then": "Each has lost the fading amount, and nobody drops below zero"
+      },
+      {
+        "id": "all-threat-gone-goes-idle",
+        "given": "Everyone's threat is nearly gone",
+        "when": "It fades away, or everyone falls",
+        "then": "The enemy has no target"
+      },
+      {
+        "id": "bad-numbers-add-nothing",
+        "given": "Damage or healing that is below zero or not a number",
+        "when": "It arrives",
+        "then": "No threat is added"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "idle",
+        "name": "No target",
+        "start": true
+      },
+      {
+        "id": "locked",
+        "name": "Locked on"
+      },
+      {
+        "id": "turning",
+        "name": "Turning"
+      },
+      {
+        "id": "taunted",
+        "name": "Taunted"
+      }
+    ],
+    "moves": [
+      {
+        "from": "idle",
+        "to": "locked",
+        "on": "someone is hit"
+      },
+      {
+        "from": "idle",
+        "to": "taunted",
+        "on": "taunt lands"
+      },
+      {
+        "from": "locked",
+        "to": "idle",
+        "on": "no threat left"
+      },
+      {
+        "from": "locked",
+        "to": "turning",
+        "on": "rival passes the lead"
+      },
+      {
+        "from": "locked",
+        "to": "taunted",
+        "on": "taunt lands"
+      },
+      {
+        "from": "turning",
+        "to": "locked",
+        "on": "turn ends"
+      },
+      {
+        "from": "turning",
+        "to": "idle",
+        "on": "no threat left"
+      },
+      {
+        "from": "turning",
+        "to": "taunted",
+        "on": "taunt lands"
+      },
+      {
+        "from": "taunted",
+        "to": "locked",
+        "on": "taunt ends"
+      },
+      {
+        "from": "taunted",
+        "to": "idle",
+        "on": "taunt ends, no threat"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "health-and-damage",
+        "order": "Count the threat from the damage that really happened, after armor.",
+        "note": "Threat from damage that was soaked up by armor or a protection time would make a player the target for hits that did nothing."
+      },
+      {
+        "with": "ability-cooldowns",
+        "order": "",
+        "note": "A taunt needs a cooldown that is longer than its time, or one player can hold the enemy for the whole fight and the others have nothing to manage."
+      },
+      {
+        "with": "block-and-guard",
+        "order": "Pick the target first, then let that player's guard decide how much gets through.",
+        "note": "The player who holds the enemy's attention is the one who needs the guard. Give them a bigger meter, not a smaller one."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add aggro and taunt",
+      "a": "Paste this: Give each enemy a threat score for every player. Damage adds its size, healing adds half of it, and every score loses two a second. The enemy attacks the highest score. A rival must have more than one and a tenth times the current target's score, and the enemy takes 0.4 seconds to turn. A taunt lifts the taunter to the highest score and holds the enemy for three seconds. A player who falls loses all threat."
+    },
+    {
+      "q": "why does my enemy keep switching between two players",
+      "a": "Because it switches the moment someone is ahead by even a hair. Make the rival pass the current target by a margin, such as a tenth, and give the enemy a short moment to turn."
+    },
+    {
+      "q": "should healing give threat",
+      "a": "A share of it, such as half. Without any, a healer can heal for free and the enemy never cares. With all of it, the enemy ignores the fighters and goes after the healer."
+    },
+    {
+      "q": "what should a taunt do to threat",
+      "a": "Force the target for a few seconds and lift the taunter's threat to the highest in the fight. If it only forces the target, the enemy turns away the moment it ends."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "threat-and-aggro"
+}

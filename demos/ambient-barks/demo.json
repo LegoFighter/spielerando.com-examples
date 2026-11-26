@@ -1,0 +1,63 @@
+{
+  "slug": "ambient-barks",
+  "name": "Ambient Barks",
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Ready to talk",
+        "start": true
+      },
+      {
+        "id": "speaking",
+        "name": "Speaking"
+      },
+      {
+        "id": "cooldown",
+        "name": "Staying quiet"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "ready",
+        "on": "no event or no lines"
+      },
+      {
+        "from": "ready",
+        "to": "speaking",
+        "on": "event and roll pass"
+      },
+      {
+        "from": "ready",
+        "to": "cooldown",
+        "on": "roll fails"
+      },
+      {
+        "from": "speaking",
+        "to": "speaking",
+        "on": "line goes on"
+      },
+      {
+        "from": "speaking",
+        "to": "cooldown",
+        "on": "line ends"
+      },
+      {
+        "from": "cooldown",
+        "to": "cooldown",
+        "on": "silence goes on"
+      },
+      {
+        "from": "cooldown",
+        "to": "ready",
+        "on": "silence is over"
+      },
+      {
+        "from": "cooldown",
+        "to": "speaking",
+        "on": "silence ends, line plays"
+      }
+    ]
+  }
+}

@@ -1,0 +1,114 @@
+{
+  "slug": "timed-dialogue-choices",
+  "name": "Timed Dialogue Choices",
+  "model": {
+    "states": [
+      {
+        "id": "idle",
+        "name": "No question yet",
+        "start": true
+      },
+      {
+        "id": "reading",
+        "name": "Line is spoken"
+      },
+      {
+        "id": "open",
+        "name": "Answers open"
+      },
+      {
+        "id": "urgent",
+        "name": "Time running low"
+      },
+      {
+        "id": "paused",
+        "name": "Paused"
+      },
+      {
+        "id": "chosen",
+        "name": "Player answered"
+      },
+      {
+        "id": "timedout",
+        "name": "Time ran out"
+      }
+    ],
+    "moves": [
+      {
+        "from": "idle",
+        "to": "reading",
+        "on": "first question starts"
+      },
+      {
+        "from": "reading",
+        "to": "open",
+        "on": "answers appear"
+      },
+      {
+        "from": "open",
+        "to": "urgent",
+        "on": "time runs low"
+      },
+      {
+        "from": "open",
+        "to": "chosen",
+        "on": "player picks"
+      },
+      {
+        "from": "open",
+        "to": "paused",
+        "on": "game pauses"
+      },
+      {
+        "from": "open",
+        "to": "timedout",
+        "on": "time runs out"
+      },
+      {
+        "from": "urgent",
+        "to": "chosen",
+        "on": "player picks"
+      },
+      {
+        "from": "urgent",
+        "to": "paused",
+        "on": "game pauses"
+      },
+      {
+        "from": "urgent",
+        "to": "timedout",
+        "on": "time runs out"
+      },
+      {
+        "from": "paused",
+        "to": "open",
+        "on": "game resumes"
+      },
+      {
+        "from": "paused",
+        "to": "urgent",
+        "on": "game resumes"
+      },
+      {
+        "from": "chosen",
+        "to": "reading",
+        "on": "next question starts"
+      },
+      {
+        "from": "timedout",
+        "to": "reading",
+        "on": "next question starts"
+      },
+      {
+        "from": "chosen",
+        "to": "idle",
+        "on": "conversation ends"
+      },
+      {
+        "from": "timedout",
+        "to": "idle",
+        "on": "conversation ends"
+      }
+    ]
+  }
+}

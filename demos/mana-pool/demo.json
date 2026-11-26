@@ -1,0 +1,92 @@
+{
+  "slug": "mana-pool",
+  "name": "Mana Pool",
+  "model": {
+    "states": [
+      {
+        "id": "full",
+        "name": "Pool full",
+        "start": true
+      },
+      {
+        "id": "refill",
+        "name": "Refilling"
+      },
+      {
+        "id": "cast",
+        "name": "Just cast"
+      },
+      {
+        "id": "empty",
+        "name": "Pool empty"
+      }
+    ],
+    "moves": [
+      {
+        "from": "full",
+        "to": "full",
+        "on": "nothing cast"
+      },
+      {
+        "from": "full",
+        "to": "cast",
+        "on": "casts a spell"
+      },
+      {
+        "from": "full",
+        "to": "empty",
+        "on": "spends it all"
+      },
+      {
+        "from": "cast",
+        "to": "cast",
+        "on": "casts again"
+      },
+      {
+        "from": "cast",
+        "to": "refill",
+        "on": "pool starts refilling"
+      },
+      {
+        "from": "cast",
+        "to": "empty",
+        "on": "spends the last of it"
+      },
+      {
+        "from": "cast",
+        "to": "full",
+        "on": "refills in one go"
+      },
+      {
+        "from": "refill",
+        "to": "refill",
+        "on": "refilling goes on"
+      },
+      {
+        "from": "refill",
+        "to": "cast",
+        "on": "casts a spell"
+      },
+      {
+        "from": "refill",
+        "to": "empty",
+        "on": "spends the last of it"
+      },
+      {
+        "from": "refill",
+        "to": "full",
+        "on": "pool is full"
+      },
+      {
+        "from": "empty",
+        "to": "refill",
+        "on": "pool starts refilling"
+      },
+      {
+        "from": "empty",
+        "to": "full",
+        "on": "refills in one go"
+      }
+    ]
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "slug": "block-and-guard",
+  "name": "Block and Guard",
+  "model": {
+    "states": [
+      {
+        "id": "open",
+        "name": "Guard down",
+        "start": true
+      },
+      {
+        "id": "parry",
+        "name": "Parry window"
+      },
+      {
+        "id": "guard",
+        "name": "Guarding"
+      },
+      {
+        "id": "lowering",
+        "name": "Lowering"
+      },
+      {
+        "id": "broken",
+        "name": "Guard broken"
+      }
+    ],
+    "moves": [
+      {
+        "from": "open",
+        "to": "parry",
+        "on": "raises the guard"
+      },
+      {
+        "from": "parry",
+        "to": "guard",
+        "on": "window ends"
+      },
+      {
+        "from": "parry",
+        "to": "lowering",
+        "on": "lets go early"
+      },
+      {
+        "from": "guard",
+        "to": "lowering",
+        "on": "lets go"
+      },
+      {
+        "from": "guard",
+        "to": "broken",
+        "on": "meter too low"
+      },
+      {
+        "from": "lowering",
+        "to": "open",
+        "on": "wait is over"
+      },
+      {
+        "from": "broken",
+        "to": "open",
+        "on": "break wears off"
+      }
+    ]
+  }
+}

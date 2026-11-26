@@ -1,0 +1,48 @@
+{
+  "slug": "checkpoints",
+  "name": "Checkpoints",
+  "model": {
+    "states": [
+      {
+        "id": "fresh",
+        "name": "No marker yet",
+        "start": true
+      },
+      {
+        "id": "saved",
+        "name": "Marker active"
+      },
+      {
+        "id": "respawning",
+        "name": "Down, waiting"
+      }
+    ],
+    "moves": [
+      {
+        "from": "fresh",
+        "to": "saved",
+        "on": "touches a marker"
+      },
+      {
+        "from": "fresh",
+        "to": "respawning",
+        "on": "dies"
+      },
+      {
+        "from": "saved",
+        "to": "respawning",
+        "on": "dies"
+      },
+      {
+        "from": "respawning",
+        "to": "fresh",
+        "on": "back at the start"
+      },
+      {
+        "from": "respawning",
+        "to": "saved",
+        "on": "back at the marker"
+      }
+    ]
+  }
+}

@@ -1,0 +1,330 @@
+{
+  "format": "0.1",
+  "id": "gm:daily-rewards",
+  "slug": "daily-rewards",
+  "version": "0.1.0",
+  "name": "Daily Rewards",
+  "aliases": [
+    "Daily login bonus",
+    "Login streak",
+    "Daily streak",
+    "Check-in rewards"
+  ],
+  "category": "progression",
+  "summary": "Daily rewards pay the player once for each calendar day they come back. Each day in a row pays more, and the last day of the cycle pays a big bonus. Missing a day can end the streak or be forgiven. Count days from one trusted clock, so the same day never pays twice.",
+  "spec": {
+    "purpose": "A small gift for coming back gives the player a reason to open the game every day, and a streak makes each new day worth protecting.",
+    "state": [
+      {
+        "name": "today",
+        "type": "number",
+        "description": "The newest day number the game has seen. It never goes down."
+      },
+      {
+        "name": "lastClaimDay",
+        "type": "number or null",
+        "description": "The day of the last claim, or null if the player never claimed."
+      },
+      {
+        "name": "aliveUntil",
+        "type": "number",
+        "description": "The last day on which a claim still continues the streak."
+      },
+      {
+        "name": "streak",
+        "type": "number",
+        "description": "How many claims in a row, counted across cycles."
+      },
+      {
+        "name": "finale",
+        "type": "boolean",
+        "description": "The last claim was the final day of a cycle."
+      },
+      {
+        "name": "paid",
+        "type": "number",
+        "description": "What the last call paid. Zero means nothing was given."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "baseReward",
+        "unit": "coins",
+        "default": 20,
+        "min": 1,
+        "max": 1000,
+        "why": "What day one of a cycle pays. Small on purpose, so a player who restarts loses little and a streak still feels like a climb."
+      },
+      {
+        "name": "rewardStep",
+        "unit": "coins",
+        "default": 10,
+        "min": 0,
+        "max": 500,
+        "why": "How much more each further day of the cycle pays. Zero makes every day pay the same, which takes away the pull of the streak."
+      },
+      {
+        "name": "cycleLength",
+        "unit": "days",
+        "default": 7,
+        "min": 2,
+        "max": 31,
+        "why": "How many days one round of rewards lasts before it starts again at the bottom. A week is easy to grasp, and a cycle of one day would have no climb."
+      },
+      {
+        "name": "graceDays",
+        "unit": "days",
+        "default": 1,
+        "min": 0,
+        "max": 3,
+        "why": "How many missed days in a row the streak survives. One forgives a forgotten evening without making the streak meaningless. Zero is strict."
+      },
+      {
+        "name": "finaleMultiplier",
+        "unit": "x",
+        "default": 3,
+        "min": 1,
+        "max": 10,
+        "why": "How many times more the last day of the cycle pays. It is the prize at the end of the climb, so it has to be clearly bigger than the day before."
+      }
+    ],
+    "algorithm": "each call with a day number and a claim flag:\n  if the day is not a finite number: keep today as it is\n  else: today = max(today, floor(day))        // time never goes back\n\n  if not claiming, or lastClaimDay = today: pay 0 and stop\n\n  alive  = lastClaimDay is not null and today <= aliveUntil\n  streak = alive ? streak + 1 : 1\n  place  = (streak - 1) mod cycleLength + 1\n  reward = baseReward + rewardStep * (place - 1)\n  if place = cycleLength: reward = reward * finaleMultiplier\n\n  lastClaimDay = today\n  aliveUntil   = today + 1 + graceDays\n  finale       = place = cycleLength",
+    "invariants": [
+      {
+        "id": "once-per-day",
+        "statement": "A day pays at most once, however often the player presses claim."
+      },
+      {
+        "id": "time-never-goes-back",
+        "statement": "The game's day never goes down, even if the device clock does."
+      },
+      {
+        "id": "pay-in-range",
+        "statement": "A payment is never below the base reward and never above the finale prize."
+      },
+      {
+        "id": "streak-grows-by-one",
+        "statement": "A claim either raises the streak by exactly one or sets it back to one."
+      },
+      {
+        "id": "no-claim-no-change",
+        "statement": "Days passing without a claim never change the streak by themselves. Only the next claim can end it."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The same day pays twice",
+        "problem": "The player taps claim twice, or the game is opened in two windows. Both taps look like a new day, and the reward is paid twice.",
+        "fix": "Tell your AI: save the day of the last claim, and pay nothing if it equals today."
+      },
+      {
+        "title": "Turning the clock back",
+        "problem": "A player sets the phone's date forward, claims, and sets it back. Or the date jumps back by accident. Days that already paid come up again, or the streak breaks.",
+        "fix": "Tell your AI: keep the newest day ever seen and never go below it. For anything that matters, take the day from your server and not from the device."
+      },
+      {
+        "title": "Whose midnight",
+        "problem": "Days are cut at the player's local midnight, so travelling or changing the time zone gives two claims in a day or none in two days.",
+        "fix": "Tell your AI: pick one fixed time zone and one cut-off hour for the whole game, and turn the clock into a whole day number once, in one place."
+      },
+      {
+        "title": "The cycle resets the streak",
+        "problem": "After the last day of the cycle the code sets the streak back to zero, so a player with a month of daily visits is shown as a beginner and loses any other reward tied to the long streak.",
+        "fix": "Tell your AI: keep counting the streak, and work out the place in the cycle from it with a remainder."
+      },
+      {
+        "title": "Half a day or a broken number",
+        "problem": "The day arrives as 10.9, as a missing value or as infinity. Comparing days then gives a claim that never matches or an endless streak.",
+        "fix": "Tell your AI: round the day down to a whole number, and ignore any value that is not a finite number."
+      },
+      {
+        "title": "A long absence",
+        "problem": "A player returns after three months and the game tries to hand out every missed day, or leaves them stuck on a day that is far in the past.",
+        "fix": "Tell your AI: missed days are never paid later. After a gap longer than the grace days, the next claim starts again at day one."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "first-claim-pays-day-one",
+        "given": "A player who has never claimed",
+        "when": "they claim on day 100",
+        "then": "they get 20 coins and the streak is 1"
+      },
+      {
+        "id": "next-day-pays-more",
+        "given": "A player claimed yesterday",
+        "when": "they claim today",
+        "then": "they get 30 coins and the streak is 2"
+      },
+      {
+        "id": "same-day-claim-pays-nothing",
+        "given": "A player already claimed today",
+        "when": "they claim again",
+        "then": "nothing is paid and the streak stays"
+      },
+      {
+        "id": "one-missed-day-is-forgiven",
+        "given": "A player claimed on day 1, with one grace day",
+        "when": "they claim next on day 3",
+        "then": "the streak goes on and is 2"
+      },
+      {
+        "id": "long-gap-starts-over",
+        "given": "A player has a streak of 3 and then stays away until day 7",
+        "when": "they claim",
+        "then": "the streak is 1 and they get 20 coins"
+      },
+      {
+        "id": "last-day-pays-the-prize",
+        "given": "A player has claimed six days in a row",
+        "when": "they claim on the seventh",
+        "then": "they get 240 coins, which is 80 times 3"
+      },
+      {
+        "id": "cycle-restarts-but-streak-counts-on",
+        "given": "A player claimed seven days in a row",
+        "when": "they claim on the eighth",
+        "then": "they get 20 coins again and the streak is 8"
+      },
+      {
+        "id": "clock-going-back-is-ignored",
+        "given": "A player claimed on day 10",
+        "when": "the device then reports day 5 and they claim again",
+        "then": "the game still counts day 10, so nothing is paid"
+      },
+      {
+        "id": "half-days-and-broken-numbers",
+        "given": "A player claimed on day 10",
+        "when": "the next claim arrives as day 10.9, or as a value that is not a number",
+        "then": "10.9 counts as day 10 and pays nothing, and the broken value changes nothing"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Can claim",
+        "start": true
+      },
+      {
+        "id": "claimed",
+        "name": "Claimed today"
+      },
+      {
+        "id": "finale",
+        "name": "Prize taken"
+      },
+      {
+        "id": "lapsed",
+        "name": "Streak lost"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "claimed",
+        "on": "claims a normal day"
+      },
+      {
+        "from": "ready",
+        "to": "finale",
+        "on": "claims the last day"
+      },
+      {
+        "from": "ready",
+        "to": "lapsed",
+        "on": "too many days missed"
+      },
+      {
+        "from": "claimed",
+        "to": "ready",
+        "on": "a new day starts"
+      },
+      {
+        "from": "claimed",
+        "to": "finale",
+        "on": "claims the last day"
+      },
+      {
+        "from": "claimed",
+        "to": "lapsed",
+        "on": "days missed in a row"
+      },
+      {
+        "from": "finale",
+        "to": "ready",
+        "on": "a new day starts"
+      },
+      {
+        "from": "finale",
+        "to": "claimed",
+        "on": "claims a normal day"
+      },
+      {
+        "from": "finale",
+        "to": "lapsed",
+        "on": "days missed in a row"
+      },
+      {
+        "from": "lapsed",
+        "to": "claimed",
+        "on": "claims and starts over"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "currency-wallet",
+        "order": "Pay into the wallet after the claim is accepted, never before.",
+        "note": "The reward is an amount of coins. Let the wallet add it, so its limits and rounding apply."
+      },
+      {
+        "with": "loot-table",
+        "order": "Draw the prize for the last day when the claim is accepted.",
+        "note": "The finale can pay an item from a table instead of a number. Save the drawn item with the claim, so a second tap shows the same item."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do daily login rewards work in games",
+      "a": "The game remembers the day of the last claim. A new day pays once, each day in a row pays more, and a longer gap starts the streak again."
+    },
+    {
+      "q": "how many days should a daily reward cycle have",
+      "a": "Start with seven. A week is easy to keep in mind and the prize at the end is within reach. Much longer cycles make players feel punished for one missed day."
+    },
+    {
+      "q": "should a missed day reset the streak",
+      "a": "Start by forgiving one missed day in a row. A strict reset feels cruel when someone just forgot, and no grace at all makes players quit instead of coming back."
+    },
+    {
+      "q": "what do i tell my ai to add daily rewards",
+      "a": "Paste this: Add a daily reward. Save the day of the last claim and pay once per day. Each day in a row pays 10 more, the seventh pays three times the sixth, one missed day is forgiven, and a longer gap starts again at day one. Never let the day go back."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "daily-rewards"
+}

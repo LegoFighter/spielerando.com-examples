@@ -1,0 +1,369 @@
+{
+  "format": "0.1",
+  "id": "gm:doors-keys-and-switches",
+  "slug": "doors-keys-and-switches",
+  "version": "0.1.0",
+  "name": "Doors, Keys and Switches",
+  "aliases": [
+    "Locked doors",
+    "Lever and door",
+    "Key and lock",
+    "Switch-operated doors"
+  ],
+  "category": "world",
+  "summary": "Doors, keys and switches decide where the player may go and when. A door opens by hand, with a key that unlocks it for good, or by a lever that holds it open. It swings for a moment and never shuts on someone standing in the doorway.",
+  "spec": {
+    "purpose": "Doors give a level its shape: some ways are open, some need a key found elsewhere, and some wait for a lever. The player learns where to go next from what is shut.",
+    "state": [
+      {
+        "name": "locked",
+        "type": "boolean",
+        "description": "The lock is still on. It goes off when a key is used and never comes back."
+      },
+      {
+        "name": "openness",
+        "type": "number",
+        "description": "How far the door has swung, from 0 (closed) to 1 (fully open)."
+      },
+      {
+        "name": "holdLeft",
+        "type": "number",
+        "description": "Seconds a door opened by hand will stay open once it is fully open."
+      },
+      {
+        "name": "powered",
+        "type": "boolean",
+        "description": "The lever is on. While it is on, the door is held open."
+      },
+      {
+        "name": "keys",
+        "type": "number",
+        "description": "Keys the player carries."
+      },
+      {
+        "name": "moving",
+        "type": "number",
+        "description": "Which way the door moved in the last step: 1 opening, -1 closing, 0 still."
+      },
+      {
+        "name": "event",
+        "type": "string",
+        "description": "What the last step did that the player should notice: none, unlocked or rattled. Use it for the sound and the message."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "openTime",
+        "unit": "s",
+        "default": 0.6,
+        "min": 0.1,
+        "max": 3,
+        "why": "How long a full swing takes, open or shut. Long enough to see and hear, short enough that nobody waits for it."
+      },
+      {
+        "name": "holdOpen",
+        "unit": "s",
+        "default": 4,
+        "min": 0.5,
+        "max": 30,
+        "why": "How long a door opened by hand stays open once it is all the way open. It has to cover the walk through, with some room for a slow player."
+      },
+      {
+        "name": "keyCost",
+        "unit": "items",
+        "default": 1,
+        "min": 0,
+        "max": 3,
+        "why": "How many keys the lock takes when it opens. Zero means the key is kept and can open other doors. A lock always asks for at least one key."
+      }
+    ],
+    "algorithm": "each step:\n  keys += 1 if a key was picked up\n  powered = not powered if the lever was flipped\n\n  if the door was pressed:\n    if locked:\n      if keys >= max(1, keyCost): keys -= keyCost, locked = false, holdLeft = holdOpen\n      else: rattle, change nothing\n    else if not powered:\n      if holdLeft = 0: holdLeft = holdOpen          # open by hand\n      else if fully open: holdLeft = 0              # shut by hand\n      # a press while still swinging open is ignored\n  else if fully open and not powered and nobody in the doorway:\n    holdLeft = max(0, holdLeft - dt)\n\n  wanted = powered or holdLeft > 0\n  up = wanted or (doorway blocked and openness > 0)\n  openness = clamp(openness + (up ? dt : -dt) / openTime, 0, 1)",
+    "invariants": [
+      {
+        "id": "door-stays-in-range",
+        "statement": "The door is never less than closed or more than fully open, however the player presses and flips."
+      },
+      {
+        "id": "keys-never-negative",
+        "statement": "The player never carries fewer than zero keys, and a lock never takes more than it asks for."
+      },
+      {
+        "id": "lock-needs-keys",
+        "statement": "A lock comes off only when the door is pressed with enough keys, and once off it stays off."
+      },
+      {
+        "id": "never-shuts-on-someone",
+        "statement": "While something stands in the doorway, the door never swings further shut."
+      },
+      {
+        "id": "lever-holds-the-door",
+        "statement": "While the lever is on, the door never swings further shut."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The door shuts on the player",
+        "problem": "A door on a timer closes while the player is still in the doorway. The player is pushed out, stuck in the wall, or trapped on the wrong side.",
+        "fix": "Tell your AI: a door never closes while anything stands in the doorway, and a door that is already closing swings back open."
+      },
+      {
+        "title": "A double press undoes itself",
+        "problem": "The player taps twice. The first press starts the door opening and the second one closes it again, so the door seems to ignore the player.",
+        "fix": "Tell your AI: a press shuts the door only when it is fully open. A press while it is still swinging open does nothing."
+      },
+      {
+        "title": "A lever opens a locked door and breaks the lock",
+        "problem": "A lever opens a locked door. When the lever goes off the door either stays open for good or loses its lock, and the key becomes pointless.",
+        "fix": "Tell your AI: the lever only moves the door and never touches the lock. When the lever goes off the door shuts, and it is still locked."
+      },
+      {
+        "title": "Keys vanish on the wrong door",
+        "problem": "A key is spent when the player presses a door that was already unlocked, or when the lock does not open, and the player is stuck without a key for the next door.",
+        "fix": "Tell your AI: spend keys only at the moment a lock comes off, and only as many as the lock takes. A door without a lock never takes a key."
+      },
+      {
+        "title": "A key that should stay is used up",
+        "problem": "Some games keep the key after it opens the lock, others use it up. If the code treats a kept key as a cost of zero, a player with no key at all opens the door.",
+        "fix": "Tell your AI: every lock asks for at least one key in hand, even when it keeps the key."
+      },
+      {
+        "title": "Standing in the doorway holds a door open for good",
+        "problem": "The wait before closing counts down while something blocks the doorway. The moment the player steps out the door slams, with no time left to react.",
+        "fix": "Tell your AI: only count the wait down while the door is fully open and the doorway is clear."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "key-unlocks-and-opens",
+        "given": "A locked door and a player with one key",
+        "when": "the player presses the door",
+        "then": "the lock comes off, the key is used up and the door starts to swing open"
+      },
+      {
+        "id": "no-key-rattles",
+        "given": "A locked door and a player with no key",
+        "when": "the player presses the door",
+        "then": "the door rattles and stays locked and shut"
+      },
+      {
+        "id": "a-reusable-key-is-kept",
+        "given": "A lock that keeps the key, and a player with one key",
+        "when": "the player presses the door",
+        "then": "the door opens and the player still has the key, but a player with no key still cannot open it"
+      },
+      {
+        "id": "a-press-on-an-unlocked-door-keeps-the-keys",
+        "given": "A door without a lock and a player with two keys",
+        "when": "the player presses it",
+        "then": "the door opens and the player still has both keys"
+      },
+      {
+        "id": "door-closes-after-the-wait",
+        "given": "A door the player opened by hand",
+        "when": "nobody touches it and the wait is over",
+        "then": "it stays open for the whole wait and then swings shut"
+      },
+      {
+        "id": "a-press-closes-an-open-door",
+        "given": "A door that is fully open",
+        "when": "the player presses it",
+        "then": "it starts to close at once"
+      },
+      {
+        "id": "double-press-does-not-close",
+        "given": "A door that has just started to swing open",
+        "when": "the player presses it a second time",
+        "then": "the door keeps opening until it is fully open"
+      },
+      {
+        "id": "doorway-blocked-door-reopens",
+        "given": "A door that is closing",
+        "when": "something steps into the doorway",
+        "then": "the door swings back open and stays open until the doorway is clear"
+      },
+      {
+        "id": "lever-holds-door-open",
+        "given": "A door and a lever",
+        "when": "the lever goes on, a long time passes, and the lever goes off",
+        "then": "the door opens, stays open past the usual wait, and shuts only after the lever is off"
+      },
+      {
+        "id": "lever-opens-locked-door-without-unlocking",
+        "given": "A locked door and a lever",
+        "when": "the lever goes on and later off",
+        "then": "the door opens and shuts again, and it is still locked"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "locked",
+        "name": "Locked",
+        "start": true
+      },
+      {
+        "id": "closed",
+        "name": "Closed"
+      },
+      {
+        "id": "opening",
+        "name": "Swinging open"
+      },
+      {
+        "id": "open",
+        "name": "Open"
+      },
+      {
+        "id": "closing",
+        "name": "Swinging shut"
+      }
+    ],
+    "moves": [
+      {
+        "from": "locked",
+        "to": "locked",
+        "on": "waits or rattles"
+      },
+      {
+        "from": "locked",
+        "to": "opening",
+        "on": "key turns or lever on"
+      },
+      {
+        "from": "closed",
+        "to": "closed",
+        "on": "waits"
+      },
+      {
+        "from": "closed",
+        "to": "opening",
+        "on": "pressed or lever on"
+      },
+      {
+        "from": "opening",
+        "to": "opening",
+        "on": "keeps swinging"
+      },
+      {
+        "from": "opening",
+        "to": "open",
+        "on": "fully open"
+      },
+      {
+        "from": "opening",
+        "to": "closing",
+        "on": "lever turned off"
+      },
+      {
+        "from": "open",
+        "to": "open",
+        "on": "stays open"
+      },
+      {
+        "from": "open",
+        "to": "closing",
+        "on": "wait ends or pressed"
+      },
+      {
+        "from": "closing",
+        "to": "closing",
+        "on": "keeps swinging"
+      },
+      {
+        "from": "closing",
+        "to": "opening",
+        "on": "blocked or pressed"
+      },
+      {
+        "from": "closing",
+        "to": "open",
+        "on": "swings back, all open"
+      },
+      {
+        "from": "opening",
+        "to": "closed",
+        "on": "lever off, near shut"
+      },
+      {
+        "from": "opening",
+        "to": "locked",
+        "on": "lever off, still locked"
+      },
+      {
+        "from": "closing",
+        "to": "closed",
+        "on": "fully shut"
+      },
+      {
+        "from": "closing",
+        "to": "locked",
+        "on": "shut, lock still on"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "key-items",
+        "order": "Let the key be an item the player picks up, and let this mechanic decide what it does at the door.",
+        "note": "The item keeps the player's key count, and the door only asks whether there are enough."
+      },
+      {
+        "with": "pressure-plate-puzzles",
+        "order": "Let the plates decide when the door is wanted open, and let the door handle the swing.",
+        "note": "A plate puzzle can drive the same lever input, so one door works for both."
+      },
+      {
+        "with": "world-state-flags",
+        "order": "Save the lock and the lever as flags, and load them before the first step.",
+        "note": "Without that, a door the player has already unlocked locks itself again after a reload."
+      },
+      {
+        "with": "ability-gates",
+        "order": "",
+        "note": "Use a door when a key opens the way and a gate when an ability does. Both can guard one corridor."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do locked doors and keys work in games",
+      "a": "The player finds a key somewhere in the level and carries it. Pressing a locked door with enough keys takes the lock off for good and opens the door. Without a key the door only rattles."
+    },
+    {
+      "q": "how long should a door stay open",
+      "a": "Start with about four seconds once it is fully open, and a swing of about 0.6 seconds. That covers a walk through with room to spare. Shorter feels like a trap, longer leaves the level looking broken open."
+    },
+    {
+      "q": "should a key be used up when it opens a door",
+      "a": "It depends on the game. A used-up key makes each lock a choice and keeps keys scarce. A kept key is easier to track and suits one master key. Pick one and use it for every lock in the level."
+    },
+    {
+      "q": "what do i tell my ai to add doors keys and levers",
+      "a": "Paste this: Add doors. A press opens a door and it closes after four seconds, never while something stands in the doorway. A locked door needs a key and keeps its lock off once opened. A lever holds a door open until it is switched off and never changes the lock."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "doors-keys-and-switches"
+}

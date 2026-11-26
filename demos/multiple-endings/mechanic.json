@@ -1,0 +1,301 @@
+{
+  "format": "0.1",
+  "id": "gm:multiple-endings",
+  "slug": "multiple-endings",
+  "version": "0.1.0",
+  "name": "Multiple Endings",
+  "aliases": [
+    "Alternate endings",
+    "Branching endings",
+    "Ending tracker",
+    "Ending by score"
+  ],
+  "category": "narrative",
+  "summary": "Multiple endings let one story finish in different ways, decided by what the player did. Keep a few scores and marks, check a list of endings in fixed order and take the first that fits, end the list with one that always matches, and lock the ending early at a point of no return.",
+  "spec": {
+    "purpose": "Different endings make a story worth playing twice. The player must feel that their deeds led to the end they got, and must never reach a finish that looks like a mistake: no ending, the wrong one because of a hidden rule, or one that changes after it was shown.",
+    "state": [
+      {
+        "name": "mercy",
+        "type": "number",
+        "description": "A score that rises with kind deeds, from 0 to the cap."
+      },
+      {
+        "name": "boldness",
+        "type": "number",
+        "description": "A score that rises with brave or reckless deeds, from 0 to the cap."
+      },
+      {
+        "name": "flags",
+        "type": "list of text",
+        "description": "Marks the story has set, such as a found secret."
+      },
+      {
+        "name": "locked",
+        "type": "boolean",
+        "description": "The point of no return has passed and the ending is chosen."
+      },
+      {
+        "name": "ending",
+        "type": "text",
+        "description": "The ending, once it is chosen. Empty before that."
+      },
+      {
+        "name": "finished",
+        "type": "boolean",
+        "description": "The story is over."
+      },
+      {
+        "name": "seen",
+        "type": "list of text",
+        "description": "Endings reached in all plays so far, oldest first. They survive a restart."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "tallyCap",
+        "unit": "points",
+        "default": 10,
+        "min": 5,
+        "max": 50,
+        "why": "The most a score can hold. Ten is a size a player can reason about, and it stops a long game from making one score so large that nothing else matters."
+      },
+      {
+        "name": "highAt",
+        "unit": "points",
+        "default": 6,
+        "min": 1,
+        "max": 50,
+        "why": "The score at which a trait counts as strong. Six of ten means the player has to rely on a trait for most of the story, not just now and then. A value above the cap counts as the cap, or an ending could never be reached."
+      }
+    ],
+    "algorithm": "add(tally, amount):\n  ignored if the story is locked in or over, or the amount is not a number\n  tally = clamp(tally + whole part of amount, 0, tallyCap)\n\nflag(name):\n  ignored if the story is locked in or over; otherwise add the mark once\n\ndecide:\n  high = min(highAt, tallyCap)\n  if mark \"found-secret\" and mercy >= high and boldness >= high: true\n  else if mercy >= high and mercy >= boldness: kind        # a tie goes to mercy\n  else if boldness >= high: bold\n  else: quiet                                              # the fallback, always matches\n\nlockIn:\n  ignored if already locked in; otherwise ending = decide, and tallies and marks stop counting\n\nfinish:\n  ending = the locked ending, or decide now; the story is over; remember the ending as seen\n\ndie:\n  ending = fallen, even after lockIn; the story is over; remember it as seen\n\nrestart:\n  everything back to zero, except the list of endings already seen",
+    "invariants": [
+      {
+        "id": "scores-stay-in-range",
+        "statement": "Each score is always between 0 and the cap."
+      },
+      {
+        "id": "always-an-ending",
+        "statement": "Every finished story has exactly one ending, whatever the scores and marks are."
+      },
+      {
+        "id": "ending-never-changes",
+        "statement": "Once an ending is chosen, nothing but a death can change it, and after the story is over nothing can."
+      },
+      {
+        "id": "first-match-wins",
+        "statement": "The ending is the first on the list whose conditions fit, so the same scores always give the same ending."
+      },
+      {
+        "id": "seen-only-grows",
+        "statement": "The list of endings the player has seen only grows, and a restart does not clear it."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Two endings fit at once",
+        "problem": "A player with high scores in both traits matches several endings. If the order is not written down, the result depends on how the code happens to be arranged, and the player cannot tell why they got it.",
+        "fix": "Tell your AI: check the endings in a fixed order, rarest first, take the first that fits, and decide what a tie does. Here a tie goes to mercy."
+      },
+      {
+        "title": "No ending fits",
+        "problem": "A player who did a little of everything matches nothing, and the story ends with a blank screen or an error.",
+        "fix": "Tell your AI: end the list with an ending that always matches."
+      },
+      {
+        "title": "The rare ending hides behind a common one",
+        "problem": "If the common ending is checked first, a player who meets the rare one's conditions still gets the common one, and the rare ending can never be reached.",
+        "fix": "Tell your AI: put the most demanding ending at the top of the list, and test that its conditions really reach it."
+      },
+      {
+        "title": "A threshold above the maximum",
+        "problem": "If the score needed for an ending is higher than the score can ever be, that ending is locked forever, and nobody notices until a player asks.",
+        "fix": "Tell your AI: count a threshold above the cap as the cap."
+      },
+      {
+        "title": "Deeds after the point of no return",
+        "problem": "A player who locked in their fate in the final battle can still change scores in the epilogue, and the ending shown at the start of the last scene turns out different at the end.",
+        "fix": "Tell your AI: decide the ending when the point of no return passes, save it, and ignore later scores and marks."
+      },
+      {
+        "title": "Dying after the ending was chosen",
+        "problem": "If a death is treated like any other deed, a player who dies in the final scene gets a victory ending.",
+        "fix": "Tell your AI: a death always ends the story at once with its own ending, even after the ending was locked in."
+      },
+      {
+        "title": "A restart that forgets the endings",
+        "problem": "A new game that clears everything also clears the list of endings seen, so the player cannot see how many are left.",
+        "fix": "Tell your AI: keep the seen endings apart from the story state and carry them over on a restart."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "tallies-stay-in-range",
+        "given": "A score of 4 and a cap of 10",
+        "when": "9 is added, or 9 is taken away, in two separate tries",
+        "then": "The score is 10 in the first try and 0 in the second, never above the cap and never below zero"
+      },
+      {
+        "id": "rarest-ending-is-checked-first",
+        "given": "Mercy 7, boldness 8 and the mark of a found secret",
+        "when": "The story finishes",
+        "then": "The secret ending is chosen, though the kind and the bold ending also fit"
+      },
+      {
+        "id": "fallback-ending-when-nothing-fits",
+        "given": "Mercy 5 and boldness 5, both under the line of 6",
+        "when": "The story finishes",
+        "then": "The quiet ending is chosen, and every pair of scores gets some ending"
+      },
+      {
+        "id": "tie-goes-to-mercy",
+        "given": "Mercy 8 and boldness 8",
+        "when": "The story finishes",
+        "then": "The kind ending is chosen; with mercy 6 and boldness 9 it is the bold one"
+      },
+      {
+        "id": "secret-needs-the-mark-and-both-tallies",
+        "given": "Mercy 7 and boldness 7",
+        "when": "The story finishes once with the mark and once without it",
+        "then": "With the mark the secret ending, without it the kind one; with boldness 5 it is the kind one even with the mark"
+      },
+      {
+        "id": "lock-in-fixes-the-ending",
+        "given": "Mercy 7 and the point of no return passed",
+        "when": "The player adds boldness, sets a mark and loses mercy",
+        "then": "All three are ignored and the story finishes with the kind ending"
+      },
+      {
+        "id": "death-overrides-everything",
+        "given": "High scores, the secret mark, or an ending that was locked in",
+        "when": "The hero dies",
+        "then": "The story ends with the fallen ending"
+      },
+      {
+        "id": "ended-stays-ended",
+        "given": "A story that is over",
+        "when": "Any deed, lock-in, finish or death comes in",
+        "then": "All are ignored and the ending stays"
+      },
+      {
+        "id": "threshold-above-the-cap-counts-as-the-cap",
+        "given": "A cap of 5 and a strong-trait line of 8",
+        "when": "Both scores reach 5 and the mark is set",
+        "then": "The secret ending is chosen"
+      },
+      {
+        "id": "seen-endings-survive-a-restart",
+        "given": "A player who has reached the kind ending",
+        "when": "They restart and die in the next play",
+        "then": "The seen list holds kind and fallen, and an ending reached twice is listed once"
+      },
+      {
+        "id": "broken-numbers-and-marks-are-ignored",
+        "given": "A score of 3",
+        "when": "The change is not a number or the mark has no name",
+        "then": "It is ignored and the score stays 3; the same mark twice is listed once"
+      },
+      {
+        "id": "finishing-uses-the-state-at-that-moment",
+        "given": "No point of no return has passed",
+        "when": "The player earns mercy 7, loses 5 and then the story finishes",
+        "then": "The ending follows the scores at the end: the quiet one"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "playing",
+        "name": "Story goes on",
+        "start": true
+      },
+      {
+        "id": "locked",
+        "name": "Ending locked in"
+      },
+      {
+        "id": "ended",
+        "name": "Story over",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "playing",
+        "to": "locked",
+        "on": "point of no return"
+      },
+      {
+        "from": "playing",
+        "to": "ended",
+        "on": "finishes or hero dies"
+      },
+      {
+        "from": "locked",
+        "to": "ended",
+        "on": "finishes or hero dies"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "branching-choices",
+        "order": "Let the choices set the scores and marks, and decide the ending at the end.",
+        "note": "Every ending should be reachable by at least one path. Walk the story once for each ending before you ship."
+      },
+      {
+        "with": "quest-log",
+        "order": "Count finished quests into the scores in the same step.",
+        "note": "An ending that depends on quests should read the finished ones, not the ones the player happened to see."
+      },
+      {
+        "with": "achievements",
+        "order": "Unlock the ending's reward when the story finishes.",
+        "note": "The seen list is a good source for a reward such as seeing every ending."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i add multiple endings to my game",
+      "a": "Paste this: Add multiple endings. Keep two scores from 0 to 10, mercy and boldness, and a mark for a found secret. At the end check the endings in this order and take the first that fits: secret (mark and both scores 6 or more), kind (mercy 6 or more and at least boldness), bold (boldness 6 or more), then a quiet ending that always fits. A death always gives its own ending. Remember which endings the player has seen across restarts."
+    },
+    {
+      "q": "how many endings should a game have",
+      "a": "Three to five is a good start for a small game. Each one must be reachable on purpose, and each should feel earned. Many endings that differ by one line feel cheap."
+    },
+    {
+      "q": "should the ending be decided at the end or earlier",
+      "a": "Both can work. Deciding at the end rewards the whole story. Locking it in at a point of no return makes one big choice count and lets the epilogue be written for that ending. Pick one for each story and save the result."
+    },
+    {
+      "q": "what if the player earns two endings at once",
+      "a": "Write down which comes first and test it. The rarest or most demanding ending goes at the top, and a tie between two traits needs its own rule, or the result looks random."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "multiple-endings"
+}

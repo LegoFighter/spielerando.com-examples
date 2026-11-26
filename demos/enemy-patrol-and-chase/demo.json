@@ -1,0 +1,96 @@
+{
+  "slug": "enemy-patrol-and-chase",
+  "name": "Enemy Patrol and Chase",
+  "model": {
+    "states": [
+      {
+        "id": "patrol",
+        "name": "Patrolling",
+        "start": true
+      },
+      {
+        "id": "noticing",
+        "name": "Noticing"
+      },
+      {
+        "id": "chasing",
+        "name": "Chasing"
+      },
+      {
+        "id": "searching",
+        "name": "Searching"
+      },
+      {
+        "id": "returning",
+        "name": "Walking home"
+      }
+    ],
+    "moves": [
+      {
+        "from": "patrol",
+        "to": "patrol",
+        "on": "walks the route"
+      },
+      {
+        "from": "patrol",
+        "to": "noticing",
+        "on": "sees the player"
+      },
+      {
+        "from": "noticing",
+        "to": "noticing",
+        "on": "pauses"
+      },
+      {
+        "from": "noticing",
+        "to": "chasing",
+        "on": "pause is over"
+      },
+      {
+        "from": "noticing",
+        "to": "patrol",
+        "on": "player gone"
+      },
+      {
+        "from": "chasing",
+        "to": "chasing",
+        "on": "follows"
+      },
+      {
+        "from": "chasing",
+        "to": "searching",
+        "on": "loses sight"
+      },
+      {
+        "from": "searching",
+        "to": "searching",
+        "on": "looks around"
+      },
+      {
+        "from": "searching",
+        "to": "chasing",
+        "on": "sees the player"
+      },
+      {
+        "from": "searching",
+        "to": "returning",
+        "on": "gives up"
+      },
+      {
+        "from": "returning",
+        "to": "returning",
+        "on": "walks home"
+      },
+      {
+        "from": "returning",
+        "to": "noticing",
+        "on": "sees the player"
+      },
+      {
+        "from": "returning",
+        "to": "patrol",
+        "on": "back on the route"
+      }
+    ]
+  }
+}

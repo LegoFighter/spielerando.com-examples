@@ -1,0 +1,369 @@
+{
+  "format": "0.1",
+  "id": "gm:swimming",
+  "slug": "swimming",
+  "version": "0.1.0",
+  "name": "Swimming",
+  "aliases": [
+    "Water movement",
+    "Diving",
+    "Underwater movement"
+  ],
+  "category": "movement",
+  "summary": "In water the character moves with its own slower speeds instead of gravity. With no input it floats up to the surface and stops there. Diving goes down at a set speed, the breath runs down under water and refills above it, and an empty breath hurts every tick until the character is back at the surface.",
+  "spec": {
+    "purpose": "Water changes how a character moves and adds a clock to staying down. It gives the player a place that is slower, safer from some enemies and dangerous in its own way, and it has to feel different from walking at once.",
+    "state": [
+      {
+        "name": "phase",
+        "type": "dry | floating | diving | drowning",
+        "description": "Where the character is: out of the water, at the surface, under water, or under water with no breath left."
+      },
+      {
+        "name": "x, y",
+        "type": "number",
+        "description": "Position. Y is the height of the mouth, up is positive."
+      },
+      {
+        "name": "vx, vy",
+        "type": "number",
+        "description": "Speed sideways and up, positive to the right and up."
+      },
+      {
+        "name": "breath",
+        "type": "number",
+        "description": "Seconds of breath left."
+      },
+      {
+        "name": "damage",
+        "type": "number",
+        "description": "Health to take off this tick. Above zero only while drowning."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "walkSpeed",
+        "unit": "units/s",
+        "default": 5,
+        "min": 1,
+        "max": 12,
+        "why": "Walking speed on dry ground. Water speeds are chosen against it."
+      },
+      {
+        "name": "swimSpeed",
+        "unit": "units/s",
+        "default": 3,
+        "min": 1,
+        "max": 8,
+        "why": "Sideways speed in water. About 60 percent of walking, so water feels thick and the player notices at once."
+      },
+      {
+        "name": "diveSpeed",
+        "unit": "units/s",
+        "default": 2.5,
+        "min": 1,
+        "max": 8,
+        "why": "Up and down speed when swimming on purpose. A little under the sideways speed, since moving in depth is harder. It also caps how fast a fall is slowed in water."
+      },
+      {
+        "name": "buoyancy",
+        "unit": "units/s",
+        "default": 1.5,
+        "min": 0.5,
+        "max": 4,
+        "why": "How fast the character rises by itself with no input. Slower than the dive, so going down is the easy way and coming up takes a decision."
+      },
+      {
+        "name": "gravity",
+        "unit": "units/s²",
+        "default": 30,
+        "min": 10,
+        "max": 80,
+        "why": "How fast the character falls out of the water."
+      },
+      {
+        "name": "jumpOutSpeed",
+        "unit": "units/s",
+        "default": 9,
+        "min": 4,
+        "max": 20,
+        "why": "How hard a jump from the surface throws the character out. Enough to clear a normal edge."
+      },
+      {
+        "name": "maxBreath",
+        "unit": "s",
+        "default": 10,
+        "min": 3,
+        "max": 30,
+        "why": "How many seconds the character can stay under. Ten seconds is long enough to explore and short enough to feel the clock."
+      },
+      {
+        "name": "refillRate",
+        "unit": "s per s",
+        "default": 4,
+        "min": 1,
+        "max": 20,
+        "why": "How much breath comes back per second at the surface. Four times the drain, so a quick breath is enough to dive again."
+      },
+      {
+        "name": "drownDamage",
+        "unit": "health/s",
+        "default": 10,
+        "min": 1,
+        "max": 40,
+        "why": "Health lost per second while drowning. It should hurt enough that the player rises at once, but not kill before they can."
+      }
+    ],
+    "algorithm": "each tick:\n  out of the water (mouth above the surface):\n    on the ground: vx = dir * walkSpeed, vy = 0\n    in the air: keep vx, vy -= gravity * dt\n    move, stop at the floor\n    if the mouth reaches the surface: vy = max(vy, -diveSpeed)   # the water takes the fall's speed\n  in the water:\n    vx = dir * swimSpeed\n    if jump and at the surface: vy = jumpOutSpeed\n    else vy = diveSpeed up or down by input, or buoyancy up when there is none\n    move, stop at the surface when going up (no popping out), stop at the floor\n\n  mouthUnder = the mouth is below the surface\n  breath = mouthUnder ? max(0, breath - dt) : min(maxBreath, breath + refillRate * dt)\n  phase = dry, floating, drowning (under and breath is 0) or diving\n  damage = drownDamage * dt while drowning",
+    "invariants": [
+      {
+        "id": "never-below-the-floor-or-above-the-surface",
+        "statement": "The mouth is never below the floor, and a character in the water is never above its surface unless a jump threw it out."
+      },
+      {
+        "id": "breath-only-drops-under-water",
+        "statement": "Breath only goes down while the mouth is under water, and it always stays between zero and its maximum."
+      },
+      {
+        "id": "damage-only-while-drowning",
+        "statement": "Damage is done on exactly the ticks of drowning and on no other."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The fall carries on into the water",
+        "problem": "A character that falls fast keeps its speed under water, shoots to the bottom and hits the floor hard, or tunnels through a thin floor.",
+        "fix": "Tell your AI: the moment the mouth reaches the water, cut the downward speed to the dive speed."
+      },
+      {
+        "title": "Bobbing at the surface",
+        "problem": "A rise that does not stop at the surface overshoots, pops out of the water and falls back, again and again. The breath flickers between draining and filling.",
+        "fix": "Tell your AI: when swimming up, stop exactly at the surface and stay there. Count the mouth at the surface as above water."
+      },
+      {
+        "title": "Diving again with no breath",
+        "problem": "A player with an empty breath comes up for a moment and dives again. If touching the surface fills the meter at once, drowning costs nothing. If the meter does not move at the surface, the player drowns again with no chance to recover.",
+        "fix": "Tell your AI: refill the breath with time at the surface, not all at once, so a quick dip gives a short dive and a long rest gives a long one."
+      },
+      {
+        "title": "Jumping from the deep",
+        "problem": "A jump that works anywhere in the water throws the character out of the middle of a lake.",
+        "fix": "Tell your AI: a jump out of the water only works at the surface."
+      },
+      {
+        "title": "Water that feels like air",
+        "problem": "If the sideways speed and the control are the same in water and on land, the player does not notice they have entered water and the area has no identity.",
+        "fix": "Tell your AI: use a clearly slower sideways speed in water, and change it on the tick the character enters."
+      },
+      {
+        "title": "The floor under the water",
+        "problem": "A swimmer that can go deeper than the floor sinks into the ground or shows through it.",
+        "fix": "Tell your AI: stop a downward swim at the floor, and keep the breath running while the character stands there."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "buoyancy-brings-a-diver-back-to-the-surface",
+        "given": "Your character is 1 unit under the surface and the player presses nothing",
+        "when": "Wait",
+        "then": "It rises by itself and stops exactly at the surface after about 40 ticks"
+      },
+      {
+        "id": "swimming-up-stops-at-the-surface",
+        "given": "Your character is a hair under the surface",
+        "when": "Swim up",
+        "then": "It stops exactly at the surface and stays there"
+      },
+      {
+        "id": "diving-goes-down-at-the-dive-speed",
+        "given": "Your character floats at the surface",
+        "when": "Swim down for one second",
+        "then": "It is 2.5 units under the surface"
+      },
+      {
+        "id": "the-floor-stops-a-dive",
+        "given": "Your character is just above the floor",
+        "when": "Keep swimming down",
+        "then": "It stops at the floor"
+      },
+      {
+        "id": "breath-drains-under-water",
+        "given": "Your character is under water with full breath",
+        "when": "One second passes",
+        "then": "Nine seconds of breath are left"
+      },
+      {
+        "id": "breath-refills-at-the-surface-and-never-drains-there",
+        "given": "Your character floats at the surface with 5 seconds of breath",
+        "when": "Half a second passes, and then a few more seconds",
+        "then": "Breath is 7 after half a second and it ends full, and it never goes down at the surface"
+      },
+      {
+        "id": "empty-breath-drowns-and-hurts-every-tick",
+        "given": "Your character is under water with almost no breath",
+        "when": "Stay down",
+        "then": "Drowning starts, and every tick costs one sixth of a health point"
+      },
+      {
+        "id": "surfacing-ends-the-drowning-but-leaves-the-breath-low",
+        "given": "Your character is drowning just under the surface",
+        "when": "Swim up, then dive again at once",
+        "then": "The drowning stops at the surface, and after diving again it drowns again within a few ticks"
+      },
+      {
+        "id": "entering-water-takes-the-speed-of-the-fall-away",
+        "given": "Your character falls into the water at speed 15",
+        "when": "It reaches the water",
+        "then": "Its downward speed becomes the dive speed, 2.5"
+      },
+      {
+        "id": "a-slow-entry-floats",
+        "given": "Your character drops into the water at a crawl",
+        "when": "It touches the surface",
+        "then": "It dips a hair under, comes up by itself within a few ticks and floats, without a real dive"
+      },
+      {
+        "id": "water-slows-sideways-movement",
+        "given": "Your character walks to the right on dry ground, and then swims to the right",
+        "when": "One tick passes each time",
+        "then": "The speed is 5 on land and 3 in the water"
+      },
+      {
+        "id": "a-jump-throws-the-character-out-from-the-surface-only",
+        "given": "Your character floats at the surface, and another is 2 units down",
+        "when": "Both press jump",
+        "then": "The first is thrown out at speed 9 and the second only keeps swimming"
+      },
+      {
+        "id": "a-jump-out-comes-back-down-into-the-water",
+        "given": "Your character has just jumped out of the water",
+        "when": "Wait",
+        "then": "It falls back into the water and is slowed at once"
+      },
+      {
+        "id": "high-ground-is-dry-and-uses-walking-speed",
+        "given": "The ground is above the water level",
+        "when": "Walk to the left",
+        "then": "The character stays dry and walks at 5"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "dry",
+        "name": "Out of water",
+        "start": true
+      },
+      {
+        "id": "floating",
+        "name": "At the surface"
+      },
+      {
+        "id": "diving",
+        "name": "Under water"
+      },
+      {
+        "id": "drowning",
+        "name": "Drowning"
+      }
+    ],
+    "moves": [
+      {
+        "from": "dry",
+        "to": "floating",
+        "on": "slips into the water"
+      },
+      {
+        "from": "dry",
+        "to": "diving",
+        "on": "falls in deep"
+      },
+      {
+        "from": "floating",
+        "to": "diving",
+        "on": "swims down"
+      },
+      {
+        "from": "diving",
+        "to": "floating",
+        "on": "reaches the surface"
+      },
+      {
+        "from": "floating",
+        "to": "dry",
+        "on": "jumps out"
+      },
+      {
+        "from": "diving",
+        "to": "drowning",
+        "on": "breath runs out"
+      },
+      {
+        "from": "drowning",
+        "to": "floating",
+        "on": "reaches the surface"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "stamina-system",
+        "order": "",
+        "note": "Fast swimming can spend stamina while the breath meter runs on its own. Keep the two bars apart, or the player cannot tell why they are drowning."
+      },
+      {
+        "with": "double-jump",
+        "order": "",
+        "note": "Give the air jumps back when the character touches the water, and decide if a jump out of the water counts as the first jump."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "variable-jump-height",
+        "issue": "A jump out of the water that can be cut short by letting go of the button makes the exit height depend on a tap, which is hard to read at the surface.",
+        "resolution": "Use the full jump height for a jump out of the water and let the cut apply only after the character is in the air."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add swimming",
+      "a": "Paste this: Add swimming. In water the character moves slower and ignores gravity, floats up to the surface when nothing is pressed, dives at a set speed, loses breath under water and gets it back at the surface, takes damage every tick with an empty breath, and can jump out only from the surface."
+    },
+    {
+      "q": "how long should a character be able to hold its breath",
+      "a": "Start with ten seconds. Shorter is stressful and makes diving a chore, much longer and the meter is never noticed. Refill it four times faster than it drains so a quick breath is enough."
+    },
+    {
+      "q": "why does my character bob up and down at the water surface",
+      "a": "The rise has no stop at the surface, so it overshoots, falls back and overshoots again. Stop the rise exactly at the surface level and keep the character there."
+    },
+    {
+      "q": "should falling into water hurt",
+      "a": "That is a separate rule. Here the water only slows the fall to the dive speed. If you want a fall to hurt, decide it from the speed on the tick before entering."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "swimming"
+}

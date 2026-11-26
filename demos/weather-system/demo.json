@@ -1,0 +1,77 @@
+{
+  "slug": "weather-system",
+  "name": "Weather System",
+  "model": {
+    "states": [
+      {
+        "id": "clear",
+        "name": "Clear sky",
+        "start": true
+      },
+      {
+        "id": "cloudy",
+        "name": "Clouds"
+      },
+      {
+        "id": "rain",
+        "name": "Rain"
+      },
+      {
+        "id": "storm",
+        "name": "Storm"
+      }
+    ],
+    "moves": [
+      {
+        "from": "clear",
+        "to": "clear",
+        "on": "sky stays clear"
+      },
+      {
+        "from": "clear",
+        "to": "cloudy",
+        "on": "clouds roll in"
+      },
+      {
+        "from": "cloudy",
+        "to": "cloudy",
+        "on": "clouds stay"
+      },
+      {
+        "from": "cloudy",
+        "to": "clear",
+        "on": "clouds break up"
+      },
+      {
+        "from": "cloudy",
+        "to": "rain",
+        "on": "rain starts"
+      },
+      {
+        "from": "rain",
+        "to": "rain",
+        "on": "rain goes on"
+      },
+      {
+        "from": "rain",
+        "to": "cloudy",
+        "on": "rain eases"
+      },
+      {
+        "from": "rain",
+        "to": "storm",
+        "on": "storm builds"
+      },
+      {
+        "from": "storm",
+        "to": "storm",
+        "on": "storm rages on"
+      },
+      {
+        "from": "storm",
+        "to": "rain",
+        "on": "storm passes"
+      }
+    ]
+  }
+}

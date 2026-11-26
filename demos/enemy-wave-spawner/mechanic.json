@@ -1,0 +1,369 @@
+{
+  "format": "0.1",
+  "id": "gm:enemy-wave-spawner",
+  "slug": "enemy-wave-spawner",
+  "version": "0.1.0",
+  "name": "Enemy Wave Spawner",
+  "aliases": [
+    "Wave spawner",
+    "Enemy waves",
+    "Horde mode",
+    "Round spawner"
+  ],
+  "category": "world",
+  "summary": "A wave spawner sends enemies in rounds. A break counts down, the enemies of the wave arrive one by one, and the next break starts once the player has cleared them. Each wave is bigger, only so many may be alive at once, and a wave that drags on cannot stop the game.",
+  "spec": {
+    "purpose": "Waves give a fight a rhythm of pressure and relief. The player gets time to breathe, spend and prepare, then faces a harder round, and the game can grow in difficulty without anyone placing enemies by hand.",
+    "state": [
+      {
+        "name": "mode",
+        "type": "text",
+        "description": "Where the rounds are: break, enemies arriving, wave under way, or won."
+      },
+      {
+        "name": "wave",
+        "type": "number",
+        "description": "The wave under way, or the one just cleared. 0 before the first."
+      },
+      {
+        "name": "restLeft",
+        "type": "number",
+        "description": "Time left in the break, in seconds."
+      },
+      {
+        "name": "toSpawn",
+        "type": "number",
+        "description": "Enemies of this wave that have not arrived yet."
+      },
+      {
+        "name": "alive",
+        "type": "number",
+        "description": "Enemies alive right now, including leftovers of earlier waves."
+      },
+      {
+        "name": "nextSpawnIn",
+        "type": "number",
+        "description": "Time until the next enemy may arrive, in seconds."
+      },
+      {
+        "name": "waveTime",
+        "type": "number",
+        "description": "Time since this wave began, in seconds."
+      },
+      {
+        "name": "killed",
+        "type": "number",
+        "description": "Enemies killed so far."
+      },
+      {
+        "name": "spawned",
+        "type": "number",
+        "description": "Enemies that arrived on this tick. The game creates exactly this many."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "totalWaves",
+        "unit": "waves",
+        "default": 5,
+        "min": 1,
+        "max": 50,
+        "why": "How many waves there are. The game is won when the last one is cleared. Five is a short session; endless play needs a different ending."
+      },
+      {
+        "name": "firstWaveSize",
+        "unit": "enemies",
+        "default": 4,
+        "min": 1,
+        "max": 50,
+        "why": "How many enemies the first wave has. Small enough that a new player can win it without knowing the game yet."
+      },
+      {
+        "name": "sizeGrowth",
+        "unit": "enemies",
+        "default": 2,
+        "min": 0,
+        "max": 20,
+        "why": "How many enemies each wave adds to the one before. Zero makes every wave the same size, which suits games where the enemies themselves get tougher."
+      },
+      {
+        "name": "restTime",
+        "unit": "s",
+        "default": 8,
+        "min": 0,
+        "max": 60,
+        "why": "The break before each wave. Long enough to collect, heal and rebuild, short enough that the player does not get bored."
+      },
+      {
+        "name": "spawnInterval",
+        "unit": "s",
+        "default": 0.6,
+        "min": 0.1,
+        "max": 5,
+        "why": "The time between two enemies arriving. It is never zero, because a whole wave in one moment is a wall and not a trickle."
+      },
+      {
+        "name": "maxAlive",
+        "unit": "enemies",
+        "default": 12,
+        "min": 1,
+        "max": 100,
+        "why": "The most enemies alive at once. It keeps the screen readable and the game fast. It is never zero, because with no room no wave could ever start."
+      },
+      {
+        "name": "fightTimeout",
+        "unit": "s",
+        "default": 90,
+        "min": 10,
+        "max": 600,
+        "why": "After this long a wave stops holding up the next one. An enemy stuck behind a wall or hiding would otherwise stop the game for ever. The last wave has no limit: it must really be cleared."
+      }
+    ],
+    "algorithm": "size(wave) = floor(firstWaveSize + sizeGrowth * (wave - 1))\n\neach tick:\n  alive = alive - min(killed, alive)\n\n  break:\n    restLeft = restLeft - dt\n    when it is used up: wave = wave + 1, toSpawn = size(wave), start arriving\n\n  enemies arriving:\n    nextSpawnIn = nextSpawnIn - dt\n    while toSpawn > 0 and nextSpawnIn is used up:\n      if alive = maxAlive: nextSpawnIn = one tick, stop\n      alive + 1, toSpawn - 1, spawned + 1, nextSpawnIn = nextSpawnIn + spawnInterval\n    when toSpawn = 0: wave under way\n\n  wave under way:\n    if alive = 0: last wave? won : break\n    else if waveTime >= fightTimeout and not the last wave: break",
+    "invariants": [
+      {
+        "id": "never-over-the-limit",
+        "statement": "There are never more enemies alive than the limit allows."
+      },
+      {
+        "id": "every-wave-in-full",
+        "statement": "Each wave sends exactly its size in enemies: none lost, none twice."
+      },
+      {
+        "id": "waves-in-order",
+        "statement": "Waves come one after another, never skip one and never go past the last."
+      },
+      {
+        "id": "won-means-cleared",
+        "statement": "The game is won only when the last wave has fully arrived and no enemy is left."
+      },
+      {
+        "id": "pace-from-time",
+        "statement": "Enemies never arrive faster than the set time between them allows, whatever the frame rate."
+      },
+      {
+        "id": "count-never-negative",
+        "statement": "The number of living enemies never drops below zero, even if the game reports too many deaths."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "One enemy holds up the whole game",
+        "problem": "An enemy gets stuck behind a wall, falls out of reach or hides. The wave never counts as cleared, the break never starts and the player waits for nothing.",
+        "fix": "Tell your AI: give each wave a time limit. When it runs out, start the next break anyway, and keep counting the leftover enemy. For the last wave, make the game hunt the leftovers down or show where they are."
+      },
+      {
+        "title": "The whole wave arrives in one moment",
+        "problem": "The game creates every enemy of the wave on the same tick. The screen floods, the game stutters and the player cannot react.",
+        "fix": "Tell your AI: let enemies arrive one at a time with a set time between them, and also cap how many may be alive at once."
+      },
+      {
+        "title": "The pace depends on the frame rate",
+        "problem": "The game creates one enemy per tick when the timer runs out and throws away the time that ran past. On a slow device the waves arrive slower, on a fast one faster.",
+        "fix": "Tell your AI: when the timer runs out, keep the time that ran past and add it to the next wait. If a long tick covers two arrivals, create both."
+      },
+      {
+        "title": "The next enemy comes in a rush when room opens",
+        "problem": "The wave is full to the limit and its timer keeps running. When the player kills three enemies at once, all three waiting enemies arrive on the same tick.",
+        "fix": "Tell your AI: while the limit holds the wave back, do not let the timer run into the past. Bring in one enemy as soon as there is room, then wait the normal time."
+      },
+      {
+        "title": "The wave ends while enemies are still arriving",
+        "problem": "The player kills the first enemies faster than new ones arrive. The count of living enemies hits zero and the game thinks the wave is cleared, although half of it has not come in yet.",
+        "fix": "Tell your AI: a wave is only cleared when every enemy has arrived and none is alive."
+      },
+      {
+        "title": "Leftovers add to the next wave",
+        "problem": "An enemy left over from a timed-out wave is still alive when the next wave starts. If the game does not count it, the limit is passed and the screen holds more enemies than intended.",
+        "fix": "Tell your AI: keep one count of all living enemies and check the limit against it, whichever wave they belong to."
+      },
+      {
+        "title": "More deaths reported than enemies",
+        "problem": "One explosion reports the same enemy dying twice. The count of living enemies goes below zero, the wave looks cleared too early, and later checks go wrong.",
+        "fix": "Tell your AI: never remove more enemies from the count than are alive."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "first-wave-after-countdown",
+        "given": "A new game with a break of 8 seconds",
+        "when": "8 seconds pass",
+        "then": "wave 1 begins, and no enemy has arrived yet"
+      },
+      {
+        "id": "wave-has-the-right-size",
+        "given": "4 enemies in the first wave, and 2 more in each after",
+        "when": "you look at waves 1 to 5",
+        "then": "they have 4, 6, 8, 10 and 12 enemies, and wave 1 sends exactly 4"
+      },
+      {
+        "id": "spawns-are-spaced",
+        "given": "A wave of 4 with 0.6 seconds between enemies",
+        "when": "it arrives",
+        "then": "the enemies arrive at 0, 0.6, 1.2 and 1.8 seconds"
+      },
+      {
+        "id": "same-pace-at-any-frame-rate",
+        "given": "A big wave and four different frame rates",
+        "when": "6 seconds pass at each",
+        "then": "10 or 11 enemies have arrived at each rate, and the counts differ by at most 1"
+      },
+      {
+        "id": "cap-holds-spawning",
+        "given": "A limit of 3 alive and a wave of 6",
+        "when": "30 seconds pass with no kills, then 2 enemies die",
+        "then": "3 stayed alive and 3 waited, and after the deaths only one comes in at once"
+      },
+      {
+        "id": "cleared-wave-starts-break",
+        "given": "Wave 2 is under way with 3 enemies alive",
+        "when": "all 3 die",
+        "then": "an 8 second break starts, and wave 3 begins after it"
+      },
+      {
+        "id": "timeout-starts-next-wave",
+        "given": "Wave 1 is under way and one enemy never dies",
+        "when": "90 seconds pass",
+        "then": "the break starts anyway, wave 2 begins, and the leftover enemy still counts as alive"
+      },
+      {
+        "id": "last-wave-needs-clear",
+        "given": "The last wave has been under way for far longer than the time limit with 2 enemies alive",
+        "when": "time passes, and then both die",
+        "then": "the game is not won until the second one dies"
+      },
+      {
+        "id": "wave-is-not-over-while-enemies-still-arrive",
+        "given": "A wave of 4 where only 1 has arrived",
+        "when": "that 1 dies",
+        "then": "the wave is not cleared, and it goes on until all 4 have come in"
+      },
+      {
+        "id": "killing-more-than-alive-is-capped",
+        "given": "2 enemies alive",
+        "when": "the game reports 10 deaths",
+        "then": "0 are alive and 2 kills are counted"
+      },
+      {
+        "id": "won-stays-won",
+        "given": "The game is won",
+        "when": "time passes and the game reports more deaths",
+        "then": "it stays won, and no more enemies come"
+      },
+      {
+        "id": "no-break-still-takes-a-tick",
+        "given": "A break time of 0",
+        "when": "a wave is cleared",
+        "then": "the break is shown for one tick, then the next wave begins"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "resting",
+        "name": "Break",
+        "start": true
+      },
+      {
+        "id": "spawning",
+        "name": "Enemies arriving"
+      },
+      {
+        "id": "fighting",
+        "name": "Wave under way"
+      },
+      {
+        "id": "won",
+        "name": "All waves cleared",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "resting",
+        "to": "spawning",
+        "on": "countdown is over"
+      },
+      {
+        "from": "spawning",
+        "to": "fighting",
+        "on": "last enemy is in"
+      },
+      {
+        "from": "fighting",
+        "to": "resting",
+        "on": "cleared or too slow"
+      },
+      {
+        "from": "fighting",
+        "to": "won",
+        "on": "last wave cleared"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "enemy-patrol-and-chase",
+        "order": "Give each arriving enemy its behaviour as it is created.",
+        "note": "Arriving enemies can start already chasing, or walk in along a patrol. Decide which, so a wave does not feel like it appears from nowhere."
+      },
+      {
+        "with": "loot-table",
+        "order": "Roll the drops when an enemy dies, not when it arrives.",
+        "note": "A big wave multiplies the drops. Set the odds with the wave size in mind."
+      },
+      {
+        "with": "dynamic-difficulty",
+        "order": "Change the size of the next wave, never the wave that has already begun.",
+        "note": "A wave that shrinks or grows in front of the player feels unfair. The break is the place to adjust."
+      },
+      {
+        "with": "boss-phases",
+        "order": "Make the last wave the boss, or send a boss as one enemy of a wave.",
+        "note": "Count the boss as one living enemy, and decide if the wave is cleared when only its helpers are gone."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i add enemy waves to my game",
+      "a": "Paste this: Add enemy waves. Start with a break of 8 seconds. Then send 4 enemies one by one, 0.6 seconds apart. When the player has killed all of them, start the next break, and make each wave 2 enemies bigger. No more than 12 may be alive at once. After the 5th wave is cleared, the player wins."
+    },
+    {
+      "q": "how fast should waves grow",
+      "a": "Add a few enemies each wave and stop at a limit the screen can hold. Growth that is too steep makes wave 4 impossible and wave 3 boring. As a start, add about half of the first wave's size each time."
+    },
+    {
+      "q": "why does my wave never end",
+      "a": "One enemy is stuck, hiding or out of reach, so the count never hits zero. Give every wave a time limit, and for the last one show the player where the leftover enemies are."
+    },
+    {
+      "q": "should the player be able to call the next wave early",
+      "a": "It is a good extra: skipping the rest of the break can give a small bonus. Only allow it between waves, never while enemies are still arriving."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "enemy-wave-spawner"
+}

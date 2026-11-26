@@ -1,0 +1,67 @@
+{
+  "slug": "moving-platforms",
+  "name": "Moving Platforms",
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the floor"
+      },
+      {
+        "id": "air",
+        "name": "In the air"
+      },
+      {
+        "id": "carried",
+        "name": "Carried along",
+        "start": true
+      },
+      {
+        "id": "resting",
+        "name": "On stopped platform"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "air",
+        "on": "jumps or falls"
+      },
+      {
+        "from": "air",
+        "to": "ground",
+        "on": "lands on floor"
+      },
+      {
+        "from": "air",
+        "to": "carried",
+        "on": "lands, platform moving"
+      },
+      {
+        "from": "air",
+        "to": "resting",
+        "on": "lands, platform stopped"
+      },
+      {
+        "from": "carried",
+        "to": "resting",
+        "on": "platform stops"
+      },
+      {
+        "from": "resting",
+        "to": "carried",
+        "on": "platform sets off"
+      },
+      {
+        "from": "carried",
+        "to": "air",
+        "on": "jumps or steps off"
+      },
+      {
+        "from": "resting",
+        "to": "air",
+        "on": "jumps or steps off"
+      }
+    ]
+  }
+}

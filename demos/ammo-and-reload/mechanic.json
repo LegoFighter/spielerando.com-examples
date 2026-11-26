@@ -1,0 +1,348 @@
+{
+  "format": "0.1",
+  "id": "gm:ammo-and-reload",
+  "slug": "ammo-and-reload",
+  "version": "0.1.0",
+  "name": "Ammo and Reload",
+  "aliases": [
+    "Ammunition",
+    "Magazine and reserve",
+    "Reload system",
+    "Ammo count"
+  ],
+  "category": "resources",
+  "summary": "Ammo has two stores: the rounds in the weapon and the rounds in reserve. A shot uses one round, no faster than the fire interval. A reload takes time and moves rounds from the reserve only at its end, so stopping it halfway loses nothing. A full reserve turns extra pickups away.",
+  "spec": {
+    "purpose": "Ammo makes shooting a series of small decisions: fire now or save rounds, reload now or risk running dry in the middle of a fight.",
+    "state": [
+      {
+        "name": "magazine",
+        "type": "number",
+        "description": "Rounds in the weapon, from zero to magazineSize."
+      },
+      {
+        "name": "reserve",
+        "type": "number",
+        "description": "Rounds carried in reserve, from zero to reserveMax."
+      },
+      {
+        "name": "reloadLeft",
+        "type": "number",
+        "description": "Seconds left in a running reload. Above zero means reloading."
+      },
+      {
+        "name": "cooldownLeft",
+        "type": "number",
+        "description": "Seconds before the next shot is allowed."
+      },
+      {
+        "name": "fired",
+        "type": "boolean",
+        "description": "A shot left the weapon this tick."
+      },
+      {
+        "name": "dryClick",
+        "type": "boolean",
+        "description": "The trigger was pulled with nothing at all to shoot, so play the empty click."
+      },
+      {
+        "name": "leftOver",
+        "type": "number",
+        "description": "Rounds from a pickup that did not fit into the reserve this tick."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "magazineSize",
+        "unit": "rounds",
+        "default": 12,
+        "min": 1,
+        "max": 200,
+        "why": "How many rounds the weapon holds before it must be reloaded. A small number makes reloading a frequent pause, a large one makes it a rare event."
+      },
+      {
+        "name": "reserveMax",
+        "unit": "rounds",
+        "default": 120,
+        "min": 0,
+        "max": 999,
+        "why": "How many spare rounds can be carried. Ten magazines is enough to feel safe without feeling rich. Zero means no spares at all."
+      },
+      {
+        "name": "reloadTime",
+        "unit": "s",
+        "default": 1.6,
+        "min": 0.1,
+        "max": 10,
+        "why": "How long a reload takes. Long enough to be a risk in a fight, short enough not to be a chore. It is never zero, because an instant reload would make the pause pointless."
+      },
+      {
+        "name": "fireInterval",
+        "unit": "s",
+        "default": 0.25,
+        "min": 0.02,
+        "max": 2,
+        "why": "The wait between two shots, so four shots a second. It is never zero, and a single moment of the game never fires twice, however long it lasts."
+      }
+    ],
+    "algorithm": "each tick:\n  pickup: found = whole rounds of the pickup, if a number above 0\n          reserve = reserve + min(found, reserveMax - reserve); the rest is leftOver\n\n  if reloading:\n    if cancel: stop the reload, move nothing\n    else:\n      reloadLeft = reloadLeft - dt\n      when it runs out: moved = min(magazineSize - magazine, reserve)\n                        magazine = magazine + moved, reserve = reserve - moved\n    # shots and new reloads are ignored\n  else if reload pressed and magazine < magazineSize and reserve > 0:\n    reloadLeft = reloadTime\n  else if trigger held:\n    if magazine > 0: shoot only if the fire interval has run out,\n                     then magazine = magazine - 1\n    else if reserve > 0: start a reload\n    else: dryClick",
+    "invariants": [
+      {
+        "id": "rounds-stay-in-range",
+        "statement": "The weapon never holds less than nothing or more than its size, and the reserve never goes below zero or above its limit."
+      },
+      {
+        "id": "rounds-never-appear-from-nowhere",
+        "statement": "Rounds only change by shots, by a pickup that fits, or by moving from the reserve into the weapon. Nothing is created or lost."
+      },
+      {
+        "id": "no-shot-while-reloading",
+        "statement": "No shot leaves the weapon while a reload runs."
+      },
+      {
+        "id": "shots-keep-their-spacing",
+        "statement": "Two shots are never closer together than the fire interval, however the game is paced."
+      },
+      {
+        "id": "cancel-moves-nothing",
+        "statement": "Stopping a reload leaves both stores exactly as they were."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Rounds move at the start of a reload",
+        "problem": "The rounds jump into the weapon when the reload begins. Switching weapon halfway then gives a full magazine for free, or makes the rounds vanish from both stores.",
+        "fix": "Tell your AI: move the rounds only when the reload finishes. Stopping it halfway changes nothing."
+      },
+      {
+        "title": "A reload throws away the rounds still in the weapon",
+        "problem": "The weapon still holds 5 rounds, the player reloads, and the game fills it from the reserve without counting them. 5 rounds disappear, or 5 appear.",
+        "fix": "Tell your AI: a reload only tops up. It takes from the reserve just what is missing, and the total stays the same."
+      },
+      {
+        "title": "A held trigger fires on every tick",
+        "problem": "Holding the button fires once per frame. On a fast screen the weapon shoots twice as fast as on a slow one.",
+        "fix": "Tell your AI: count the wait between shots in seconds, and fire at most once per moment."
+      },
+      {
+        "title": "Rounds picked up beyond the limit vanish",
+        "problem": "The reserve is nearly full and the player picks up a crate of 40. The crate is used up, yet only 5 fit, and 35 rounds are gone without a word.",
+        "fix": "Tell your AI: take only what fits, report the rest, and leave it where it was so the player can come back for it."
+      },
+      {
+        "title": "A pickup during a reload",
+        "problem": "The reload is already running when the player grabs rounds in the middle of it. If the game fixed the amount at the start, the new rounds sit unused until the next reload.",
+        "fix": "Tell your AI: decide how many rounds move at the moment the reload ends, from the reserve as it is then."
+      },
+      {
+        "title": "Pressing reload again during a reload",
+        "problem": "Each press starts the reload from the top. A nervous player taps the button and never finishes.",
+        "fix": "Tell your AI: ignore reload presses while a reload runs."
+      },
+      {
+        "title": "A trigger pull with no ammo does nothing",
+        "problem": "The player pulls the trigger with an empty weapon and an empty reserve, and nothing at all happens. It feels like a broken button.",
+        "fix": "Tell your AI: report the empty click so the game can play a sound. And when only the weapon is empty, start a reload instead."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "firing-uses-one-round",
+        "given": "Your weapon is full with 12 rounds",
+        "when": "you pull the trigger",
+        "then": "a shot is fired, the weapon holds 11 and the reserve is unchanged"
+      },
+      {
+        "id": "fire-rate-limits-shots",
+        "given": "You hold the trigger for one second at four shots a second",
+        "when": "one second goes by",
+        "then": "exactly four shots are fired"
+      },
+      {
+        "id": "pulling-the-trigger-with-no-ammo-clicks",
+        "given": "Your weapon and your reserve are both empty",
+        "when": "you pull the trigger",
+        "then": "no shot is fired and the game reports the empty click"
+      },
+      {
+        "id": "firing-on-an-empty-magazine-starts-a-reload",
+        "given": "Your weapon is empty but you have spare rounds",
+        "when": "you pull the trigger",
+        "then": "a reload starts and no shot is fired"
+      },
+      {
+        "id": "rounds-move-when-the-reload-ends",
+        "given": "Your weapon holds 2 rounds and you have 100 spare",
+        "when": "you reload and wait",
+        "then": "nothing changes during the reload, and at the end the weapon holds 12 and the reserve 90"
+      },
+      {
+        "id": "reload-only-moves-what-is-there",
+        "given": "Your weapon is empty and you have only 5 spare rounds",
+        "when": "you reload",
+        "then": "the weapon holds 5 and the reserve is empty"
+      },
+      {
+        "id": "reload-on-a-full-magazine-does-nothing",
+        "given": "Your weapon is full",
+        "when": "you press reload",
+        "then": "no reload starts"
+      },
+      {
+        "id": "cancelling-a-reload-loses-nothing",
+        "given": "You are halfway through a reload with 3 in the weapon and 40 spare",
+        "when": "you stop the reload",
+        "then": "the weapon still holds 3 and the reserve still holds 40"
+      },
+      {
+        "id": "no-firing-while-reloading",
+        "given": "You are reloading",
+        "when": "you hold the trigger",
+        "then": "no shot is fired"
+      },
+      {
+        "id": "pickup-stops-at-the-reserve-limit",
+        "given": "Your reserve holds 115 of 120",
+        "when": "you pick up 30 rounds",
+        "then": "the reserve holds 120 and the game reports 25 left over"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Ready to fire",
+        "start": true
+      },
+      {
+        "id": "reloading",
+        "name": "Reloading"
+      },
+      {
+        "id": "empty",
+        "name": "Weapon empty"
+      },
+      {
+        "id": "dry",
+        "name": "Out of ammo"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "ready",
+        "on": "shoots or waits"
+      },
+      {
+        "from": "ready",
+        "to": "reloading",
+        "on": "reload starts"
+      },
+      {
+        "from": "ready",
+        "to": "empty",
+        "on": "last round, spare left"
+      },
+      {
+        "from": "ready",
+        "to": "dry",
+        "on": "last round, none spare"
+      },
+      {
+        "from": "reloading",
+        "to": "reloading",
+        "on": "reload goes on"
+      },
+      {
+        "from": "reloading",
+        "to": "ready",
+        "on": "done or cancelled"
+      },
+      {
+        "from": "reloading",
+        "to": "empty",
+        "on": "cancelled, still empty"
+      },
+      {
+        "from": "empty",
+        "to": "empty",
+        "on": "waits"
+      },
+      {
+        "from": "empty",
+        "to": "reloading",
+        "on": "reload starts"
+      },
+      {
+        "from": "dry",
+        "to": "dry",
+        "on": "nothing to fire"
+      },
+      {
+        "from": "dry",
+        "to": "empty",
+        "on": "picks up ammo"
+      },
+      {
+        "from": "dry",
+        "to": "reloading",
+        "on": "picks up, reloads"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "inventory-system",
+        "order": "Let the inventory hold the ammo as an item, and let this mechanic decide how it is spent.",
+        "note": "Reserve limits and the left-over report tell the inventory what to keep on the ground."
+      },
+      {
+        "with": "ability-cooldowns",
+        "order": "Use the cooldown for abilities and this mechanic for the weapon.",
+        "note": "Both pace the player with waiting, so give them different rhythms or they blur together."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how does ammo and reloading work in games",
+      "a": "A weapon holds a few rounds and you carry more in reserve. Shooting uses the weapon's rounds. Reloading takes a moment and then refills the weapon from the reserve."
+    },
+    {
+      "q": "how long should a reload take",
+      "a": "Start with about 1.6 seconds. Under a second it is a formality, over three seconds it becomes a punishment unless the weapon is meant to be heavy."
+    },
+    {
+      "q": "what should happen when you cancel a reload",
+      "a": "Nothing should be lost and nothing gained. Keep the rounds where they were until the reload is finished, and cancelling is safe and simple."
+    },
+    {
+      "q": "what do i tell my ai to add ammo and reloading",
+      "a": "Paste this: Add ammo. The weapon holds 12 rounds and the reserve 120. A shot every 0.25 seconds at most. A reload takes 1.6 seconds and moves the rounds at the end, so cancelling loses nothing. Pickups take only what fits."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "ammo-and-reload"
+}

@@ -1,0 +1,341 @@
+{
+  "format": "0.1",
+  "id": "gm:fast-travel",
+  "slug": "fast-travel",
+  "version": "0.1.0",
+  "name": "Fast Travel",
+  "aliases": [
+    "Waypoint travel",
+    "Teleport points",
+    "Quick travel"
+  ],
+  "category": "world",
+  "summary": "Fast travel lets the player jump to a place they have already stood at, behind a short fade of the screen. The price is paid when the journey starts and grows with the distance up to a ceiling. It is refused in a fight, during a journey and in a short wait after arriving.",
+  "spec": {
+    "purpose": "Walking the same long road again and again is dull. Fast travel gives the player a way back to places they know, for a price that keeps the world meaningful, and without letting it become an escape button.",
+    "state": [
+      {
+        "name": "known",
+        "type": "list of places",
+        "description": "The places the player has stood at, each once. Only these can be travelled to."
+      },
+      {
+        "name": "here",
+        "type": "place",
+        "description": "Where the player is. Always one of the known places."
+      },
+      {
+        "name": "coins",
+        "type": "number",
+        "description": "What the player can spend. Never below zero."
+      },
+      {
+        "name": "danger",
+        "type": "boolean",
+        "description": "A fight is going on."
+      },
+      {
+        "name": "to",
+        "type": "place or nothing",
+        "description": "Where the player is being carried, or nothing when no journey is running."
+      },
+      {
+        "name": "fadeLeft",
+        "type": "seconds",
+        "description": "How much of the fade is left."
+      },
+      {
+        "name": "waitLeft",
+        "type": "seconds",
+        "description": "How much of the wait after the last arrival is left."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "baseCost",
+        "unit": "coins",
+        "default": 5,
+        "min": 0,
+        "max": 50,
+        "why": "What every journey costs, however short, so that a hop across the street is not free."
+      },
+      {
+        "name": "costPerUnit",
+        "unit": "coins per unit",
+        "default": 0.2,
+        "min": 0,
+        "max": 2,
+        "why": "What each unit of distance adds. At 0.2 a trip of 50 units costs 10 more than the base."
+      },
+      {
+        "name": "maxCost",
+        "unit": "coins",
+        "default": 40,
+        "min": 5,
+        "max": 200,
+        "why": "The most a journey can cost. Without it, the far corners of a big map become too dear to ever use."
+      },
+      {
+        "name": "fadeTime",
+        "unit": "seconds",
+        "default": 1.2,
+        "min": 0.2,
+        "max": 5,
+        "why": "How long the screen fades while the player is carried. Long enough to hide the change of scene, short enough not to feel like a loading screen."
+      },
+      {
+        "name": "cooldown",
+        "unit": "seconds",
+        "default": 8,
+        "min": 0,
+        "max": 120,
+        "why": "The wait after arriving before the next journey. It stops chains of hops from replacing walking. Zero turns it off."
+      }
+    ],
+    "algorithm": "price(from, to) = min(floor(maxCost), round up (baseCost + costPerUnit * distance))\n\nphase: fading if a journey runs; else blocked if danger; else cooling if waitLeft > 0; else ready\n\ntravel(to):\n  if to is where the player is and no journey runs: ignore\n  if not ready, or to is not known, or the price is more than the coins: refused\n  else coins -= price, to = the place, fadeLeft = fadeTime\n\ndiscover(place): add it to known if it is on the map and not known yet\ndanger(on): set danger, even during a journey\n\ntick(dt):\n  if a journey runs:\n    use up the fade with dt; if it is not over, stop\n    on arrival: here = to, to = nothing, add the place to known, waitLeft = cooldown\n  count waitLeft down with the dt that is left over",
+    "invariants": [
+      {
+        "id": "coins-never-go-negative",
+        "statement": "The player never spends more than they have, and coins only go down when a journey starts."
+      },
+      {
+        "id": "only-known-places",
+        "statement": "The player is only ever at a place they have stood at, and each place is in the list once."
+      },
+      {
+        "id": "calm-moments-only",
+        "statement": "A journey starts only when none is running, no fight is going on and the wait is over."
+      },
+      {
+        "id": "price-has-a-ceiling",
+        "statement": "A journey always costs a whole number of coins between zero and the ceiling."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Escaping a fight",
+        "problem": "If fast travel works in a fight, it becomes a free way out of every danger and boss.",
+        "fix": "Tell your AI: refuse fast travel while a fight is going on, and say why on screen."
+      },
+      {
+        "title": "Paying twice, or not at all",
+        "problem": "Charging when the journey ends lets a second press during the fade start another journey, and the player pays twice or lands twice.",
+        "fix": "Tell your AI: charge once when the journey starts, and refuse any press while the fade runs."
+      },
+      {
+        "title": "Places the player has not seen",
+        "problem": "A map that lists every place lets the player jump to one they have never visited, past its gate or its story.",
+        "fix": "Tell your AI: a place becomes known when the player stands there, and only known places can be travelled to."
+      },
+      {
+        "title": "A long step",
+        "problem": "A slow frame can be longer than the fade. If the rest of it is thrown away, the wait after arriving starts too long.",
+        "fix": "Tell your AI: when a step finishes the fade, give what is left over of that step to the wait."
+      },
+      {
+        "title": "A fight begins during the fade",
+        "problem": "The screen is black, an enemy at the arrival place spots the player, and the game has to decide who wins.",
+        "fix": "Tell your AI: remember the fight and let the journey finish. The player arrives, and travel stays blocked until the fight is over."
+      },
+      {
+        "title": "A price that grows without end",
+        "problem": "A price that follows distance alone makes the far corners of a large map too dear to use at all.",
+        "fix": "Tell your AI: round the price up to whole coins and never let it pass a ceiling."
+      },
+      {
+        "title": "Travelling to where you are",
+        "problem": "A press on the place the player stands at charges coins and plays the fade for nothing.",
+        "fix": "Tell your AI: ignore it, and charge nothing."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "traveling-to-a-known-place-moves-the-player-after-the-fade",
+        "given": "A player who has stood at the mill",
+        "when": "They travel there and the fade of 1.2 seconds runs",
+        "then": "They are still at the start after 1.19 seconds and at the mill after 1.21"
+      },
+      {
+        "id": "the-journey-is-paid-when-it-starts",
+        "given": "A player with 100 coins and a trip that costs 15",
+        "when": "The journey starts",
+        "then": "They have 85 coins at once"
+      },
+      {
+        "id": "the-price-grows-with-the-distance-up-to-a-ceiling",
+        "given": "Places 50, 120 and about 171 units apart, with the default prices",
+        "when": "You ask for the price of each trip",
+        "then": "They cost 15, 29 and 40 coins, the last one held at the ceiling"
+      },
+      {
+        "id": "a-place-the-player-has-not-been-to-is-refused",
+        "given": "A player who has never stood at the harbour",
+        "when": "They try to travel there",
+        "then": "Nothing happens and no coins are spent"
+      },
+      {
+        "id": "too-few-coins-refuses-and-pays-nothing",
+        "given": "A player with 14 coins and a trip that costs 15",
+        "when": "They try to travel",
+        "then": "The trip is refused and they keep all 14 coins"
+      },
+      {
+        "id": "no-travel-during-a-fight",
+        "given": "A player in a fight",
+        "when": "They try to travel",
+        "then": "The trip is refused, and it works again when the fight ends"
+      },
+      {
+        "id": "a-second-journey-cannot-start-while-one-is-running",
+        "given": "A journey is running and the player knows a second place",
+        "when": "They try to travel there too",
+        "then": "It is refused and only the first journey was paid"
+      },
+      {
+        "id": "the-wait-after-arriving-blocks-the-next-journey",
+        "given": "A player who has just arrived, with a wait of 8 seconds",
+        "when": "They try again after 7.9 seconds and again after 8.1",
+        "then": "The first try is refused and the second starts a journey"
+      },
+      {
+        "id": "standing-at-a-place-makes-it-known",
+        "given": "A player who stands at a new place",
+        "when": "The game marks it as discovered, twice",
+        "then": "The place is in the list once"
+      },
+      {
+        "id": "traveling-to-where-you-are-is-ignored-and-free",
+        "given": "A player at the hearth",
+        "when": "They travel to the hearth",
+        "then": "Nothing happens and no coins are spent"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Ready",
+        "start": true
+      },
+      {
+        "id": "fading",
+        "name": "On the way"
+      },
+      {
+        "id": "cooling",
+        "name": "Waiting"
+      },
+      {
+        "id": "blocked",
+        "name": "In a fight"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "fading",
+        "on": "journey starts"
+      },
+      {
+        "from": "fading",
+        "to": "cooling",
+        "on": "arrives, wait begins"
+      },
+      {
+        "from": "fading",
+        "to": "ready",
+        "on": "arrives, no wait"
+      },
+      {
+        "from": "fading",
+        "to": "blocked",
+        "on": "arrives in a fight"
+      },
+      {
+        "from": "cooling",
+        "to": "ready",
+        "on": "the wait is over"
+      },
+      {
+        "from": "cooling",
+        "to": "blocked",
+        "on": "a fight starts"
+      },
+      {
+        "from": "ready",
+        "to": "blocked",
+        "on": "a fight starts"
+      },
+      {
+        "from": "blocked",
+        "to": "ready",
+        "on": "the fight ends"
+      },
+      {
+        "from": "blocked",
+        "to": "cooling",
+        "on": "fight ends, wait left"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "currency-wallet",
+        "order": "Check the wallet first, then start the journey.",
+        "note": "The price comes out of the wallet when the journey starts. If your game has several kinds of money, decide which one travel uses."
+      },
+      {
+        "with": "ability-gates",
+        "order": "Mark a place as known only when the player really stands there, after the gate is open.",
+        "note": "Otherwise fast travel becomes a way around a gate that is meant to need an ability."
+      },
+      {
+        "with": "day-night-cycle",
+        "order": "Move the clock for the length of the journey after it ends.",
+        "note": "A long journey can cost game hours. Remember that scheduled events between the two times should still fire."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i add fast travel to my game",
+      "a": "Keep a list of places the player has stood at, and let them jump to any of those for a price. Fade the screen, move the player, and give them a short wait before the next jump. Tell your AI to charge once, when the journey starts."
+    },
+    {
+      "q": "should fast travel cost anything",
+      "a": "Usually yes, a little. A base price plus a part that grows with the distance, held at a ceiling, keeps the trip worth thinking about without making far places too dear."
+    },
+    {
+      "q": "should fast travel work during a fight",
+      "a": "No. Otherwise it is a free escape from every danger. Refuse it while a fight is going on and show a short reason, so the player does not think the button is broken."
+    },
+    {
+      "q": "what do i tell my ai to add fast travel",
+      "a": "Paste this: Add fast travel. The player can jump only to places they have stood at. A journey costs 5 coins plus 0.2 per unit of distance, rounded up and never above 40, and is paid once when it starts. The screen fades for 1.2 seconds, then the player is there, with an 8 second wait before the next journey. Refuse it in a fight, during a journey and when the player is short of coins."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "fast-travel"
+}

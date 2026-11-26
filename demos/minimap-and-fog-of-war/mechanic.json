@@ -1,0 +1,303 @@
+{
+  "format": "0.1",
+  "id": "gm:minimap-and-fog-of-war",
+  "slug": "minimap-and-fog-of-war",
+  "version": "0.1.0",
+  "name": "Minimap and Fog of War",
+  "aliases": [
+    "Fog of war",
+    "Explored map",
+    "Map reveal"
+  ],
+  "category": "world",
+  "summary": "Fog of war hides the map until the player sees it. Every cell is never seen, in sight or remembered. Sight reaches a set distance and stops at walls. A remembered cell shows what it looked like when last seen, even if it has changed. The minimap is a window around the player that draws each cell by its fog.",
+  "spec": {
+    "purpose": "Exploring means not knowing. Fog keeps the world unknown until the player has been there, remembers what they found, and gives the minimap something honest to draw: only what the player knows, as they last saw it.",
+    "state": [
+      {
+        "name": "tiles",
+        "type": "rows of tiles",
+        "description": "What is really in each cell: wall, floor or closed door."
+      },
+      {
+        "name": "memory",
+        "type": "rows of tiles",
+        "description": "What the player last saw in each cell, or a blank where they never saw it. It can be out of date."
+      },
+      {
+        "name": "visible",
+        "type": "grid of yes or no",
+        "description": "Which cells are in sight right now."
+      },
+      {
+        "name": "player",
+        "type": "position",
+        "description": "The cell the player stands in. Never a wall or a closed door."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "sightRadius",
+        "unit": "cells",
+        "default": 5,
+        "min": 1,
+        "max": 12,
+        "why": "How far the player sees. Five cells shows the room they stand in and a little of the next, so a corridor still hides what is round the corner."
+      },
+      {
+        "name": "mapRadius",
+        "unit": "cells",
+        "default": 8,
+        "min": 2,
+        "max": 20,
+        "why": "How many cells the minimap shows on each side of the player. A bit more than the sight radius lets the player see what they remember around them."
+      },
+      {
+        "name": "scoutRadius",
+        "unit": "cells",
+        "default": 12,
+        "min": 0,
+        "max": 30,
+        "why": "How far a map scroll uncovers around the player. Zero turns scrolls off."
+      }
+    ],
+    "algorithm": "a cell is in sight if it is within sightRadius of the player and the line from the player to it crosses no wall or closed door\n  the cell where the line ends can itself be a wall: its face is seen\n  light does not slip through a diagonal gap between two walls\n  the line is always drawn from the same end, so A sees B exactly when B sees A\n\nafter every move or change:\n  recompute what is in sight\n  memory of every cell in sight = what is really there\n\nfog of a cell: in sight, else remembered if memory is not blank, else never seen\n\nmove(dx, dy): one step up, down, left or right; refused into a wall, a closed door or off the map\nchange(cell, tile): the world changes (a door opens); refused if it would wall in the player\nrestart: a new run, the memory is wiped and the player goes back to the start\nscroll: memory of every cell within scoutRadius = what is really there, through walls, but those cells are not put in sight\n\nminimap: the square of cells within mapRadius of the player; a cell in sight shows its real tile, a remembered one its memory, others a blank, cells beyond the edge are marked outside",
+    "invariants": [
+      {
+        "id": "fog-only-lifts",
+        "statement": "A cell that has been seen or uncovered never goes back to never seen, except when a new run starts."
+      },
+      {
+        "id": "sight-matches-memory",
+        "statement": "What the player sees right now is exactly what the memory holds for those cells."
+      },
+      {
+        "id": "no-sight-through-walls",
+        "statement": "Nothing is in sight beyond the sight radius or behind a wall or a closed door."
+      },
+      {
+        "id": "the-player-is-never-in-a-wall",
+        "statement": "The player always stands in an open cell that is in their own sight."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A map that shows the present",
+        "problem": "If the minimap draws what is really there, it shows a door that was shut behind the player as it is now, and the player learns things they did not see.",
+        "fix": "Tell your AI: draw a remembered cell from the memory, which holds what was last seen, and only update the memory for cells in sight."
+      },
+      {
+        "title": "Seeing one way only",
+        "problem": "If the line from A to B is drawn differently than from B to A, the player sees a guard that cannot see them, or the other way round.",
+        "fix": "Tell your AI: always draw the line from the same end, so sight is the same in both directions."
+      },
+      {
+        "title": "Light through a diagonal gap",
+        "problem": "A line that squeezes between two walls touching at the corners lets the player see through a solid corner.",
+        "fix": "Tell your AI: when the line steps diagonally and both cells beside the step are walls, the view is blocked."
+      },
+      {
+        "title": "A door that opens out of sight",
+        "problem": "When something changes in a cell the player is not looking at, the memory should keep the old look until they see it again. When it changes in sight, it should update at once.",
+        "fix": "Tell your AI: recompute sight after every change in the world, and write into the memory only the cells in sight."
+      },
+      {
+        "title": "Walls that look transparent",
+        "problem": "If the wall that blocks the view is not itself seen, the player stands in front of a gap in the map.",
+        "fix": "Tell your AI: the first wall on the line is part of what is seen. Only what lies behind it stays hidden."
+      },
+      {
+        "title": "A map scroll that spoils too much",
+        "problem": "A scroll that puts cells in sight lets the player see monsters through walls, and one that wipes memory clears their own notes.",
+        "fix": "Tell your AI: a scroll fills the memory only. It does not change what is in sight."
+      },
+      {
+        "title": "The edge of the world",
+        "problem": "A minimap near an edge that simply gets smaller changes size and jumps around as the player walks.",
+        "fix": "Tell your AI: always draw a square of the same size and mark cells beyond the edge as outside."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "the-player-sees-around-them-at-the-start",
+        "given": "A new game with a sight radius of 5",
+        "when": "You look at the cells around the player",
+        "then": "The nearby cells are in sight and a far corner of the map has never been seen"
+      },
+      {
+        "id": "the-sight-radius-limits-the-view",
+        "given": "An open room and a sight radius of 2",
+        "when": "You look at a cell 2 steps away and one 3 steps away in a straight line",
+        "then": "The first is in sight, the second is not"
+      },
+      {
+        "id": "a-wall-blocks-the-view-but-its-face-is-seen",
+        "given": "A wall 4 steps away with more room behind it",
+        "when": "You look at the wall and the cell right behind it",
+        "then": "The wall is in sight and the cell behind it is not"
+      },
+      {
+        "id": "a-closed-door-blocks-the-view",
+        "given": "A player next to a closed door",
+        "when": "You look at the door and the cell behind it",
+        "then": "The door is in sight and the cell behind it is not"
+      },
+      {
+        "id": "cells-left-behind-are-remembered",
+        "given": "A player who walks 3 cells away with a sight radius of 2",
+        "when": "You look at the cell they started on",
+        "then": "It is remembered, not in sight"
+      },
+      {
+        "id": "a-seen-cell-never-goes-back-to-unseen",
+        "given": "A player who walks around a room",
+        "when": "You check every cell they have seen after each step",
+        "then": "None of them has gone back to never seen"
+      },
+      {
+        "id": "sight-is-the-same-both-ways",
+        "given": "Any two cells on the map",
+        "when": "You ask whether the first sees the second and the second sees the first",
+        "then": "The two answers are the same"
+      },
+      {
+        "id": "a-remembered-cell-shows-what-was-last-seen",
+        "given": "A cell that was seen as floor and then became a door while out of sight",
+        "when": "You look at the minimap",
+        "then": "It still shows floor"
+      },
+      {
+        "id": "seeing-a-changed-cell-updates-the-memory",
+        "given": "A cell that became a door while out of sight",
+        "when": "The player walks back until it is in sight",
+        "then": "The memory shows the door"
+      },
+      {
+        "id": "a-scroll-uncovers-cells-without-putting-them-in-sight",
+        "given": "A new game and a scroll with a radius of 12",
+        "when": "The player reads it",
+        "then": "Far cells and cells behind walls are remembered, and none of them is in sight"
+      },
+      {
+        "id": "a-new-run-wipes-the-memory-and-starts-over",
+        "given": "A player who has explored and read a scroll",
+        "when": "A new run starts",
+        "then": "The player is back at the start, only the cells around them are in sight and everything else has never been seen"
+      },
+      {
+        "id": "the-minimap-follows-the-player-and-marks-the-edge-of-the-world",
+        "given": "A player in a corner of the map and a minimap radius of 2",
+        "when": "You read the minimap",
+        "then": "It is 5 by 5 with the player in the middle, and cells beyond the edge are marked outside"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "unseen",
+        "name": "Never seen",
+        "start": true
+      },
+      {
+        "id": "visible",
+        "name": "In sight"
+      },
+      {
+        "id": "remembered",
+        "name": "Remembered"
+      }
+    ],
+    "moves": [
+      {
+        "from": "unseen",
+        "to": "visible",
+        "on": "comes into sight"
+      },
+      {
+        "from": "unseen",
+        "to": "remembered",
+        "on": "a map scroll"
+      },
+      {
+        "from": "visible",
+        "to": "remembered",
+        "on": "goes out of sight"
+      },
+      {
+        "from": "visible",
+        "to": "unseen",
+        "on": "a new run starts"
+      },
+      {
+        "from": "remembered",
+        "to": "unseen",
+        "on": "a new run starts"
+      },
+      {
+        "from": "remembered",
+        "to": "visible",
+        "on": "comes back into sight"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "room-camera",
+        "order": "Decide which room the camera shows first, then lift the fog for that room as the camera arrives.",
+        "note": "A room camera shows a whole room at once. Lift the fog for the whole room when the player enters it, or the picture and the map disagree."
+      },
+      {
+        "with": "enemy-patrol-and-chase",
+        "order": "Use the same sight rule for the player's view and the guard's view.",
+        "note": "If both use one line-of-sight check, a guard sees the player exactly when the player sees the guard, which feels fair."
+      },
+      {
+        "with": "ability-gates",
+        "order": "Show a gate on the map as soon as it is seen, whether or not it can be opened yet.",
+        "note": "A remembered closed gate is a useful reminder of where to come back to once the player has the right ability."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i add fog of war and a minimap to my game",
+      "a": "Give every cell three conditions: never seen, in sight and remembered. Work out what is in sight from the player's position after every move, and copy it into a memory. Draw the minimap from the memory, not from the real world."
+    },
+    {
+      "q": "why does my minimap show things the player has not seen",
+      "a": "It is drawing the real world instead of the memory. Draw a cell in sight from the real world, a remembered cell from what was last seen there, and leave every other cell blank."
+    },
+    {
+      "q": "how do i stop the player seeing through walls",
+      "a": "Draw a line from the player to each cell in range and stop at the first wall or closed door. Show that wall, hide what is behind it, and block diagonal gaps between two walls. Always draw the line from the same end so sight works both ways."
+    },
+    {
+      "q": "what do i tell my ai to add a minimap with fog of war",
+      "a": "Paste this: Add fog of war and a minimap. The player sees 5 cells, stopped by walls and closed doors, and sees the face of the wall. Every cell is never seen, in sight or remembered, and fog never comes back. A remembered cell shows what was last seen. Draw a minimap of 8 cells each side of the player from that memory, and mark cells beyond the edge as outside."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "minimap-and-fog-of-war"
+}

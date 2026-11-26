@@ -1,0 +1,73 @@
+{
+  "slug": "health-regeneration",
+  "name": "Health Regeneration",
+  "model": {
+    "states": [
+      {
+        "id": "full",
+        "name": "Healthy",
+        "start": true
+      },
+      {
+        "id": "wait",
+        "name": "Waiting"
+      },
+      {
+        "id": "heal",
+        "name": "Healing"
+      },
+      {
+        "id": "down",
+        "name": "Down",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "full",
+        "to": "wait",
+        "on": "takes a hit"
+      },
+      {
+        "from": "full",
+        "to": "heal",
+        "on": "hit, with no wait"
+      },
+      {
+        "from": "full",
+        "to": "down",
+        "on": "knocked out"
+      },
+      {
+        "from": "wait",
+        "to": "heal",
+        "on": "wait is over"
+      },
+      {
+        "from": "wait",
+        "to": "full",
+        "on": "item restores health"
+      },
+      {
+        "from": "wait",
+        "to": "down",
+        "on": "knocked out"
+      },
+      {
+        "from": "heal",
+        "to": "wait",
+        "on": "takes a hit"
+      },
+      {
+        "from": "heal",
+        "to": "full",
+        "on": "health restored"
+      },
+      {
+        "from": "heal",
+        "to": "down",
+        "on": "knocked out"
+      }
+    ]
+  }
+}

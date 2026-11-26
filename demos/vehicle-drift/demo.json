@@ -1,0 +1,43 @@
+{
+  "slug": "vehicle-drift",
+  "name": "Vehicle Drift",
+  "model": {
+    "states": [
+      {
+        "id": "grip",
+        "name": "Gripping",
+        "start": true
+      },
+      {
+        "id": "drift",
+        "name": "Drifting"
+      },
+      {
+        "id": "regain",
+        "name": "Regaining grip"
+      }
+    ],
+    "moves": [
+      {
+        "from": "grip",
+        "to": "drift",
+        "on": "handbrake at speed"
+      },
+      {
+        "from": "drift",
+        "to": "regain",
+        "on": "let go, or too slow"
+      },
+      {
+        "from": "regain",
+        "to": "grip",
+        "on": "grip is full again"
+      },
+      {
+        "from": "regain",
+        "to": "drift",
+        "on": "handbrake again"
+      }
+    ]
+  }
+}

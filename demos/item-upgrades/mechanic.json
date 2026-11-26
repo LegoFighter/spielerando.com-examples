@@ -1,0 +1,351 @@
+{
+  "format": "0.1",
+  "id": "gm:item-upgrades",
+  "slug": "item-upgrades",
+  "version": "0.1.0",
+  "name": "Item Upgrades",
+  "aliases": [
+    "Weapon upgrades",
+    "Enhancement",
+    "Gear levels",
+    "Item tuning"
+  ],
+  "category": "inventory",
+  "summary": "Item upgrades let an item climb from level to level by paying materials. Each level costs more than the last. A try can fail and still costs its price, but a failure never lowers the level, and each miss in a row raises the chance of the next try until it cannot miss. The shown price is the price charged.",
+  "spec": {
+    "purpose": "Upgrades give the player something to save for and a reason to love one item, while a rising price and a limited top level keep the climb meaningful.",
+    "state": [
+      {
+        "name": "level",
+        "type": "number",
+        "description": "The item's level, from 0 up to the highest level."
+      },
+      {
+        "name": "materials",
+        "type": "number",
+        "description": "What the player has to spend, as a whole number."
+      },
+      {
+        "name": "streak",
+        "type": "number",
+        "description": "How many tries in a row have failed since the last success."
+      },
+      {
+        "name": "power",
+        "type": "number",
+        "description": "How strong the item is at its level."
+      },
+      {
+        "name": "maxed",
+        "type": "boolean",
+        "description": "The item is at its highest level and cannot be upgraded further."
+      },
+      {
+        "name": "outcome",
+        "type": "string",
+        "description": "What the last action did: the item went up, the try failed, the action was refused, or it was ignored."
+      },
+      {
+        "name": "spent",
+        "type": "number",
+        "description": "What the last try took from the materials, or zero if nothing was taken."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "maxLevel",
+        "unit": "levels",
+        "default": 5,
+        "min": 1,
+        "max": 20,
+        "why": "How high an item can go. A low top level keeps each step important, and a high one makes the climb a long goal."
+      },
+      {
+        "name": "baseCost",
+        "unit": "materials",
+        "default": 40,
+        "min": 1,
+        "max": 10000,
+        "why": "What the first upgrade costs. It should be a bit more than a player collects in a short time, so the first step is soon but not instant."
+      },
+      {
+        "name": "costGrowth",
+        "unit": "factor",
+        "default": 1.6,
+        "min": 1,
+        "max": 3,
+        "why": "How much each level costs compared with the level before. It is never below 1, because a falling price would reward waiting, and 1.6 makes the last step several times dearer than the first."
+      },
+      {
+        "name": "successChance",
+        "unit": "share",
+        "default": 0.75,
+        "min": 0.05,
+        "max": 1,
+        "why": "The chance that a first try works. It is never zero, so an upgrade can always succeed. At 0.75, one try in four fails, which gives a small thrill without making the player feel robbed."
+      },
+      {
+        "name": "pityBonus",
+        "unit": "share",
+        "default": 0.1,
+        "min": 0,
+        "max": 1,
+        "why": "What each failure in a row adds to the next chance. At 0.1 and 0.75, three misses guarantee the next try, so bad luck always ends. Zero turns the help off."
+      },
+      {
+        "name": "powerPerLevel",
+        "unit": "units",
+        "default": 4,
+        "min": 0,
+        "max": 100,
+        "why": "How much power each level adds, so every level is felt."
+      }
+    ],
+    "algorithm": "costFor(level) = round(baseCost * costGrowth ^ level)\nchanceAt(streak) = min(1, successChance + pityBonus * streak)\n\nupgrade(roll), roll from 0 up to but not including 1:\n  if roll is not in that range: ignore\n  if the item is at maxLevel: refuse, nothing is charged\n  if materials < costFor(level): refuse, streak stays\n  materials = materials - costFor(level)\n  if roll < chanceAt(streak): level + 1, streak = 0\n  else: level stays, streak + 1\n\nearn(amount): if amount is a whole number above zero, materials + amount\n\npower = level * powerPerLevel",
+    "invariants": [
+      {
+        "id": "level-climbs-one-at-a-time",
+        "statement": "The level never goes down, goes up by one at most, and never passes the highest level."
+      },
+      {
+        "id": "failure-keeps-the-level",
+        "statement": "A failed try costs its price but leaves the level where it was."
+      },
+      {
+        "id": "price-shown-is-price-charged",
+        "statement": "A try that goes ahead takes exactly the price the game shows for that level, no more and no less."
+      },
+      {
+        "id": "refused-takes-nothing",
+        "statement": "A refused or ignored action takes no materials and leaves the streak alone."
+      },
+      {
+        "id": "materials-whole-and-never-negative",
+        "statement": "Materials are always a whole number and never below zero."
+      },
+      {
+        "id": "prices-never-fall",
+        "statement": "A higher level never costs less than a lower one, and the chance never goes above 1."
+      },
+      {
+        "id": "bad-luck-always-ends",
+        "statement": "Whenever the help for misses is on, a run of failures ends in a success after a limited number of tries."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Failing wipes out the effort",
+        "problem": "A failed try costs the materials and also drops the level or destroys the item. The player feels punished for a dice roll and stops trying.",
+        "fix": "Tell your AI: a failure costs the price and nothing else, and the level stays. If you want a harsher game, add the penalty on purpose and warn the player before they try."
+      },
+      {
+        "title": "Bad luck never ends",
+        "problem": "Each try has the same chance, so some players fail ten times in a row and quit while others succeed at once. The game feels unfair.",
+        "fix": "Tell your AI: raise the chance with each miss in a row until it reaches one, and reset it on a success."
+      },
+      {
+        "title": "The price on the screen is not the price charged",
+        "problem": "The screen works out the price one way and the code another, perhaps with different rounding. The player sees 102 and pays 103.",
+        "fix": "Tell your AI: use one function for the price, and call it from both the screen and the upgrade itself."
+      },
+      {
+        "title": "A top-level item still takes the price",
+        "problem": "The code takes the materials first and then notices the item is at its highest level. The player pays for nothing.",
+        "fix": "Tell your AI: check for the highest level before any materials are taken."
+      },
+      {
+        "title": "A refused try counts as a miss",
+        "problem": "The player lacks materials, the try is refused, and the game still adds one to the run of misses. The chance creeps up with nothing tried.",
+        "fix": "Tell your AI: count a miss only when the price was paid and the try failed."
+      },
+      {
+        "title": "A roll right at the edge",
+        "problem": "Success is checked with \"the roll is at most the chance\". A chance of zero then still succeeds on a roll of exactly zero, and a chance of one needs care at the top end.",
+        "fix": "Tell your AI: the roll runs from 0 up to but not including 1, and the try succeeds only when the roll is below the chance."
+      },
+      {
+        "title": "Reloading to retry",
+        "problem": "The roll is made when the player presses the button. If the player saves before and reloads after a failure, they get a new roll and can retry for free.",
+        "fix": "Tell your AI: save the random seed with the game, so a reload brings back the same result."
+      },
+      {
+        "title": "A price that falls or overflows",
+        "problem": "A growth factor below 1 makes upper levels cheaper than lower ones, so players wait. A growth factor that is too high makes the last price larger than anything a player can ever collect.",
+        "fix": "Tell your AI: keep the factor at 1 or more, and check the top price against how much a player really earns."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "upgrading-pays-the-cost-and-raises-the-level",
+        "given": "A new item at level 0 and 100 materials",
+        "when": "you upgrade it and the roll is a success",
+        "then": "the item is level 1, you have 60 materials left, 40 were spent and the power is 4"
+      },
+      {
+        "id": "the-cost-rises-with-each-level",
+        "given": "The starting values",
+        "when": "you look at the price of each level from 0 to 4",
+        "then": "the prices are 40, 64, 102, 164 and 262"
+      },
+      {
+        "id": "the-price-shown-is-the-price-charged",
+        "given": "An item at any level and enough materials",
+        "when": "you upgrade it",
+        "then": "the materials taken equal the price the game shows for that level"
+      },
+      {
+        "id": "a-failed-try-still-costs-and-keeps-the-level",
+        "given": "An item at level 2 and 500 materials",
+        "when": "you upgrade it and the roll is a failure",
+        "then": "the item stays at level 2, 102 materials are taken, and the game counts one miss in a row"
+      },
+      {
+        "id": "the-roll-must-be-below-the-chance",
+        "given": "A first try with a chance of 0.75",
+        "when": "the roll is exactly 0.75, and then 0.7499",
+        "then": "the first fails and the second succeeds"
+      },
+      {
+        "id": "every-miss-raises-the-chance",
+        "given": "A chance of 0.75 and a help of 0.1 for each miss",
+        "when": "you look at the chance after 0, 1, 2, 3 and 4 misses",
+        "then": "it is 0.75, 0.85, 0.95, 1 and 1"
+      },
+      {
+        "id": "a-run-of-misses-ends-in-a-success",
+        "given": "The worst possible roll on every try",
+        "when": "you keep trying",
+        "then": "three tries fail and the fourth succeeds, and the run of misses starts again at zero"
+      },
+      {
+        "id": "short-on-materials-is-refused-and-the-streak-stays",
+        "given": "An item that costs 40 to upgrade, two misses in a row, and 39 materials",
+        "when": "you try to upgrade it",
+        "then": "it is refused, nothing is taken and the run of misses stays at two. With 40 it goes ahead"
+      },
+      {
+        "id": "a-maxed-item-charges-nothing",
+        "given": "An item at its highest level",
+        "when": "you try to upgrade it",
+        "then": "it is refused and no materials are taken"
+      },
+      {
+        "id": "a-roll-outside-zero-to-one-is-ignored",
+        "given": "An item and a run of one miss",
+        "when": "the roll is below zero, 1 or more, or not a number",
+        "then": "nothing happens, no materials are taken and the run of misses stays"
+      },
+      {
+        "id": "earning-adds-whole-materials-only",
+        "given": "A player with no materials",
+        "when": "you add 30, and then try to add 0, minus 5, two and a half, or a number that is not a number",
+        "then": "the player has 30 and the other tries change nothing"
+      },
+      {
+        "id": "a-chance-of-one-cannot-miss",
+        "given": "A first-try chance of 1",
+        "when": "the roll is the highest value there is below 1",
+        "then": "the try succeeds"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "base",
+        "name": "Base level",
+        "start": true
+      },
+      {
+        "id": "upgraded",
+        "name": "Upgraded"
+      },
+      {
+        "id": "maxed",
+        "name": "Highest level",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "base",
+        "to": "upgraded",
+        "on": "first upgrade works"
+      },
+      {
+        "from": "base",
+        "to": "maxed",
+        "on": "one-level item upgraded"
+      },
+      {
+        "from": "upgraded",
+        "to": "maxed",
+        "on": "top level reached"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "item-durability",
+        "order": "Decide whether an upgrade restores durability, and tell the player before they pay.",
+        "note": "A free full repair hidden in an upgrade makes players upgrade only to repair."
+      },
+      {
+        "with": "crafting-system",
+        "order": "Collect the materials by crafting or loot first, then spend them in one upgrade step.",
+        "note": "Take the materials only in the same step that raises the level or fails the try."
+      },
+      {
+        "with": "currency-wallet",
+        "order": "If the price is in coins, let the wallet check and take the coins, then run the upgrade.",
+        "note": "A price paid in two places can be taken twice or not at all."
+      },
+      {
+        "with": "skill-tree",
+        "order": "Keep item levels and character skills apart, and show both strengths on the same screen.",
+        "note": "Two levelling systems at once make it hard to tell what made the player strong."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how should upgrade costs grow",
+      "a": "Make each level cost around one and a half times the one before. A flat price makes upgrades feel pointless, and a steep one makes the top levels a wall. Check the top price against how much a player really collects."
+    },
+    {
+      "q": "what do i tell my ai to add item upgrades",
+      "a": "Paste this: Add item upgrades. Each level costs 1.6 times the one before, starting at 40. A try works with a chance of 75 percent, and each miss in a row adds 10 percent. A failed try costs its price but never lowers the level. Use one function for the price and call it from the screen and the upgrade."
+    },
+    {
+      "q": "should a failed upgrade destroy the item",
+      "a": "It is a harsh choice that many players resent. If you want the risk, tell the player before they try, and offer a way to protect the item. Keeping the level on a failure is the gentler start."
+    },
+    {
+      "q": "why add a bonus after failed upgrades",
+      "a": "Pure chance gives some players long runs of bad luck, and they quit. A rising chance after each miss keeps the average the same and makes sure the bad luck always ends."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "item-upgrades"
+}

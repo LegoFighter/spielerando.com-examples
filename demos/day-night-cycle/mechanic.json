@@ -1,0 +1,457 @@
+{
+  "format": "0.1",
+  "id": "gm:day-night-cycle",
+  "slug": "day-night-cycle",
+  "version": "0.1.0",
+  "name": "Day-Night Cycle",
+  "aliases": [
+    "Time of day",
+    "World clock",
+    "Day and night"
+  ],
+  "category": "world",
+  "summary": "A day-night cycle is one clock for the whole world. Real seconds turn into hours, and the hour decides how bright it is and whether it is night, dawn, day or dusk. Scheduled events fire once each time the clock passes their hour, even in a big step or during sleep. The player can pause and sleep until sunrise.",
+  "spec": {
+    "purpose": "A world that changes with the hour feels alive: shops open and close, danger comes with the dark, and the player plans around the time. One clock drives all of it, so light, events and sleep can never disagree.",
+    "state": [
+      {
+        "name": "time",
+        "type": "number",
+        "description": "The hour of the day, from 0 up to but not including 24."
+      },
+      {
+        "name": "day",
+        "type": "number",
+        "description": "How many midnights have passed since the start."
+      },
+      {
+        "name": "paused",
+        "type": "boolean",
+        "description": "The clock is stopped, for example while a menu is open."
+      },
+      {
+        "name": "phase",
+        "type": "night, dawn, day or dusk",
+        "description": "Which part of the day it is. Worked out from the hour, never counted separately."
+      },
+      {
+        "name": "light",
+        "type": "number",
+        "description": "How bright it is, from 0 (darkest) to 1 (full daylight). Also worked out from the hour."
+      },
+      {
+        "name": "schedule",
+        "type": "list of events",
+        "description": "Things that happen at an hour of the day, such as a market opening or lamps lighting."
+      },
+      {
+        "name": "fired",
+        "type": "list of event names",
+        "description": "The events the last action set off, in the order the clock passed them."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "dayLength",
+        "unit": "seconds",
+        "default": 600,
+        "min": 60,
+        "max": 3600,
+        "why": "Real time for a whole day. Ten minutes is long enough to get things done in daylight and short enough that the player sees dusk fall in one sitting."
+      },
+      {
+        "name": "sunrise",
+        "unit": "hour",
+        "default": 6,
+        "min": 3,
+        "max": 9,
+        "why": "The hour dawn starts. Before it, and after sunset, it is night."
+      },
+      {
+        "name": "sunset",
+        "unit": "hour",
+        "default": 20,
+        "min": 15,
+        "max": 22,
+        "why": "The hour night starts. A long summer evening or a short winter one is just a different number here."
+      },
+      {
+        "name": "twilight",
+        "unit": "hours",
+        "default": 1.5,
+        "min": 0.25,
+        "max": 4,
+        "why": "How long dawn and dusk each last. Long enough for the light to fade in slowly, short enough that most of the day is plain daylight."
+      }
+    ],
+    "algorithm": "hours per second = 24 / dayLength\n\ntick(dt):\n  if paused: ignore\n  move = min(dt * hours per second, 24)      # a stall never skips more than a day\n  total = time + move\n  every event passed on the way fires once per pass:\n    it fires when its hour is after the old time and at or before total (also on the next day)\n  time = total - 24 * (days passed), day += days passed\n\nsleep():\n  only at night and only while not paused, else refused\n  total = sunrise (or sunrise + 24 when it is before midnight)\n  move the clock there exactly like a tick, so events and the day count follow\n\npause() / resume(): switch paused\n\nafter every move:\n  phase = night before sunrise and from sunset on\n          dawn for the first twilight hours after sunrise\n          dusk for the last twilight hours before sunset\n          day in between\n  light = 0 at night, 1 by day, eased in between (smoothstep)\n  twilight is cut to half the daylight hours if the day is too short for both",
+    "invariants": [
+      {
+        "id": "the-hour-stays-inside-the-day",
+        "statement": "The hour is never below 0 and never reaches 24, and the light is always between 0 and 1."
+      },
+      {
+        "id": "light-and-phase-follow-the-hour",
+        "statement": "How bright it is and which part of the day it is always match the hour on the clock."
+      },
+      {
+        "id": "the-clock-never-runs-backwards",
+        "statement": "The clock only moves forward, by at most one day per step, and not at all while paused."
+      },
+      {
+        "id": "every-event-fires-as-often-as-it-is-passed",
+        "statement": "An event fires exactly once each time the clock passes its hour, whether by a small step, a big one or sleep."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Events skipped by a big step",
+        "problem": "If an event only fires when the clock shows exactly its hour, a lag spike or a night's sleep jumps over it and the market never opens.",
+        "fix": "Tell your AI: fire an event when the clock passes its hour, looking at where it was and where it is now, and let sleep move the clock the same way a tick does."
+      },
+      {
+        "title": "Counting the day at the wrong moment",
+        "problem": "Counting a new day at sunrise makes sleeping before midnight and after midnight count differently, and a player can gain or lose a day.",
+        "fix": "Tell your AI: count a day at midnight only, and have sleep count it like any other pass of midnight."
+      },
+      {
+        "title": "Dawn and dusk longer than the day",
+        "problem": "A short day with long twilights makes dawn and dusk overlap, and the light jumps or goes below zero.",
+        "fix": "Tell your AI: cut the twilight to half of the daylight hours when the day is too short for both."
+      },
+      {
+        "title": "A long stall",
+        "problem": "After a loading screen or a window put in the background, the next step can be minutes long and carry the clock through whole days.",
+        "fix": "Tell your AI: limit one step to a day, so a stall moves the clock by at most 24 hours and the game carries on from there."
+      },
+      {
+        "title": "The clock runs behind a menu",
+        "problem": "If the clock keeps going while a menu is open, the player comes back to a different time of day, or a night they did not choose.",
+        "fix": "Tell your AI: pause the clock while a menu is open, and ignore sleep while it is paused."
+      },
+      {
+        "title": "Landing exactly on an hour",
+        "problem": "An event on the starting hour fires at once, or never, and one that the clock lands on exactly can be counted twice.",
+        "fix": "Tell your AI: an event fires when its hour is after the old time and at or before the new one. That covers landing on it exactly, and an event at the starting hour waits until tomorrow."
+      },
+      {
+        "title": "Light that jumps",
+        "problem": "Switching the light at the edge of dawn or dusk makes the screen blink from dark to bright.",
+        "fix": "Tell your AI: ease the light across the whole twilight instead of switching it."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "the-clock-follows-real-time",
+        "given": "A day lasts 600 seconds and it is 8 o'clock",
+        "when": "25 seconds pass",
+        "then": "It is 9 o'clock"
+      },
+      {
+        "id": "midnight-wraps-the-clock-and-counts-a-day",
+        "given": "It is half past 11 at night",
+        "when": "One hour passes",
+        "then": "It is half past midnight and the day count is one higher"
+      },
+      {
+        "id": "the-parts-of-the-day-follow-the-hour",
+        "given": "Sunrise at 6, sunset at 20 and 1.5 hours of twilight",
+        "when": "You look at 3, 6, 7.5, 18.5 and 20 o'clock",
+        "then": "They are night, dawn, day, dusk and night"
+      },
+      {
+        "id": "light-is-dark-at-night-and-full-at-noon",
+        "given": "The default day",
+        "when": "You look at 2 in the morning, noon and 9 in the evening",
+        "then": "The light is 0, 1 and 0"
+      },
+      {
+        "id": "light-rises-smoothly-through-dawn",
+        "given": "The default day",
+        "when": "You follow the light from 6 to 7.5 o'clock",
+        "then": "It rises without jumps and is exactly half at 6:45"
+      },
+      {
+        "id": "an-event-fires-once-when-the-clock-passes-its-hour",
+        "given": "A market that opens at 8 and the clock at 7:30",
+        "when": "The clock moves past 8, then on",
+        "then": "The market opens exactly once"
+      },
+      {
+        "id": "a-big-step-fires-every-event-it-passes-in-order",
+        "given": "Events at 8, 19:30 and midnight, and the clock at 7",
+        "when": "One step moves the clock 18 hours",
+        "then": "All three fire, in the order the clock passed them"
+      },
+      {
+        "id": "pausing-stops-the-clock-and-the-events",
+        "given": "A paused clock at 7:54, just before an event at 8",
+        "when": "Five hours of real time go by, then the clock resumes",
+        "then": "The time stays 7:54 and the event fires only after the clock runs again"
+      },
+      {
+        "id": "sleeping-at-night-jumps-to-sunrise-and-counts-the-midnight",
+        "given": "It is 10 at night",
+        "when": "The player sleeps",
+        "then": "It is 6 in the morning, the day count is one higher and the midnight event has fired"
+      },
+      {
+        "id": "sleeping-after-midnight-does-not-count-another-day",
+        "given": "It is 3 in the morning",
+        "when": "The player sleeps",
+        "then": "It is 6 in the morning and the day count is the same"
+      },
+      {
+        "id": "sleeping-by-day-is-refused",
+        "given": "It is noon",
+        "when": "The player tries to sleep",
+        "then": "Nothing changes"
+      },
+      {
+        "id": "day-length-sets-the-speed",
+        "given": "A day of 60 seconds, and another of 3600 seconds",
+        "when": "2.5 seconds pass in the first and 150 in the second",
+        "then": "The clock moves one hour in both"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "day",
+        "name": "Day",
+        "start": true
+      },
+      {
+        "id": "dusk",
+        "name": "Dusk"
+      },
+      {
+        "id": "night",
+        "name": "Night"
+      },
+      {
+        "id": "dawn",
+        "name": "Dawn"
+      }
+    ],
+    "moves": [
+      {
+        "from": "day",
+        "to": "dusk",
+        "on": "the sun goes down"
+      },
+      {
+        "from": "dusk",
+        "to": "night",
+        "on": "sunset"
+      },
+      {
+        "from": "night",
+        "to": "dawn",
+        "on": "sunrise or sleep"
+      },
+      {
+        "from": "dawn",
+        "to": "day",
+        "on": "the light is full"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "hunger-and-thirst",
+        "order": "Let the clock move first, then drain the meters by the same amount of time.",
+        "note": "Sleeping through the night should cost food and drink for the hours that passed, or the player sleeps to dodge hunger."
+      },
+      {
+        "with": "enemy-patrol-and-chase",
+        "order": "Read the part of the day first, then pick how far guards see and how many patrol.",
+        "note": "Nights are the easy place to hide danger. Change the guards' sight with the light value, not with a hard switch at sunset."
+      },
+      {
+        "with": "daily-rewards",
+        "order": "Decide whether a day for rewards is the game's midnight or the player's real calendar day.",
+        "note": "Mixing the two lets a player collect twice in a row by sleeping, or lose a reward to a long night."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 1979,
+      "work": "The Count (Scott Adams, Adventure International)",
+      "note": "A text adventure set over three days in which the player must survive the nights. Its designer wanted a day and night cycle so the story could span several days, per Wikipedia citing a 2018 Retro Gamer article.",
+      "sources": [
+        {
+          "title": "The Count (video game) (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/The_Count_(video_game)",
+          "accessed": "2026-11-26"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 1979,
+        "work": "The Count (Scott Adams, Adventure International)",
+        "note": "A text adventure set over three days in which the player must survive the nights. Its designer wanted a day and night cycle so the story could span several days, per Wikipedia citing a 2018 Retro Gamer article.",
+        "sources": [
+          {
+            "title": "The Count (video game) (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/The_Count_(video_game)",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1983,
+        "work": "Enduro (Atari 2600)",
+        "note": "Released in May 1983, a racing game whose screen turns from day to night; at night the player sees only the taillights of the cars ahead, per Wikipedia citing the instruction booklet.",
+        "sources": [
+          {
+            "title": "Enduro (video game) (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Enduro_(video_game)",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1987,
+        "work": "Castlevania II: Simon's Quest (Konami)",
+        "note": "Released in Japan on 28 August 1987. Time cycles between day and night: at night enemies are stronger and villagers and merchants are replaced by zombies, per Wikipedia citing the instruction manual.",
+        "sources": [
+          {
+            "title": "Castlevania II: Simon's Quest (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Castlevania_II:_Simon%27s_Quest",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1988,
+        "work": "Dragon Quest III",
+        "note": "Released in Japan on 10 February 1988, with items, characters and quests available only at certain times. Wikipedia says it introduced the day/night cycle, citing Gamasutra and GameSpot, which the earlier events here contradict as a general claim.",
+        "sources": [
+          {
+            "title": "Dragon Quest III (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Dragon_Quest_III",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1999,
+        "work": "Pokémon Gold and Silver",
+        "note": "Released in Japan on 21 November 1999. A real-time clock keeps the current time and day of the week, and which creatures appear depends on it.",
+        "sources": [
+          {
+            "title": "Pokémon Gold and Silver (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Pok%C3%A9mon_Gold_and_Silver",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1999,
+        "work": "Shenmue",
+        "note": "Released in Japan on 29 December 1999. Shops open and close, buses run to timetables and people keep routines by the in-game clock, and weather and the day-night cycle were generated from weather records of Yokosuka in 1986.",
+        "sources": [
+          {
+            "title": "Shenmue (video game) (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Shenmue_(video_game)",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2000,
+        "work": "The Legend of Zelda: Majora's Mask (Nintendo)",
+        "note": "Released in Japan on 27 April 2000. The days become a 72-hour loop the player repeats, with characters on a predictable schedule. In Iwata Asks, Eiji Aonuma says the span was one week at first, and that three days felt right because going back to day one of a whole week was too much.",
+        "sources": [
+          {
+            "title": "The Legend of Zelda: Majora's Mask (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/The_Legend_of_Zelda:_Majora%27s_Mask",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Iwata Asks: The Legend of Zelda: Majora's Mask 3D, 1: Make it in a Year (Nintendo)",
+            "url": "https://www.nintendo.com/en-gb/Iwata-Asks/Iwata-Asks-The-Legend-of-Zelda-Majora-s-Mask-3D/The-Legend-of-Zelda-Majora-s-Mask-3D/1-Make-it-in-a-Year/1-Make-it-in-a-Year-959667.html",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2001,
+        "work": "Animal Crossing (Dōbutsu no Mori, Nintendo)",
+        "note": "Released in Japan on 14 April 2001. The game keeps real days, weeks, months and years with holidays on their dates, and in Japan it moved to a Nintendo 64 cartridge with its own real-time clock.",
+        "sources": [
+          {
+            "title": "Animal Crossing (video game) (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Animal_Crossing_(video_game)",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2003,
+        "work": "Boktai: The Sun Is in Your Hand (Game Boy Advance)",
+        "note": "A sensor in the cartridge measures real daylight, and the player enters the time and time zone so the daylight in the game matches theirs.",
+        "sources": [
+          {
+            "title": "The Kojima Game That Made You Play In The Sun (Luke Plunkett, Kotaku, 2017-06-21)",
+            "url": "https://kotaku.com/the-kojima-game-that-made-you-play-in-the-sun-1796303870",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2015,
+        "work": "Dying Light",
+        "note": "Released on 27 January 2015. At night the infected become much more dangerous, Volatiles appear only at night, and exploring at night earns more experience; the team's aim was two games in one box.",
+        "sources": [
+          {
+            "title": "Dying Light (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Dying_Light",
+            "accessed": "2026-11-26"
+          }
+        ]
+      }
+    ],
+    "notes": "Researched for the origins page on the day-night cycle. No source settles which game had the earliest one, and the answer depends on the definition: days and nights as a story structure (The Count, 1979, resting on the designer's stated intent in a 2018 retrospective), a visible change (Enduro, 1983, resting on its booklet), a change of rules by the hour (Castlevania II, 1987, resting on its manual; Dragon Quest III, 1988), a clock that runs on its own (no source settles which game did this earliest), or the player's own date and hour (Pokémon Gold and Silver, 1999, the earliest such case found here, which is a limit of the search and not a claim). Panorama Toh (Nihon Falcom, late 1983) is described with a day-night cycle in Giant Bomb's community database, which could not be opened again for this entry, so it is left out of the timeline. The early 1980s are thinly documented."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i add a day and night cycle to my game",
+      "a": "Keep one clock in hours and work out the light and the part of the day from it, never separately. Ten real minutes per day is a good start. Ease the light across dawn and dusk instead of switching it."
+    },
+    {
+      "q": "how do i make events happen at a certain time of day",
+      "a": "Fire an event when the clock passes its hour, comparing the old time with the new one, not when the clock shows exactly that hour. Then a lag spike or a night's sleep cannot skip it. Tell your AI to fire it once per pass."
+    },
+    {
+      "q": "what happens to events when the player sleeps",
+      "a": "They should still happen. Sleeping is just a big step of the clock, so move the clock the normal way and let everything scheduled in between fire in order. Count the day at midnight so sleep before or after midnight gives the same result."
+    },
+    {
+      "q": "what do i tell my ai to add a day and night cycle",
+      "a": "Paste this: Add a day-night cycle. One clock in hours, 600 real seconds per day, sunrise at 6 and sunset at 20 with 1.5 hours of dawn and dusk. Work out light and the part of the day from the hour. Fire scheduled events when the clock passes their hour, even in a big step. Count a day at midnight, pause the clock in menus, and let the player sleep only at night, jumping to sunrise."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "day-night-cycle"
+}

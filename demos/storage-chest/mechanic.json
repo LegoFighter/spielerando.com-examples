@@ -1,0 +1,329 @@
+{
+  "format": "0.1",
+  "id": "gm:storage-chest",
+  "slug": "storage-chest",
+  "version": "0.1.0",
+  "name": "Storage Chest",
+  "aliases": [
+    "Stash",
+    "Item box",
+    "Treasure chest",
+    "Bank"
+  ],
+  "category": "inventory",
+  "summary": "A storage chest is a second place for items, next to the bag. It can be locked, closed or open, and items cross between bag and chest only while it is open. Each move takes from one side and gives to the other, so nothing is copied or lost, and the chest keeps its contents when the player walks away.",
+  "spec": {
+    "purpose": "A chest gives the player a safe place for things they cannot carry, so the bag can stay small and still feel fair, and so a trip back to the same spot has a reason.",
+    "state": [
+      {
+        "name": "status",
+        "type": "string",
+        "description": "Whether the chest is locked, closed or open."
+      },
+      {
+        "name": "bag",
+        "type": "Record<string, number>",
+        "description": "How many of each item the player carries."
+      },
+      {
+        "name": "chest",
+        "type": "Record<string, number>",
+        "description": "How many of each item is in the chest."
+      },
+      {
+        "name": "full",
+        "type": "boolean",
+        "description": "The chest holds as many items as it can."
+      },
+      {
+        "name": "outcome",
+        "type": "string",
+        "description": "What the last action did: it went through, it was refused, or the amount was no use and it was ignored."
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "description": "Why the last action was refused, such as no key, a locked or closed chest, too few items, or no room."
+      },
+      {
+        "name": "moved",
+        "type": "number",
+        "description": "How many items the last move carried across."
+      },
+      {
+        "name": "left",
+        "type": "number",
+        "description": "How many items of the last move did not fit and stayed where they were."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "chestLimit",
+        "unit": "items",
+        "default": 30,
+        "min": 1,
+        "max": 500,
+        "why": "How many items the chest holds in all. It starts larger than the bag, so the chest feels like extra room and the player has a reason to come back."
+      },
+      {
+        "name": "bagLimit",
+        "unit": "items",
+        "default": 20,
+        "min": 1,
+        "max": 200,
+        "why": "How many items the bag holds in all. A small bag is what gives the chest its point."
+      }
+    ],
+    "algorithm": "unlock(hasKey): if locked and hasKey: closed. If locked and not hasKey: refuse.\nlock(hasKey): if closed and hasKey: locked. If closed and not hasKey: refuse.\nopen: if locked: refuse. If closed: open.\nclose: if open: closed.\n\ndeposit(item, n) or withdraw(item, n), from side A to side B:\n  if n is not a whole number above zero: ignore\n  if the chest is not open: refuse\n  if A holds fewer than n: refuse\n  room = limit of B - items in B\n  if room is zero: refuse\n  moved = min(n, room)\n  A loses moved, B gains moved in the same step\n  left = n - moved\n\nfull = items in chest >= chestLimit",
+    "invariants": [
+      {
+        "id": "items-are-conserved",
+        "statement": "Bag and chest together always hold the same number of each item. Moving never creates or destroys one."
+      },
+      {
+        "id": "shut-chest-never-changes",
+        "statement": "While the chest is locked or closed, nothing goes in and nothing comes out."
+      },
+      {
+        "id": "neither-side-over-limit",
+        "statement": "Neither the bag nor the chest ever holds more items than its limit."
+      },
+      {
+        "id": "lock-needs-the-key",
+        "statement": "A chest only leaves the locked state through an unlock with the key, and only locks again with the key."
+      },
+      {
+        "id": "refused-moves-nothing",
+        "statement": "A refused or ignored action moves nothing, and a move that works reports exactly how many went across and how many stayed."
+      },
+      {
+        "id": "full-matches-contents",
+        "statement": "The chest counts as full exactly when it holds as many items as its limit allows."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "An item is in both places or in neither",
+        "problem": "The game adds the item to the chest first and removes it from the bag second. If something goes wrong in between, such as closing the screen, the item is now in both places. Do it the other way round and the item is in neither.",
+        "fix": "Tell your AI: make every move one single step that changes both sides together, so no half-done move can ever be seen or saved."
+      },
+      {
+        "title": "The chest empties when the player leaves",
+        "problem": "The chest's contents live in the screen that shows it. When the player walks away or the screen closes, the contents are thrown away with it.",
+        "fix": "Tell your AI: keep what is inside the chest as part of the game itself, not part of the screen, and save it with everything else."
+      },
+      {
+        "title": "Taking everything fails because one item does not fit",
+        "problem": "The player wants to move a big stack and only part of it fits. The game refuses the whole move and says nothing, so the player thinks the chest is broken.",
+        "fix": "Tell your AI: move what fits, report how many were left behind, and refuse only when not even one fits."
+      },
+      {
+        "title": "A closed chest still takes and gives",
+        "problem": "A quick double click or a button that was still on screen moves an item into a chest that has just closed. Or into a locked chest the player never opened.",
+        "fix": "Tell your AI: check that the chest is open at the start of every move, not only when the screen was drawn."
+      },
+      {
+        "title": "An empty entry is left behind",
+        "problem": "Moving out the last of an item leaves an entry of zero. The list shows a ghost item and the next check for \"does the chest hold this?\" gives the wrong answer.",
+        "fix": "Tell your AI: when the last one leaves, remove the entry completely."
+      },
+      {
+        "title": "The chest has no limit",
+        "problem": "An endless chest makes the bag limit pointless, because the player walks to the chest and back with no cost. The game also has to show an endless list.",
+        "fix": "Tell your AI: give the chest a limit as well, and tell the player when it is full."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "unlocking-needs-the-key",
+        "given": "A locked chest",
+        "when": "you try to unlock it without the key, then with it",
+        "then": "the first try is refused and the chest stays locked, and the second leaves it closed but not open"
+      },
+      {
+        "id": "a-locked-chest-cannot-be-opened",
+        "given": "A locked chest and a bag with 6 gems",
+        "when": "you try to open it and put 2 gems in",
+        "then": "nothing happens, the chest is empty and you still have 6 gems"
+      },
+      {
+        "id": "depositing-moves-items-into-the-chest",
+        "given": "An open chest and a bag with 6 gems and 4 ropes",
+        "when": "you put 2 gems in",
+        "then": "the bag holds 4 gems and 4 ropes, the chest holds 2 gems, and the game reports 2 moved and none left behind"
+      },
+      {
+        "id": "withdrawing-moves-items-into-the-bag",
+        "given": "An open chest with 5 gems and a bag with 1 rope",
+        "when": "you take 3 gems out",
+        "then": "the bag holds 1 rope and 3 gems, and the chest holds 2 gems"
+      },
+      {
+        "id": "a-closed-chest-takes-and-gives-nothing",
+        "given": "A closed chest with 2 ropes in it, and 4 gems in your bag",
+        "when": "you try to put a gem in or take a rope out",
+        "then": "both are refused and nothing changes"
+      },
+      {
+        "id": "contents-survive-closing-and-opening",
+        "given": "An open chest and a bag with 4 gems",
+        "when": "you put 3 gems in, close it, lock it, unlock it and open it again",
+        "then": "the 3 gems are still in the chest and 1 gem is in the bag"
+      },
+      {
+        "id": "a-full-chest-takes-what-fits-and-reports-the-rest",
+        "given": "A chest that holds 5 items, with 2 ropes already in it, and 8 gems in your bag",
+        "when": "you try to put all 8 gems in",
+        "then": "3 gems go in, 5 stay in the bag, the game reports 5 left behind, the chest counts as full, and putting in one more is refused"
+      },
+      {
+        "id": "a-full-bag-takes-what-fits-from-the-chest",
+        "given": "A bag that holds 4 items, with 3 ropes in it, and a chest with 6 gems",
+        "when": "you try to take all 6 gems",
+        "then": "1 gem moves, 5 stay in the chest, and the game reports 5 left behind"
+      },
+      {
+        "id": "moving-more-than-you-have-is-refused",
+        "given": "An open chest with 1 rope and a bag with 2 gems",
+        "when": "you try to put 3 gems in or take 2 ropes out",
+        "then": "both are refused and nothing changes"
+      },
+      {
+        "id": "a-bad-amount-is-ignored",
+        "given": "An open chest with 1 rope and a bag with 2 gems",
+        "when": "you try to move 0, minus 2, half an item or a number that is not a number",
+        "then": "nothing happens"
+      },
+      {
+        "id": "an-item-with-a-strange-name-is-just-an-item",
+        "given": "An open chest and a bag holding two items called constructor",
+        "when": "you put one in, and you try to put in an item called toString that you do not hold",
+        "then": "the first goes in like any other, and the second is refused as not held"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "locked",
+        "name": "Locked",
+        "start": true
+      },
+      {
+        "id": "closed",
+        "name": "Closed"
+      },
+      {
+        "id": "open",
+        "name": "Open"
+      },
+      {
+        "id": "full",
+        "name": "Open and full"
+      }
+    ],
+    "moves": [
+      {
+        "from": "locked",
+        "to": "closed",
+        "on": "unlock with key"
+      },
+      {
+        "from": "closed",
+        "to": "locked",
+        "on": "lock with key"
+      },
+      {
+        "from": "closed",
+        "to": "open",
+        "on": "open it"
+      },
+      {
+        "from": "closed",
+        "to": "full",
+        "on": "open a full chest"
+      },
+      {
+        "from": "open",
+        "to": "closed",
+        "on": "close it"
+      },
+      {
+        "from": "open",
+        "to": "full",
+        "on": "last space filled"
+      },
+      {
+        "from": "full",
+        "to": "open",
+        "on": "something taken out"
+      },
+      {
+        "from": "full",
+        "to": "closed",
+        "on": "close it"
+      }
+    ]
+  },
+  "related": {
+    "requires": [
+      "inventory-system"
+    ],
+    "combinesWith": [
+      {
+        "with": "shop-buy-and-sell",
+        "order": "Let the player move goods to the chest before selling, so the bag never has to be the only place to hold stock.",
+        "note": "A sale and a move to the chest are separate steps and must not overlap."
+      },
+      {
+        "with": "key-items",
+        "order": "Check the key through the key pocket, then unlock. Do not let a chest hold the key that opens it.",
+        "note": "A key locked inside its own chest can never be taken out again."
+      },
+      {
+        "with": "loot-table",
+        "order": "Roll the contents when the chest is first opened and save them, so opening it again shows the same things.",
+        "note": "Rolling again on every opening lets the player reload for better loot."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add a storage chest",
+      "a": "Paste this: Add a chest with its own list of items and its own item limit. It can be locked, closed or open. Items move between the bag and the chest only while it is open, and each move changes both sides in one step. Keep the chest contents in the game data so they survive leaving the area."
+    },
+    {
+      "q": "how do item duplication bugs happen with chests",
+      "a": "Usually the item is added to one side before it is removed from the other, and something happens in between, such as closing the screen or a second click. Make the move one step that changes both sides together."
+    },
+    {
+      "q": "should a chest have a size limit",
+      "a": "Yes, in most games. A chest bigger than the bag is a good start. With no limit at all, the bag limit stops mattering and the player never has to choose."
+    },
+    {
+      "q": "what happens when the player tries to move more than fits",
+      "a": "Move what fits, tell the player how many stayed behind, and refuse only when nothing fits at all. Refusing the whole move for a single missing space feels like a bug."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "storage-chest"
+}

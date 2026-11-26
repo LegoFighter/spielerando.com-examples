@@ -1,0 +1,76 @@
+{
+  "slug": "ground-pound",
+  "name": "Ground Pound",
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "air",
+        "name": "In the air"
+      },
+      {
+        "id": "pause",
+        "name": "Pausing"
+      },
+      {
+        "id": "slam",
+        "name": "Slamming"
+      },
+      {
+        "id": "stunned",
+        "name": "Stunned"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "air",
+        "on": "walks off an edge"
+      },
+      {
+        "from": "ground",
+        "to": "pause",
+        "on": "steps off, presses down"
+      },
+      {
+        "from": "air",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "air",
+        "to": "pause",
+        "on": "presses down up high"
+      },
+      {
+        "from": "pause",
+        "to": "slam",
+        "on": "pause is over"
+      },
+      {
+        "from": "pause",
+        "to": "ground",
+        "on": "ground comes up"
+      },
+      {
+        "from": "slam",
+        "to": "stunned",
+        "on": "hits the ground"
+      },
+      {
+        "from": "stunned",
+        "to": "ground",
+        "on": "stun is over"
+      },
+      {
+        "from": "stunned",
+        "to": "air",
+        "on": "floor is gone"
+      }
+    ]
+  }
+}

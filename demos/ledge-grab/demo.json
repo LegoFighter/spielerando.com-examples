@@ -1,0 +1,62 @@
+{
+  "slug": "ledge-grab",
+  "name": "Ledge Grab",
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "air",
+        "name": "In the air"
+      },
+      {
+        "id": "hang",
+        "name": "Hanging"
+      },
+      {
+        "id": "climb",
+        "name": "Climbing"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "air",
+        "on": "walks off an edge"
+      },
+      {
+        "from": "ground",
+        "to": "hang",
+        "on": "steps off, finds a ledge"
+      },
+      {
+        "from": "air",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "air",
+        "to": "hang",
+        "on": "hands pass a corner"
+      },
+      {
+        "from": "hang",
+        "to": "climb",
+        "on": "player presses up"
+      },
+      {
+        "from": "hang",
+        "to": "air",
+        "on": "lets go or ledge gone"
+      },
+      {
+        "from": "climb",
+        "to": "ground",
+        "on": "reaches the top"
+      }
+    ]
+  }
+}

@@ -1,0 +1,476 @@
+{
+  "format": "0.1",
+  "id": "gm:combo-system",
+  "slug": "combo-system",
+  "version": "0.1.0",
+  "name": "Combo System",
+  "aliases": [
+    "Attack chain",
+    "Hit chain",
+    "Combo chain",
+    "Input window combo"
+  ],
+  "category": "combat",
+  "summary": "A combo system links attacks into a chain. Each attack lands one hit. Press during an attack and the game remembers it; a short window after it accepts the next press. Miss the window and the chain drops. The last hit ends in a recovery that ignores presses, so every chain ends.",
+  "spec": {
+    "purpose": "Combos reward timing: the same button does more for a player who presses it at the right moment.",
+    "state": [
+      {
+        "name": "phase",
+        "type": "\"idle\" | \"attack\" | \"link\" | \"recovery\"",
+        "description": "Where the chain stands."
+      },
+      {
+        "name": "chain",
+        "type": "number",
+        "description": "Hits so far in this chain; 0 when idle."
+      },
+      {
+        "name": "timer",
+        "type": "number",
+        "description": "Time left in this phase, in seconds."
+      },
+      {
+        "name": "queued",
+        "type": "boolean",
+        "description": "A press was made during this attack."
+      },
+      {
+        "name": "hit",
+        "type": "number",
+        "description": "Damage dealt on this tick. Above zero on exactly the ticks a hit lands."
+      },
+      {
+        "name": "landed",
+        "type": "number",
+        "description": "Hits landed in this chain."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "maxChain",
+        "unit": "",
+        "default": 4,
+        "min": 1,
+        "max": 10,
+        "why": "How many hits a full chain has, the finisher included. More hits make a longer chain to master."
+      },
+      {
+        "name": "attackTime",
+        "unit": "s",
+        "default": 0.24,
+        "min": 0.05,
+        "max": 1,
+        "why": "How long one attack lasts, which sets the rhythm of the chain."
+      },
+      {
+        "name": "linkWindow",
+        "unit": "s",
+        "default": 0.3,
+        "min": 0.02,
+        "max": 1,
+        "why": "How long the player has after an attack for the next press. Shorter asks for better timing."
+      },
+      {
+        "name": "finisherRecovery",
+        "unit": "s",
+        "default": 0.55,
+        "min": 0.02,
+        "max": 2,
+        "why": "How long the character is stuck after the last hit, which is the price of a full chain."
+      },
+      {
+        "name": "baseDamage",
+        "unit": "",
+        "default": 10,
+        "min": 1,
+        "max": 1000,
+        "why": "How much damage the opening hit does."
+      },
+      {
+        "name": "damageStep",
+        "unit": "",
+        "default": 3,
+        "min": 0,
+        "max": 100,
+        "why": "How much more damage each next hit does, so the chain builds up."
+      }
+    ],
+    "algorithm": "each tick:\n  timer -= dt\n\n  idle:\n    if pressed: start attack 1\n\n  attack:\n    if pressed: queued = true\n    if timer is not up: stay\n    if chain = maxChain: enter recovery\n    else if queued: start attack chain + 1\n    else: enter link\n\n  link:\n    if pressed: start attack chain + 1\n    else if timer is up: drop to idle, chain = 0\n\n  recovery:\n    ignore presses\n    if timer is up: go to idle, chain = 0\n\nstart attack n:\n  phase = attack, chain = n, queued = false\n  land one hit of baseDamage + (n - 1) * damageStep",
+    "invariants": [
+      {
+        "id": "chain-steps-by-one",
+        "statement": "The chain goes up one hit at a time and never skips a step."
+      },
+      {
+        "id": "chain-within-limit",
+        "statement": "The chain never goes past its full length."
+      },
+      {
+        "id": "one-hit-per-step",
+        "statement": "Each step of the chain lands exactly one hit, so the hits landed always match the chain."
+      },
+      {
+        "id": "drops-are-complete",
+        "statement": "A chain only ever drops all the way to zero, never part of the way."
+      },
+      {
+        "id": "recovery-ignores-presses",
+        "statement": "A press during recovery does nothing."
+      },
+      {
+        "id": "always-back-to-idle",
+        "statement": "However the button is used, the character always comes back to rest."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Mashing skips the timing",
+        "problem": "If presses during an attack count straight away, mashing the button runs through the chain faster than intended.",
+        "fix": "Tell your AI to remember one press during an attack and act on it when the attack ends. Extra presses add nothing."
+      },
+      {
+        "title": "A press just before the window is lost",
+        "problem": "A press a moment too early does nothing, and the player feels the game dropped it.",
+        "fix": "Tell your AI to keep a press made during the attack, the way jump buffering keeps a jump."
+      },
+      {
+        "title": "The chain never ends",
+        "problem": "Without a limit or a recovery, a player who keeps pressing keeps attacking and can never be punished.",
+        "fix": "Tell your AI to end the chain at its full length and ignore presses during recovery."
+      },
+      {
+        "title": "One attack hits again and again",
+        "problem": "An attack that looks for a hit at every moment it is active hits the same target many times.",
+        "fix": "Tell your AI to land the hit once as the attack starts, or to keep a list of who this attack has already hit."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "press-starts-the-chain",
+        "given": "Your character is at rest",
+        "when": "you press attack",
+        "then": "the chain is at 1 and the opening hit lands"
+      },
+      {
+        "id": "press-in-the-window-links-the-next-hit",
+        "given": "An attack has just ended and the window is open",
+        "when": "you press attack",
+        "then": "the chain is at 2 and the second hit lands"
+      },
+      {
+        "id": "missing-the-window-drops-the-chain",
+        "given": "An attack has just ended",
+        "when": "you let the window run out without pressing",
+        "then": "the character is at rest and the chain is back at 0"
+      },
+      {
+        "id": "press-during-an-attack-is-remembered",
+        "given": "An attack is under way",
+        "when": "you press attack once during it",
+        "then": "the next hit starts when the attack ends"
+      },
+      {
+        "id": "many-presses-during-an-attack-count-once",
+        "given": "An attack is under way",
+        "when": "you keep pressing attack all the way through it",
+        "then": "the chain goes up by one only"
+      },
+      {
+        "id": "a-hit-lands-once-per-attack",
+        "given": "A full chain, with attack held down",
+        "when": "it runs to the finisher",
+        "then": "exactly as many hits land as a full chain has"
+      },
+      {
+        "id": "the-finisher-ends-the-chain",
+        "given": "A full chain",
+        "when": "the last attack ends",
+        "then": "the character goes into recovery"
+      },
+      {
+        "id": "presses-in-recovery-are-ignored",
+        "given": "Recovery is under way",
+        "when": "you keep pressing attack all the way through it",
+        "then": "no hit lands, and recovery runs its full length back to rest"
+      },
+      {
+        "id": "a-one-hit-chain-goes-straight-to-recovery",
+        "given": "A chain set to just 1 hit",
+        "when": "the attack ends",
+        "then": "the character goes into recovery"
+      },
+      {
+        "id": "later-hits-do-more",
+        "given": "A chain",
+        "when": "you compare the damage of its hits",
+        "then": "each hit does more than the one before, by the same amount"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "idle",
+        "name": "At rest",
+        "start": true
+      },
+      {
+        "id": "attack",
+        "name": "Attack"
+      },
+      {
+        "id": "link",
+        "name": "Link window"
+      },
+      {
+        "id": "finisher",
+        "name": "Finisher"
+      },
+      {
+        "id": "recovery",
+        "name": "Recovery"
+      }
+    ],
+    "moves": [
+      {
+        "from": "idle",
+        "to": "attack",
+        "on": "press"
+      },
+      {
+        "from": "attack",
+        "to": "attack",
+        "on": "press kept, next hit"
+      },
+      {
+        "from": "attack",
+        "to": "finisher",
+        "on": "press kept, last hit"
+      },
+      {
+        "from": "attack",
+        "to": "link",
+        "on": "over, no press kept"
+      },
+      {
+        "from": "link",
+        "to": "attack",
+        "on": "press in time"
+      },
+      {
+        "from": "link",
+        "to": "finisher",
+        "on": "press, last hit"
+      },
+      {
+        "from": "link",
+        "to": "idle",
+        "on": "window missed"
+      },
+      {
+        "from": "finisher",
+        "to": "recovery",
+        "on": "finisher is over"
+      },
+      {
+        "from": "recovery",
+        "to": "recovery",
+        "on": "press does nothing"
+      },
+      {
+        "from": "recovery",
+        "to": "idle",
+        "on": "recovery is over"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "stamina-system",
+        "order": "Take the stamina when an attack starts. If there is not enough, the chain ends.",
+        "note": "Our tests here do not cover the two together."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 1985,
+      "work": "Shanghai Kid / Hokuha Syourin Hiryu no Ken (Nihon Game, later Culture Brain; arcade)",
+      "note": "When the game shows the word 'rush', timed button presses make the character perform a series of strikes. Hardcore Gaming 101 and Wikipedia both treat this as a combo system. It is a prompted sequence in a mostly reactive game, not free linking of separate moves as in Street Fighter II, so the continuity between the two is not established.",
+      "sources": [
+        {
+          "title": "Pre-Street Fighter II Fighting Games (Hardcore Gaming 101)",
+          "url": "https://www.hardcoregaming101.net/fighters/fighters4.htm",
+          "accessed": "2026-11-02"
+        },
+        {
+          "title": "Combo (video games) (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Combo_(video_games)",
+          "accessed": "2026-11-02"
+        },
+        {
+          "title": "Shanghai Kid, The (Killer List of Videogames / Arcade Museum)",
+          "url": "https://www.arcade-museum.com/Videogame/shanghai-kid-the",
+          "accessed": "2026-11-02"
+        },
+        {
+          "title": "Hiryū no Ken (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Hiry%C5%AB_no_Ken",
+          "accessed": "2026-11-02"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 1985,
+        "work": "Shanghai Kid / Hokuha Syourin Hiryu no Ken (Nihon Game, later Culture Brain; arcade)",
+        "note": "When the game shows the word 'rush', timed button presses make the character perform a series of strikes. Hardcore Gaming 101 and Wikipedia both treat this as a combo system. It is a prompted sequence in a mostly reactive game, not free linking of separate moves as in Street Fighter II, so the continuity between the two is not established.",
+        "sources": [
+          {
+            "title": "Pre-Street Fighter II Fighting Games (Hardcore Gaming 101)",
+            "url": "https://www.hardcoregaming101.net/fighters/fighters4.htm",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Combo (video games) (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Combo_(video_games)",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Shanghai Kid, The (Killer List of Videogames / Arcade Museum)",
+            "url": "https://www.arcade-museum.com/Videogame/shanghai-kid-the",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Hiryū no Ken (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Hiry%C5%AB_no_Ken",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1991,
+        "work": "Street Fighter II: The World Warrior (Capcom; arcade)",
+        "note": "Lead designer Akira Nishitani says loosening the input check for special moves had a side effect: a special could follow a landed normal attack. The team noticed this and chose to keep it. He also says they tested a version in which a second hit would miss, and found it dull. Producer Noritaka Funamizu's account, as reported by Game Informer, is that he found the combo system as a glitch during playtesting.",
+        "sources": [
+          {
+            "title": "Street Fighter II designer opens up about the cancelling 'bug' (Mike Rose, Gamasutra/Game Developer, 2013)",
+            "url": "https://gamedeveloper.com/business/-i-street-fighter-ii-i-designer-opens-up-about-the-cancelling-bug-",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Returning To Round One: The History Of Street Fighter (Brian Shea, Game Informer, 2022)",
+            "url": "https://gameinformer.com/feature/2022/12/16/returning-to-round-one-the-history-of-street-fighter",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Combos were removed at one point by Street Fighter 2's dev team, stage rock moves around to make corner traps tougher - SF2's 25th anniversary today (EventHubs, 2016)",
+            "url": "https://www.eventhubs.com/news/2016/feb/06/combos-were-removed-one-point-street-fighter-2s-dev-team-stage-rock-moves-around-make-corner-traps-tougher-sf2s-25th-anniversary-today",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1993,
+        "work": "Super Street Fighter II (Capcom; arcade)",
+        "note": "Its scoring system tracks the hits in a combo, and Gigazine says this is when the phenomenon came to be called a combo inside the game. Both sources are weak: the Wikipedia statement has no citation, and Gigazine relies on a list from 1UP.com that was not read.",
+        "sources": [
+          {
+            "title": "Super Street Fighter II (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Super_Street_Fighter_II",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "20 Little-Known Secrets About the Street Fighter Series (Gigazine, 2011)",
+            "url": "https://gigazine.net/gsc_news/en/20110509_street_fighter_secret",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1994,
+        "work": "Killer Instinct (Rare; arcade)",
+        "note": "Co-designer Ken Lobb says he wanted longer combos but disliked standing by while being hit, and that this led to the Combo Breaker, a way for the defender to interrupt. This is a designer's account, quoted by Time Extension from an interview with Hold Back To Block.",
+        "sources": [
+          {
+            "title": "The Making Of Killer Instinct, Nintendo's Street Fighter And Mortal Kombat Killer (Damien McFerran, Time Extension, 2022; first published by Nintendo Life, 2019)",
+            "url": "https://timeextension.com/features/the-making-of-killer-instinct-nintendos-street-fighter-and-mortal-kombat-killer",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1996,
+        "work": "Next Generation 1996 Lexicon, entry 'Combo' (Next Generation no. 15, March 1996)",
+        "note": "A games magazine's glossary defines a combo for general readers as moves that follow each other so closely the opponent cannot respond. It also says that in some recent games a combo does more damage than its moves would separately, and that some moves exist only within combos. This shows the term and its meaning in print during the period.",
+        "sources": [
+          {
+            "title": "Next Generation Issue 015, March 1996, full text (Internet Archive)",
+            "url": "https://archive.org/stream/nextgen-issue-015/Next_Generation_Issue_015_March_1996_djvu.txt",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2001,
+        "work": "Devil May Cry (Capcom; PlayStation 2)",
+        "note": "Director Hideki Kamiya says a bug he saw in Onimusha, in which enemies flew into the air, prompted him to ask programmer Kazunori Inoue for that effect. The game brought launchers, juggling and aerial combos into 3D action, with a live grade for how the player fights. The bug account is Kamiya's own post, as reported by Siliconera.",
+        "sources": [
+          {
+            "title": "Devil May Cry Stylish Combat Was the Result of an Onimusha Bug (Kazuma Hashimoto, Siliconera, 2021)",
+            "url": "https://www.siliconera.com/devil-may-cry-stylish-combat-was-the-result-of-an-onimusha-bug/",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Smokin' Sexy Style: The Arcade Soul and Genre-Defining Legacy of Devil May Cry (Karol Ascot Obrzut, GOG, 2025)",
+            "url": "https://www.gog.com/blog/devil-may-cry/",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Devil May Cry (video game) (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Devil_May_Cry_(video_game)",
+            "accessed": "2026-11-02"
+          }
+        ]
+      }
+    ],
+    "notes": "SOURCE STRENGTH: The Street Fighter II and Killer Instinct entries rest on named developers' own words, reported by trade press. The Shanghai Kid entry rests on an unsigned Hardcore Gaming 101 page, repeated by Wikipedia; no developer account or manual was found. The year 1985 comes from the Arcade Museum and from Wikipedia. The Arcade Museum credits Taiyo as developer, while Wikipedia and Hardcore Gaming 101 credit Nihon Game (later Culture Brain). The Super Street Fighter II entry is the weakest.\n\nDISPUTE, WHICH GAME COMES EARLIEST: Hardcore Gaming 101 says Shanghai Kid is 'the first fighting game to have a combo system'. Wikipedia calls it the earliest known one and says the notion was 'reintroduced' by Street Fighter II. Guinness World Records says Street Fighter II was the earliest fighting game to introduce the concept. The claims may differ partly because they mean different things by a combo.\n\nDISPUTE, ACCIDENT OR DESIGN: Funamizu, as reported from a 2002 Edge interview, says it was a glitch he found during playtesting. Wikipedia repeats that it was a design accident, citing 'The making of Streetfighter II', Edge Presents Retro (2003), and adds that this happened on the car-smashing bonus stage. Neither Edge text was read, and the date and the bonus-stage detail could not be confirmed. Nishitani (2013, on Twitter, translated by Nick Des Barres) says the effect was unplanned but that the team decided to keep it, so he would not call it a bug. EventHubs reports his tweets that the team doubted whether multiple hits should connect at all. Infil's blog calls cancelling unintended, without a source. Gigazine, following 1UP.com, calls it 'a kind of so-called bug' and notes that strictly the bug is the cancel, not the combo. The accounts can be reconciled as an unplanned effect that was consciously kept, but that is our reading, not a settled fact.\n\nNOT DOCUMENTED: (1) Flash Boy (Data East, 1981): John Szczepaniak lists 'score combos' among its precedents, and Wikipedia describes debris from a destroyed enemy destroying other enemies. This is a scoring or chain effect in a single line of text, so it is kept as a lead and not stretched into an earliest point. (2) Earlier attack strings in beat 'em ups (Renegade, Double Dragon, Final Fight) appeared only in search summaries and were not opened. (3) Who coined the word 'combo' for games is unknown. Wikipedia's statement that the term comes from fighting games has no citation. (4) Next Generation says Killer Instinct was first to give combos bonus damage; this is the magazine's claim and is unconfirmed. (5) Whether Devil May Cry's style grade came from the bug is unclear. Kamiya's account concerns launching enemies, and GOG credits the grading idea to watching arcade crowds, citing Bloody Disgusting.\n\nNo frame data or numeric values are used."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do you make a combo system",
+      "a": "Give the character four stages: at rest, attacking, a window for the next press, and a recovery after the last hit. A press during an attack is remembered, and a press in the window starts the next hit."
+    },
+    {
+      "q": "what do i tell my ai to add a combo system",
+      "a": "Paste this: Add a combo system where one press during an attack carries into the next hit, a short window after each attack accepts the next press, the chain drops if the window runs out, and a full chain ends in a recovery that ignores presses."
+    },
+    {
+      "q": "how long should a combo window be",
+      "a": "Start at about 0.3 seconds. Shorter asks for real timing, longer is forgiving. Remembering a press made during the attack matters more than the exact length."
+    },
+    {
+      "q": "how do i stop button mashing in a combo",
+      "a": "Count one remembered press per attack and act on it when the attack ends, so mashing cannot run faster than the attacks do. A recovery after the finisher adds a price."
+    }
+  ],
+  "provenance": {
+    "method": "Written from the public design writing listed under history and from our own code and tests. The values are our own starting values, chosen and checked in the tests here, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "combo-system"
+}

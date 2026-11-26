@@ -1,0 +1,83 @@
+{
+  "slug": "experience-and-levels",
+  "name": "Experience and Levels",
+  "model": {
+    "states": [
+      {
+        "id": "fresh",
+        "name": "No points yet",
+        "start": true
+      },
+      {
+        "id": "climbing",
+        "name": "Earning points"
+      },
+      {
+        "id": "levelup",
+        "name": "Just levelled up"
+      },
+      {
+        "id": "maxed",
+        "name": "Top level",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "fresh",
+        "to": "fresh",
+        "on": "nothing earned"
+      },
+      {
+        "from": "fresh",
+        "to": "climbing",
+        "on": "earns points"
+      },
+      {
+        "from": "fresh",
+        "to": "levelup",
+        "on": "earns enough"
+      },
+      {
+        "from": "fresh",
+        "to": "maxed",
+        "on": "earns a huge gain"
+      },
+      {
+        "from": "climbing",
+        "to": "climbing",
+        "on": "earns points"
+      },
+      {
+        "from": "climbing",
+        "to": "levelup",
+        "on": "crosses a level line"
+      },
+      {
+        "from": "climbing",
+        "to": "maxed",
+        "on": "reaches the top"
+      },
+      {
+        "from": "levelup",
+        "to": "climbing",
+        "on": "earns a bit more"
+      },
+      {
+        "from": "levelup",
+        "to": "levelup",
+        "on": "levels up again"
+      },
+      {
+        "from": "levelup",
+        "to": "maxed",
+        "on": "reaches the top"
+      },
+      {
+        "from": "maxed",
+        "to": "maxed",
+        "on": "points are dropped"
+      }
+    ]
+  }
+}

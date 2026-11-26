@@ -1,0 +1,71 @@
+{
+  "slug": "parry",
+  "name": "Parry",
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Ready",
+        "start": true
+      },
+      {
+        "id": "parrying",
+        "name": "Parry window"
+      },
+      {
+        "id": "guarding",
+        "name": "Guarding"
+      },
+      {
+        "id": "recovering",
+        "name": "Recovering"
+      },
+      {
+        "id": "riposte",
+        "name": "Counter chance"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "parrying",
+        "on": "presses parry"
+      },
+      {
+        "from": "ready",
+        "to": "riposte",
+        "on": "blow on the press"
+      },
+      {
+        "from": "parrying",
+        "to": "riposte",
+        "on": "blow inside window"
+      },
+      {
+        "from": "parrying",
+        "to": "guarding",
+        "on": "window ends, held"
+      },
+      {
+        "from": "parrying",
+        "to": "recovering",
+        "on": "window ends, let go"
+      },
+      {
+        "from": "guarding",
+        "to": "recovering",
+        "on": "lets go"
+      },
+      {
+        "from": "riposte",
+        "to": "ready",
+        "on": "counter chance over"
+      },
+      {
+        "from": "recovering",
+        "to": "ready",
+        "on": "pause is over"
+      }
+    ]
+  }
+}

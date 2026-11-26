@@ -1,0 +1,87 @@
+{
+  "slug": "ammo-and-reload",
+  "name": "Ammo and Reload",
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Ready to fire",
+        "start": true
+      },
+      {
+        "id": "reloading",
+        "name": "Reloading"
+      },
+      {
+        "id": "empty",
+        "name": "Weapon empty"
+      },
+      {
+        "id": "dry",
+        "name": "Out of ammo"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "ready",
+        "on": "shoots or waits"
+      },
+      {
+        "from": "ready",
+        "to": "reloading",
+        "on": "reload starts"
+      },
+      {
+        "from": "ready",
+        "to": "empty",
+        "on": "last round, spare left"
+      },
+      {
+        "from": "ready",
+        "to": "dry",
+        "on": "last round, none spare"
+      },
+      {
+        "from": "reloading",
+        "to": "reloading",
+        "on": "reload goes on"
+      },
+      {
+        "from": "reloading",
+        "to": "ready",
+        "on": "done or cancelled"
+      },
+      {
+        "from": "reloading",
+        "to": "empty",
+        "on": "cancelled, still empty"
+      },
+      {
+        "from": "empty",
+        "to": "empty",
+        "on": "waits"
+      },
+      {
+        "from": "empty",
+        "to": "reloading",
+        "on": "reload starts"
+      },
+      {
+        "from": "dry",
+        "to": "dry",
+        "on": "nothing to fire"
+      },
+      {
+        "from": "dry",
+        "to": "empty",
+        "on": "picks up ammo"
+      },
+      {
+        "from": "dry",
+        "to": "reloading",
+        "on": "picks up, reloads"
+      }
+    ]
+  }
+}

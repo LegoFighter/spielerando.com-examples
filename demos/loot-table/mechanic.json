@@ -1,0 +1,323 @@
+{
+  "format": "0.1",
+  "id": "gm:loot-table",
+  "slug": "loot-table",
+  "version": "0.1.0",
+  "name": "Loot Table",
+  "aliases": [
+    "Drop table",
+    "Weighted drop table",
+    "Weighted random table",
+    "Treasure table"
+  ],
+  "category": "resources",
+  "summary": "A loot table picks what drops from a list of items, each with a weight. A bigger weight means the item drops more often. Each item's chance is exactly its weight divided by all the weights added up. Use whole numbers for the weights, and make sure the random roll is fair.",
+  "spec": {
+    "purpose": "Random rewards with chances you control, so most drops are common, some are rare, and the odds are exact and easy to change.",
+    "state": [
+      {
+        "name": "table",
+        "type": "Entry[]",
+        "description": "The entries, each an id and a whole weight."
+      },
+      {
+        "name": "rng",
+        "type": "number",
+        "description": "The seeded generator's state."
+      },
+      {
+        "name": "drops",
+        "type": "string[]",
+        "description": "What the last opening dropped."
+      },
+      {
+        "name": "opened",
+        "type": "number",
+        "description": "How many times the table has been opened."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "seed",
+        "unit": "",
+        "default": 1,
+        "min": 0,
+        "max": 4294967295,
+        "why": "The starting number for the randomness. The same seed always gives the same drops."
+      },
+      {
+        "name": "rollsPerOpening",
+        "unit": "",
+        "default": 1,
+        "min": 1,
+        "max": 100,
+        "why": "How many rolls one opening makes, so a chest can give several items."
+      }
+    ],
+    "algorithm": "total = sum of the weights\nif total = 0: drop nothing\n\nroll = uniform whole number from 0 to total - 1\n\nfor each entry, in order:\n  if roll < entry.weight: drop this entry, stop\n  roll = roll - entry.weight\n\n# a uniform roll below a limit, without modulo bias:\n# a total past 2^32 keeps no value, so the loop would never end:\nif limit > 2^32: refuse (validateTable refuses such a table first)\nusable = 2^32 - (2^32 mod limit)\nrepeat: value = next 32-bit number\nuntil value < usable\nreturn value mod limit",
+    "invariants": [
+      {
+        "id": "roll-lands-on-entry",
+        "statement": "Every roll below the total lands on an item in the list, and never on one with a weight of zero."
+      },
+      {
+        "id": "probabilities-sum-to-one",
+        "statement": "Add up the chances of all the items and you get exactly 1, as long as at least one item has a weight."
+      },
+      {
+        "id": "hits-equal-weight",
+        "statement": "Of all the rolls from 0 up to the total, exactly as many land on each item as its weight says, so its chance is exactly its weight divided by the total."
+      },
+      {
+        "id": "out-of-range-lands-nowhere",
+        "statement": "A roll at or past the total lands on nothing."
+      },
+      {
+        "id": "same-seed-same-drops",
+        "statement": "The same seed and the same table always give the same drops."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Weights with decimals",
+        "problem": "Weights such as 0.1 do not add up exactly. A roll can run past the last item and give nothing, and the real chances differ from the ones you wrote.",
+        "fix": "Tell your AI: use whole numbers for weights. For a table in percent, use weights that add up to 100, or to 10,000 for finer chances."
+      },
+      {
+        "title": "Low rolls come up too often",
+        "problem": "The usual shortcut for cutting a 32-bit random number down to size favours low rolls, a little for small tables and a lot for very large totals.",
+        "fix": "Tell your AI: draw again when the random number falls past the last whole multiple of the total."
+      },
+      {
+        "title": "A table with nothing in it",
+        "problem": "An empty table, or one where every weight is zero, has nothing to roll for, and dividing by the total fails.",
+        "fix": "Tell your AI: if the total is zero, drop nothing, and check every table when it loads."
+      },
+      {
+        "title": "Changing one weight changes every chance",
+        "problem": "Raising one item lowers all the others, because each chance is a share of the total.",
+        "fix": "Ask your AI to show you the final chances, not only the weights, and add an item for nothing whose weight can soak up a change."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "roll-lands-on-the-entry-the-weights-say",
+        "given": "Ask your AI for a table with weights 2, 3 and 1",
+        "when": "it goes through the rolls 0 to 5",
+        "then": "they land on items 0, 0, 1, 1, 1, 2"
+      },
+      {
+        "id": "zero-weight-never-drops",
+        "given": "Ask your AI for a table with an item of weight 2 between two items of weight 0",
+        "when": "it goes through every roll",
+        "then": "all of them land on that item"
+      },
+      {
+        "id": "same-seed-same-drops",
+        "given": "Two chests with the same seed",
+        "when": "you open both",
+        "then": "the drops are the same, and another seed gives other drops"
+      },
+      {
+        "id": "empty-table-drops-nothing",
+        "given": "An empty table, or one where every weight is zero",
+        "when": "you open it",
+        "then": "nothing drops and nothing breaks"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "inventory-system",
+        "order": "Roll first, then add the drop to the inventory. If it does not fit, the game must say so.",
+        "note": "A full inventory must never make a drop vanish without a word."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 1972,
+      "work": "Dave Arneson's Loch Gloomin stocking tables (Blackmoor home campaign)",
+      "note": "Arneson stocked a new adventure area from his own tables, rolling dice for gold and using random tables for items. This is known second-hand: the notes were reprinted in First Fantasy Campaign (Judges Guild, 1977), and the date comes from the researcher DHBoggs reading that reprint. The reprint itself was not seen for this entry.",
+      "sources": [
+        {
+          "title": "The Magic of Treasure! (DHBoggs, Hidden in Shadows blog, 2015)",
+          "url": "https://boggswood.blogspot.com/2015/11/the-magic-of-treasure.html",
+          "accessed": "2026-11-02"
+        },
+        {
+          "title": "Character Growth and Dungeon Stocking (DHBoggs, Hidden in Shadows blog, 2020)",
+          "url": "https://boggswood.blogspot.com/2020/03/character-growth-and-dungeon-stocking.html?m=1",
+          "accessed": "2026-11-02"
+        },
+        {
+          "title": "Reactions to OD&D: The Arnesonian Dungeon (The Alexandrian, 2018)",
+          "url": "https://thealexandrian.net/wordpress/tag/first-fanasy-campaign",
+          "accessed": "2026-11-02"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 1972,
+        "work": "Dave Arneson's Loch Gloomin stocking tables (Blackmoor home campaign)",
+        "note": "Arneson stocked a new adventure area from his own tables, rolling dice for gold and using random tables for items. This is known second-hand: the notes were reprinted in First Fantasy Campaign (Judges Guild, 1977), and the date comes from the researcher DHBoggs reading that reprint. The reprint itself was not seen for this entry.",
+        "sources": [
+          {
+            "title": "The Magic of Treasure! (DHBoggs, Hidden in Shadows blog, 2015)",
+            "url": "https://boggswood.blogspot.com/2015/11/the-magic-of-treasure.html",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Character Growth and Dungeon Stocking (DHBoggs, Hidden in Shadows blog, 2020)",
+            "url": "https://boggswood.blogspot.com/2020/03/character-growth-and-dungeon-stocking.html?m=1",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Reactions to OD&D: The Arnesonian Dungeon (The Alexandrian, 2018)",
+            "url": "https://thealexandrian.net/wordpress/tag/first-fanasy-campaign",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1974,
+        "work": "Dungeons & Dragons, Volume 2: Monsters & Treasure (Gygax and Arneson, Tactical Studies Rules)",
+        "note": "Earliest printed rules seen directly for this entry. A table gives each monster a treasure type, and each type lists dice ranges and chances for coins, gems, jewelry and magic. Follow-up tables turn a magic result into a specific item, so a hoard is built by successive rolls. As printed, the treasure applies to encounters in a monster's lair. The rulebook was read in an unofficial copy, which is not linked here.",
+        "sources": [
+          {
+            "title": "Dungeons & Dragons (1974), Wikipedia, bibliographic reference",
+            "url": "https://en.wikipedia.org/wiki/Dungeons_%26_Dragons_(1974)",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Loot Drop Tables (Daniel Cook, Lostgarden, 2014)",
+            "url": "http://lostgarden.com/2014/12/08/loot-drop-tables/",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1980,
+        "work": "Rogue (Michael Toy, Glenn Wichman, later Ken Arnold)",
+        "note": "Computer dungeon game that generated its level layout and placed objects at random on each run, so treasure could not be memorized. The designer's own history confirms the generated dungeon but not the item rules; the statement about objects rests on Wikipedia, and the year is the approximate one given there.",
+        "sources": [
+          {
+            "title": "Rogue (video game), Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Rogue_(video_game)",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "A Brief History of Rogue (Glenn R. Wichman, 1997)",
+            "url": "https://wichman.org/roguehistory.html",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1996,
+        "work": "Diablo (Blizzard North, formerly Condor)",
+        "note": "Moved random treasure from turn-based dungeon games into a real-time action RPG in which monsters drop items. The 1994 pitch already planned for treasures to be placed at random. Brevik later said the game was built around loot from the start and compared killing monsters to pulling a slot machine lever.",
+        "sources": [
+          {
+            "title": "Diablo game concept (Condor, Inc., 1994), hosted by David Brevik",
+            "url": "http://www.graybeardgames.com/download/diablo_pitch.pdf",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Here's a look at the original design pitch document for Diablo (Alex Wawro, Game Developer, 2016)",
+            "url": "https://www.gamedeveloper.com/business/here-s-a-look-at-the-original-design-pitch-document-for-i-diablo-i-",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Diablo (Jimmy Maher, The Digital Antiquarian, 2023)",
+            "url": "https://www.filfre.net/2023/07/diablo/",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Why Video Game Loot Is So Addictive, According To The Creators Of Diablo (Nathan Grayson, Kotaku, 2021)",
+            "url": "https://kotaku.com/why-video-game-loot-is-so-addictive-according-to-the-c-1846695147",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Diablo (video game), Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Diablo_(video_game)",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2009,
+        "work": "Borderlands (Gearbox Software)",
+        "note": "A shooter whose guns are assembled from randomly combined parts, rather than chosen from a fixed list of hand-made items. The developers describe the starting question as how to make a lot of guns. Generated weapons and items reach the player from enemies, chests, vendors and quests.",
+        "sources": [
+          {
+            "title": "Interview: Gearbox Software explains their love of guns and Borderlands 2 (Ryan Kuo, Kill Screen, 2012)",
+            "url": "https://killscreen.com/interview-gearbox-software-explains-their-love-guns-and-borderlands-2",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "Borderlands (video game), Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Borderlands_(video_game)",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2014,
+        "work": "Loot Drop Tables, essay by Daniel Cook",
+        "note": "Design essay that describes the structure in general terms: items go into a bucket with weights, and a roll selects from the bucket. It also links the method back to tabletop D&D. It is a late written explanation of the technique and does not date the origin of the term.",
+        "sources": [
+          {
+            "title": "Loot Drop Tables (Daniel Cook, Lostgarden, 2014)",
+            "url": "http://lostgarden.com/2014/12/08/loot-drop-tables/",
+            "accessed": "2026-11-02"
+          }
+        ]
+      }
+    ],
+    "notes": "Strength of the sources: the 1974 rulebook and the 1994 Diablo pitch are primary and were read directly. The 1972 point is second-hand, from one specialist blog, with The Alexandrian independently confirming that First Fantasy Campaign dates from 1977 and contains original campaign material. DHBoggs spells the area both Loch Gloomin and Loch Gloomen. Disputed: DHBoggs argues that Gygax built the Treasure Types tables by expanding Arneson's dragon treasure tables and that they were meant for general use, not only for wilderness lairs. That is his reading; the printed 1974 note limits treasure to lairs, and Delta's D&D Hotspot reads dungeon treasure as possibly coming from level-based tables instead. MeinMMO's German headline says Diablo's creators invented loot in video games; that is the outlet's framing and it does not fit the tabletop and roguelike material above. Maher (Digital Antiquarian) credits Diablo with bringing the phrase 'loot drop' into gamer vocabulary. Diablo's date is split: Wikipedia says it shipped to some retailers in December 1996 and was widely available in January 1997. Rogue's date is loose: Wikipedia says it was developed around 1980. Could not document: who coined the term 'loot table' or when it entered designer vocabulary, and whether EverQuest or another MMO used it earlier in print. Could not document: Brevik's reported remark that Diablo's items were loosely based on Moria. It appeared only in search snippets of a TweakTown report on an Ars Technica interview, and neither page could be opened. Maher instead records Angband as Brevik's favorite roguelike. The rulebook was read in an unofficial copy with some lines missing; that copy is not linked here. No probabilities or table values are reproduced here, on purpose."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do you make a loot table",
+      "a": "Give each item a whole-number weight and add the weights up. Roll a whole number below the total, then go down the list, subtracting each weight until the roll falls inside an item."
+    },
+    {
+      "q": "how do weighted random drops work",
+      "a": "Each item's chance is its weight divided by the total of all weights. An item of weight 5 in a table with a total of 100 drops one time in twenty."
+    },
+    {
+      "q": "what do i tell my ai to add a loot table",
+      "a": "Paste this: Add a loot table. Give every item a whole-number weight, never a decimal, so the chances add up exactly and every roll lands, and make sure the random roll is fair."
+    },
+    {
+      "q": "how do i add a chance of no drop",
+      "a": "Add an item for nothing, with its own weight. It works like any other item, and it gives you one number to raise or lower how often anything drops at all."
+    }
+  ],
+  "provenance": {
+    "method": "We wrote this from the public design articles listed under history and from our own code and tests. The example weights are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": [
+      {
+        "title": "Loot Drop Tables (Daniel Cook, Lostgarden, 2014)",
+        "url": "http://lostgarden.com/2014/12/08/loot-drop-tables/",
+        "accessed": "2026-11-02"
+      }
+    ]
+  },
+  "demo": "loot-table"
+}

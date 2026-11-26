@@ -1,0 +1,342 @@
+{
+  "format": "0.1",
+  "id": "gm:faction-reputation",
+  "slug": "faction-reputation",
+  "version": "0.1.0",
+  "name": "Faction Reputation",
+  "aliases": [
+    "Reputation system",
+    "Faction standing",
+    "Group favour",
+    "Standing with groups"
+  ],
+  "category": "progression",
+  "summary": "Faction reputation tracks how much each group in the world likes the player, as a number that deeds move up and down. A tier such as friendly or hostile is read from it. A tier changes only a little past its border, a deed also moves the groups tied to it, and time slowly fades every standing.",
+  "spec": {
+    "purpose": "Reputation makes the world remember. The player's choices change how doors, prices and words are given, so siding with one group has a price, and helping everyone is not free.",
+    "state": [
+      {
+        "name": "defs",
+        "type": "Defs",
+        "description": "The groups with their starting standing, the tiers with the standing each begins at, and the ties between groups. It does not change during play."
+      },
+      {
+        "name": "standing",
+        "type": "Record<string, number>",
+        "description": "The number for each group, from minus 100 to 100."
+      },
+      {
+        "name": "tier",
+        "type": "Record<string, string>",
+        "description": "The tier each group is in right now. It is kept between actions and not worked out fresh each time, which is what stops flicker."
+      },
+      {
+        "name": "focus",
+        "type": "string",
+        "description": "The group the diagram follows."
+      },
+      {
+        "name": "outcome",
+        "type": "'ok' | 'ignored'",
+        "description": "What the last action did. 'ignored' means nothing changed."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "maxStep",
+        "unit": "points",
+        "default": 30,
+        "min": 1,
+        "max": 30,
+        "why": "The most one deed can move a standing. It is never more than 30, the width of the narrowest tier, so that no single deed can jump over a whole tier."
+      },
+      {
+        "name": "spillover",
+        "unit": "%",
+        "default": 50,
+        "min": 0,
+        "max": 100,
+        "why": "How much of a deed reaches the groups tied to the one it was for. At 0 the groups ignore each other, and at 100 a friend of a friend gains as much as the one helped. Half keeps the pull felt but small."
+      },
+      {
+        "name": "margin",
+        "unit": "points",
+        "default": 5,
+        "min": 0,
+        "max": 20,
+        "why": "How far below its border a standing may sink before the tier drops. It stops a player standing right on a border from flipping between two tiers. At 0 the tier flips at once. Stay under the width of the narrowest tier."
+      },
+      {
+        "name": "decayPerDay",
+        "unit": "points/day",
+        "default": 1,
+        "min": 0,
+        "max": 10,
+        "why": "How fast every standing drifts back toward zero, in points per day. Zero means the world never forgets. At 1 a grudge or a friendship fades in a few months of play."
+      }
+    ],
+    "algorithm": "deed(group, amount):\n  if the group is unknown, or amount is not a real number, or amount is 0: ignored\n  deed = amount, held between -maxStep and maxStep\n  for the group itself: standing = standing + deed\n  for every other group: standing = standing + deed * tie * spillover / 100\n    (tie runs from -1 to 1, 0 when none is listed; the spread happens once, never from a group that was only reached)\n  every standing is held between -100 and 100\n\ntick(days):\n  every standing moves toward 0 by decayPerDay * days, and stops at 0\n\nafter either, for every group, starting from the tier it is in:\n  while the next tier up begins at or below the standing: go up\n  while the standing is below this tier's start minus margin: go down",
+    "invariants": [
+      {
+        "id": "standing-stays-in-range",
+        "statement": "Every standing stays between minus 100 and 100, whatever happens."
+      },
+      {
+        "id": "tier-fits-the-standing",
+        "statement": "A tier never holds a standing that has reached the next tier, and never one that has sunk more than the margin below its own start."
+      },
+      {
+        "id": "deed-has-a-cap",
+        "statement": "One deed never moves a standing by more than the cap."
+      },
+      {
+        "id": "spread-is-one-step",
+        "statement": "A deed reaches the tied groups by their tie and nothing more. It is never passed on again from a group that was only reached."
+      },
+      {
+        "id": "time-only-fades",
+        "statement": "Time only pulls a standing toward zero and never past it, so a grudge never turns into a liking by waiting."
+      },
+      {
+        "id": "no-tier-is-skipped",
+        "statement": "A deed never moves a group over more than one tier border at once."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A player on the border flickers",
+        "problem": "A standing sits at 26 and the friendly tier begins at 25. One small deed down and the tier is neutral, one small deed up and it is friendly. Shop prices and greetings jump back and forth.",
+        "fix": "Tell your AI: keep the tier between actions. Go up at the border, but go down only once the standing is a few points below it."
+      },
+      {
+        "title": "Friends and enemies pass deeds on forever",
+        "problem": "Group A is friends with B and B is friends with A. A deed for A raises B, which raises A, which raises B, and the numbers run away or the game hangs.",
+        "fix": "Tell your AI: spread a deed to the tied groups exactly once, from the group it was for, and never again from a group that was only reached."
+      },
+      {
+        "title": "The favoured group is already at the top",
+        "problem": "The player is already at the top with the guild and does it a favour. The game sees no change for the guild and skips the whole deed, so the guild's rivals lose nothing.",
+        "fix": "Tell your AI: a deed still counts for the tied groups when its own group is already at the limit."
+      },
+      {
+        "title": "Waiting turns a grudge into a liking",
+        "problem": "Time pulls a standing of minus 0.4 toward zero by a full point and carries it past zero to plus 0.6. A group that hated the player now likes them for nothing.",
+        "fix": "Tell your AI: when time pulls a standing toward zero, stop at zero."
+      },
+      {
+        "title": "One huge deed skips a whole tier",
+        "problem": "A big reward gives plus 90. A hated player jumps from hostile straight past wary and neutral to friendly, and the whole slow climb is gone.",
+        "fix": "Tell your AI: cap what a single deed can move, at no more than the width of the narrowest tier."
+      },
+      {
+        "title": "A tie is only written one way",
+        "problem": "The list says the guild is against the smugglers, but a deed for the smugglers does not touch the guild. The rivalry works in one direction only.",
+        "fix": "Tell your AI: a tie between two groups works both ways, so one entry is enough."
+      },
+      {
+        "title": "A tie stronger than one",
+        "problem": "A typo makes a tie 9 instead of 0.9. A small favour for one group then moves another by nine times as much.",
+        "fix": "Tell your AI: hold every tie between minus 1 and 1."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "a-deed-moves-the-standing",
+        "given": "A new game, every group at 0",
+        "when": "the player does the guild a deed worth 20",
+        "then": "the guild stands at 20 and is still neutral"
+      },
+      {
+        "id": "tier-rises-at-its-threshold",
+        "given": "The guild stands at 24 and the friendly tier begins at 25",
+        "when": "the player does the guild a deed worth 1, or a deed worth 0.5",
+        "then": "the guild becomes friendly after 1, and stays neutral after 0.5"
+      },
+      {
+        "id": "tier-holds-inside-the-margin-and-drops-below-it",
+        "given": "The guild is friendly at 30 and the margin is 5",
+        "when": "the player loses 8 (to 22), then 2 more (to 20), then 3 more (to 19)",
+        "then": "the guild stays friendly at 22 and at 20 and becomes neutral at 19"
+      },
+      {
+        "id": "a-deed-reaches-the-tied-factions-by-half",
+        "given": "The guild and the smugglers are enemies, the guild and the crown are friends at a strength of 0.5, and half of a deed spreads",
+        "when": "the player does the guild a deed worth 30",
+        "then": "the guild gains 30, the smugglers lose 15 and the crown gains 7.5"
+      },
+      {
+        "id": "tied-factions-are-not-passed-on-again",
+        "given": "The crown is sworn against the smugglers",
+        "when": "the crown gains 7.5 from a deed for the guild",
+        "then": "the smugglers lose only the 15 that came from the guild's deed, and nothing more from the crown's gain"
+      },
+      {
+        "id": "a-deed-is-capped",
+        "given": "A cap of 30 per deed",
+        "when": "a deed worth 500 or minus 500 is done",
+        "then": "the standing moves by 30 up or 30 down"
+      },
+      {
+        "id": "standing-stays-between-minus-100-and-100",
+        "given": "The guild stands at 0",
+        "when": "the player does deeds worth 30 again and again, and then deeds worth minus 30 again and again",
+        "then": "the guild stops at exactly 100 and allied, and then at exactly minus 100 and hostile"
+      },
+      {
+        "id": "time-pulls-a-standing-toward-zero-and-stops-there",
+        "given": "Standings of 20, minus 20 and 0.5 and a fade of 1 per day",
+        "when": "2 days pass, and for 0.5 one day passes",
+        "then": "they read 18, minus 18 and exactly 0"
+      },
+      {
+        "id": "a-long-time-can-let-a-tier-fade",
+        "given": "The guild is friendly at exactly 25, and another game has it allied at 100",
+        "when": "6 days pass, and in the other game 500 days pass",
+        "then": "the first guild is neutral at 19, and the second is neutral too"
+      },
+      {
+        "id": "no-fading-when-the-rate-is-zero",
+        "given": "The fade is set to zero and the guild stands at 40",
+        "when": "1000 days pass",
+        "then": "the guild is still at 40"
+      },
+      {
+        "id": "unknown-faction-or-broken-number-is-ignored",
+        "given": "A deed for a group that does not exist, or for an amount that is not a number, is infinite, or is zero",
+        "when": "the game does it",
+        "then": "nothing changes"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "hostile",
+        "name": "Hostile"
+      },
+      {
+        "id": "wary",
+        "name": "Wary"
+      },
+      {
+        "id": "neutral",
+        "name": "Neutral",
+        "start": true
+      },
+      {
+        "id": "friendly",
+        "name": "Friendly"
+      },
+      {
+        "id": "allied",
+        "name": "Allied"
+      }
+    ],
+    "moves": [
+      {
+        "from": "neutral",
+        "to": "friendly",
+        "on": "favour reaches 25"
+      },
+      {
+        "from": "friendly",
+        "to": "neutral",
+        "on": "favour sinks below 20"
+      },
+      {
+        "from": "friendly",
+        "to": "allied",
+        "on": "favour reaches 70"
+      },
+      {
+        "from": "allied",
+        "to": "friendly",
+        "on": "favour sinks below 65"
+      },
+      {
+        "from": "neutral",
+        "to": "wary",
+        "on": "favour sinks below -15"
+      },
+      {
+        "from": "wary",
+        "to": "neutral",
+        "on": "favour reaches -10"
+      },
+      {
+        "from": "wary",
+        "to": "hostile",
+        "on": "favour sinks below -45"
+      },
+      {
+        "from": "hostile",
+        "to": "wary",
+        "on": "favour reaches -40"
+      },
+      {
+        "from": "allied",
+        "to": "neutral",
+        "on": "a long time passes"
+      },
+      {
+        "from": "hostile",
+        "to": "neutral",
+        "on": "a long time passes"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "shop-buy-and-sell",
+        "order": "Read the tier when the shop opens, then apply the price change for that tier.",
+        "note": "A friendly tier can cut prices and a hostile one can close the shop. Use the tier, not the raw number, so prices do not jump with every small deed."
+      },
+      {
+        "with": "dialogue-system",
+        "order": "Pick the lines for the player's tier before the conversation starts.",
+        "note": "Changing a tier in the middle of a talk makes a character change tone halfway through a sentence. Read the tier once at the start."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i make a reputation system with different factions",
+      "a": "Give each group a number from minus 100 to 100 that deeds move. Turn the number into tiers such as hostile, neutral and friendly, and let the rest of the game read the tier. Tell your AI to keep the tier between actions, so it does not flicker."
+    },
+    {
+      "q": "how do i make helping one faction anger its rival",
+      "a": "List a tie between the two groups, from minus 1 for enemies to 1 for friends. When the player helps one, move the other by the deed times the tie, and about half strength works well. Do it once, and never pass it on from the group that was only reached."
+    },
+    {
+      "q": "why does my reputation tier keep flipping back and forth",
+      "a": "The player stands right on the border and each tiny deed crosses it. Go up at the border, but go down only after the standing sinks about five points below it."
+    },
+    {
+      "q": "what do i tell my ai to add faction reputation",
+      "a": "Paste this: Add faction reputation from minus 100 to 100 per group with five tiers. One deed moves a standing by at most 30, and moves tied groups by half of that once, never in a chain. A tier goes up at its border and down only 5 points below it. Standings fade toward zero over time and stop at zero."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "faction-reputation"
+}

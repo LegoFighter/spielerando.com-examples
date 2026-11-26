@@ -1,0 +1,226 @@
+{
+  "format": "0.1",
+  "id": "gm:tech-tree",
+  "slug": "tech-tree",
+  "version": "0.1.0",
+  "name": "Tech Tree",
+  "aliases": ["Research tree", "Technology tree", "Research queue", "Unlock tree"],
+  "category": "progression",
+  "summary": "A tech tree is a set of projects the player researches over time. Each has a price, an amount of work and other projects that must be finished first. One runs at a time while the rest wait in a queue. The price is paid at the start, and cancelling gives back only part of it.",
+  "spec": {
+    "purpose": "A tech tree gives the player a long goal to plan toward. Choosing what to research next, and waiting for it, makes each unlock feel earned and shapes how the player plays in between.",
+    "state": [
+      { "name": "bank", "type": "number", "description": "Money available to pay for projects. Never below zero." },
+      { "name": "researched", "type": "list", "description": "The projects finished so far, in the order they finished." },
+      { "name": "active", "type": "object", "description": "The running project and the work done on it, or nothing when none runs." },
+      { "name": "queue", "type": "list", "description": "Projects waiting for their turn, in order. Nothing has been paid for them yet." }
+    ],
+    "parameters": [
+      { "name": "researchRate", "unit": "work/s", "default": 1, "min": 0.1, "max": 20, "why": "How much work gets done each second. It sets how long the projects take, and is never zero, or research would stand still for ever." },
+      { "name": "cancelRefund", "unit": "x", "default": 0.5, "min": 0, "max": 1, "why": "The share of the price handed back for the unfinished part of a cancelled project. The work already done is lost, so changing your mind always costs something." },
+      { "name": "queueLimit", "unit": "projects", "default": 4, "min": 1, "max": 10, "why": "How many projects may wait behind the running one. A short queue keeps the player choosing, a long one lets them plan an evening ahead." },
+      { "name": "startingBank", "unit": "money", "default": 25, "min": 0, "max": 1000, "why": "What the player has when the game begins. Enough for the first project or two, so research can start at once." }
+    ],
+    "algorithm": "enqueue(tech):\n  refuse if unknown, finished, running, queued, or the queue is full\n  refuse unless every need is finished, running, or already ahead in the queue\n  add to the end of the queue, then try to start\n\nstart (tried after every action):\n  if nothing runs and the first in the queue costs no more than the bank:\n    bank -= cost, it becomes the running project with progress 0\n\ntick(dt):\n  start if possible\n  while time is left and a project runs:\n    needed = (work - progress) / researchRate\n    if needed <= time left: finish it, time left -= needed, start the next\n    else: progress += researchRate * time left, time left = 0\n\ncancel(tech):\n  take it and every queued project that needs it, however far down, out of the queue\n  if it was the running one: bank += floor(cost * cancelRefund * (1 - progress / work)), work is lost\n\nincome(amount): bank += amount, then try to start",
+    "invariants": [
+      { "id": "needs-come-first", "statement": "A project never finishes before the projects it needs, and nothing in the queue waits ahead of a project it needs." },
+      { "id": "one-place-only", "statement": "A project is finished, running or queued, never two of these and never twice." },
+      { "id": "bank-never-negative", "statement": "The bank never drops below zero, and a project only starts when its price can be paid." },
+      { "id": "cancel-never-pays-extra", "statement": "Cancelling never gives back more than the share of the price that was set, so cancelling and restarting never earns anything." }
+    ],
+    "edgeCases": [
+      { "title": "Paying at the wrong moment", "problem": "If the price is taken when a project is queued, a long queue locks up the player's money for ages, and cancelling it needs a refund. If it is never taken, the player queues things they cannot afford.", "fix": "Tell your AI: take the price when the project starts, and let it wait without a price while it is in the queue." },
+      { "title": "A cancelled project that others wait on", "problem": "If a project is taken out of the queue but those that need it stay, a project is left waiting for something that will never finish, and the queue is stuck for ever.", "fix": "Tell your AI: when a project goes, take out every queued project that needs it, and every project that needs those." },
+      { "title": "Time lost between two projects", "problem": "A long tick or a slow frame can run past the end of a project. If the rest of the time is dropped, many short projects take much longer than they should.", "fix": "Tell your AI: carry the rest of the time over to the next project in the same tick." },
+      { "title": "Cancel and restart for money", "problem": "If a cancel gives back the full price and keeps the work done, the player can cancel and restart for free, or refund and be paid for the pause.", "fix": "Tell your AI: refund only a share of the price, less for work already done, and lose the work, so a restart always costs something." },
+      { "title": "Waiting for money with nothing to say", "problem": "A queue whose first project cannot be paid just sits there, and the player does not know why nothing is happening.", "fix": "Tell your AI: keep that state apart from idle, show that research is waiting for money, and start the project the moment income covers it." },
+      { "title": "Tree with a loop or a missing project", "problem": "A project that needs itself, directly or through others, can never be started. One that needs something that does not exist is the same.", "fix": "Tell your AI: check the whole tree once, when the game loads, and list every loop and every missing project." }
+    ],
+    "conformance": [
+      { "id": "an-unfinished-prerequisite-blocks-queueing", "given": "A new game with nothing researched", "when": "The player tries to queue irrigation, which needs pottery", "then": "It is refused and nothing changes" },
+      { "id": "a-chain-can-be-queued-in-order", "given": "A new game with nothing researched", "when": "The player queues pottery, then irrigation, then trade, which also needs looms", "then": "Pottery runs, irrigation waits behind it, and trade is refused because looms is not there" },
+      { "id": "cost-is-paid-when-research-starts", "given": "25 in the bank", "when": "The player queues pottery, a 10 project, and then weaving behind it", "then": "15 is left once pottery starts and weaving, while it waits, has cost nothing" },
+      { "id": "progress-grows-with-time", "given": "Pottery is running at one work per second", "when": "2 seconds pass", "then": "Two of its five work are done" },
+      { "id": "finishing-unlocks-the-tech", "given": "Pottery is running and needs 5 work", "when": "5 seconds pass", "then": "Pottery is finished, nothing runs, and irrigation can now be queued" },
+      { "id": "leftover-time-goes-to-the-next-project", "given": "100 in the bank and pottery queued with irrigation behind it", "when": "7 seconds pass in one tick", "then": "Pottery finished at 5 seconds, irrigation has had 2 seconds of work, and 70 is left in the bank" },
+      { "id": "a-project-that-cannot-be-paid-waits", "given": "5 in the bank", "when": "The player queues pottery, a 10 project, and 100 seconds pass", "then": "Nothing has started, nothing was paid, and the research is waiting for money" },
+      { "id": "income-starts-a-waiting-project", "given": "Pottery is waiting with 5 in the bank", "when": "5 more comes in", "then": "Pottery starts at once and the bank is 0" },
+      { "id": "cancelling-refunds-the-unfinished-share", "given": "Pottery has had 2 of its 5 work done and 15 is in the bank", "when": "The player cancels it", "then": "3 comes back, from 10 times half times three fifths, the bank is 18, and the work is lost" },
+      { "id": "cancel-and-restart-never-makes-money", "given": "Pottery has had one second of work", "when": "The player cancels it and starts it again", "then": "The bank is lower than before and the work starts from zero" },
+      { "id": "cancelling-also-removes-what-waits-on-it", "given": "Pottery is running with irrigation, weaving and dyes behind it", "when": "The player cancels pottery", "then": "Irrigation and dyes are taken out, and weaving, which did not need it, starts" },
+      { "id": "a-finished-tech-cannot-be-queued-again", "given": "Pottery is finished", "when": "The player queues pottery again", "then": "It is refused and nothing changes" },
+      { "id": "a-full-queue-refuses-more", "given": "A queue limit of 1 and one project already waiting", "when": "The player queues a third", "then": "It is refused" }
+    ]
+  },
+  "model": {
+    "states": [
+      { "id": "idle", "name": "Nothing queued", "start": true },
+      { "id": "researching", "name": "Researching" },
+      { "id": "stalled", "name": "Waiting for money" }
+    ],
+    "moves": [
+      { "from": "idle", "to": "researching", "on": "queues, can pay" },
+      { "from": "idle", "to": "stalled", "on": "queues, cannot pay" },
+      { "from": "stalled", "to": "researching", "on": "income covers the price" },
+      { "from": "stalled", "to": "idle", "on": "queue cancelled" },
+      { "from": "researching", "to": "idle", "on": "last one ends or goes" },
+      { "from": "researching", "to": "stalled", "on": "ends, next unaffordable" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "currency-wallet", "order": "Take the price from the wallet when a project starts.", "note": "The bank in this mechanic can be the player's wallet, or a separate research budget." },
+      { "with": "crafting-system", "order": "", "note": "A finished project can unlock recipes or buildings. Keep the unlock list on the project, so the tree stays the single place that says what a project gives." },
+      { "with": "skill-tree", "order": "", "note": "A skill tree is bought at once with points and a tech tree takes time and money. A game can use both, one for the character and one for the world." }
+    ],
+    "conflictsWith": [],
+    "variants": ["skill-tree"]
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 1980,
+      "work": "Civilization (Francis Tresham, Hartland Trefoil; Avalon Hill in 1981), board game",
+      "note": "Players buy civilization cards whose price drops for each related card already held, so Literacy and Architecture together take forty points off Law, and moving between epochs needs set numbers of cities and cards. Wikipedia and Slocombe credit it with introducing the technology tree, without a source of their own that shows where the credit began.",
+      "sources": [
+        {
+          "title": "Civilization (1980 board game) (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Civilization_(1980_board_game)",
+          "accessed": "2026-11-26"
+        },
+        {
+          "title": "Technology tree (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Technology_tree",
+          "accessed": "2026-11-26"
+        },
+        {
+          "title": "Playing Games with Technology: Fictions of Science in the Civilization Series (Will Slocombe, accepted manuscript, Osiris 34, 2019)",
+          "url": "https://livrepository.liverpool.ac.uk/3027693/1/Playing%20Games%20with%20Technology.pdf",
+          "accessed": "2026-11-26"
+        },
+        {
+          "title": "Review of Civilization, Games International 12, January 1990 (reprint, Westpark Gamers)",
+          "url": "https://www.westpark-gamers.de/blog/?p=3955",
+          "accessed": "2026-11-26"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 1966,
+        "work": "Xeno (Dan Brannon, play-by-post game)",
+        "note": "Precursor: announced in December 1966 and played from September 1967, it gave players better engines, weapons and shields every eight turns they survived. Maher calls it a tech tree of sorts; the upgrades come with time, not research.",
+        "sources": [
+          {
+            "title": "Master of Orion (Jimmy Maher, The Digital Antiquarian, 2020-01-24)",
+            "url": "https://www.filfre.net/?p=4172",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1980,
+        "work": "Civilization (Francis Tresham, Hartland Trefoil; Avalon Hill in 1981), board game",
+        "note": "Players buy civilization cards whose price drops for each related card already held, so Literacy and Architecture together take forty points off Law, and moving between epochs needs set numbers of cities and cards. Wikipedia and Slocombe credit it with introducing the technology tree, without a source of their own that shows where the credit began.",
+        "sources": [
+          {
+            "title": "Civilization (1980 board game) (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Civilization_(1980_board_game)",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Technology tree (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Technology_tree",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Playing Games with Technology: Fictions of Science in the Civilization Series (Will Slocombe, accepted manuscript, Osiris 34, 2019)",
+            "url": "https://livrepository.liverpool.ac.uk/3027693/1/Playing%20Games%20with%20Technology.pdf",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Review of Civilization, Games International 12, January 1990 (reprint, Westpark Gamers)",
+            "url": "https://www.westpark-gamers.de/blog/?p=3955",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1984,
+        "work": "Incunabula (Avalon Hill)",
+        "note": "A computer game for MS-DOS based on the Civilization board game.",
+        "sources": [
+          {
+            "title": "The History of Civilization (Benj Edwards, Game Developer, 2007-07-18)",
+            "url": "https://www.gamedeveloper.com/design/the-history-of-civilization",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1991,
+        "work": "Sid Meier's Civilization (MicroProse)",
+        "note": "The Advances Chart: research builds up over time and each advance needs others first, so Mysticism needs Ceremonial Burial. Meier says the technology began as a way of gradually opening up possibilities. Edwards writes that Meier created the famous technology tree; Maher dates the release to December 1991.",
+        "sources": [
+          {
+            "title": "The History of Civilization (Benj Edwards, Game Developer, 2007-07-18)",
+            "url": "https://www.gamedeveloper.com/design/the-history-of-civilization",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "The Game of Everything, Part 1: Making Civilization (Jimmy Maher, The Digital Antiquarian, 2018-03-16)",
+            "url": "https://www.filfre.net/?p=3307",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1992,
+        "work": "Dune II",
+        "note": "In real-time strategy the tree becomes buildings: an outpost is needed before any new units can be built. Maher counts Civilization's tech tree among its influences; he dates the release to autumn 1992.",
+        "sources": [
+          {
+            "title": "Controlling the Spice, Part 3 (Jimmy Maher, The Digital Antiquarian, 2018-12-07)",
+            "url": "https://www.filfre.net/?p=3758",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1993,
+        "work": "Master of Orion",
+        "note": "Each race gets a random selection of about half the technologies, and paying for research brings only a slowly rising chance of getting a technology each turn. Maher notes that this game talks about a tech tree, while Civilization says advances.",
+        "sources": [
+          {
+            "title": "Master of Orion (Jimmy Maher, The Digital Antiquarian, 2020-01-24)",
+            "url": "https://www.filfre.net/?p=4172",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2016,
+        "work": "Civilization VI",
+        "note": "Eureka moments speed up research when the player completes a related task, and culture moves into a separate civics tree.",
+        "sources": [
+          {
+            "title": "Civilization VI (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Civilization_VI",
+            "accessed": "2026-11-26"
+          }
+        ]
+      }
+    ],
+    "notes": "Researched for the origins page on the tech tree. The credit to the 1980 board game is widely repeated (Wikipedia, Slocombe 2019), but no source opened shows where it began; Wikipedia cites a 2012 Game Studies article that could not be opened. Soren Johnson, lead designer of Civilization IV, calls the board game linear and says the computer game branches, and editors on Wikipedia's talk page dispute the claim, one saying the only hard prerequisite was Law. A 1990 review in Games International describes discounts and epoch thresholds rather than locks. The designers of the 1991 game disagree on the board game's influence: Meier says he had not played it before, Shelley that he had played it many times and Meier had a copy, and Maher that Meier has claimed to have played it once. The answer depends on the definition: upgrades over time (Xeno, 1966), advances bought with discounts (1980), a branching chart researched over time (1991, the form this blueprint builds), buildings as prerequisites (1992), or a tree left partly to chance (1993). No source was found on who first used the words tech tree or technology tree; Master of Orion (1993) uses tech tree per Maher, and the Civilization II manual has a section on climbing the technology tree."
+  },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "what do i tell my ai to add a tech tree", "a": "Paste this: Add a tech tree: projects with a price, an amount of work and a list of projects that must be finished first. Run one at a time, queue the rest in order behind the ones they need, pay the price when a project starts, carry spare time over to the next project, and take out dependants when a project is cancelled." },
+    { "q": "what is the difference between a tech tree and a skill tree", "a": "A skill tree is spent at once with points and belongs to the character. A tech tree takes time and money, runs a project at a time, and usually belongs to a group, a town or the whole world." },
+    { "q": "should the player pay for research when it is queued or when it starts", "a": "When it starts. A queue then costs nothing until its turn, and cancelling a waiting project needs no refund. The price is the player's decision at that moment." },
+    { "q": "should a tech tree allow more than one project at once", "a": "It can. Give each running project its own place and share the research rate between them. One at a time is easier to read, and makes the order of choices matter more." }
+  ],
+  "provenance": { "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.", "noExtractedData": true, "sources": [] },
+  "demo": "tech-tree"
+}

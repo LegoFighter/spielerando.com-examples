@@ -1,0 +1,67 @@
+{
+  "slug": "autosave",
+  "name": "Autosave",
+  "model": {
+    "states": [
+      {
+        "id": "clean",
+        "name": "Nothing to save",
+        "start": true
+      },
+      {
+        "id": "dirty",
+        "name": "Changes waiting"
+      },
+      {
+        "id": "saving",
+        "name": "Writing"
+      },
+      {
+        "id": "retrying",
+        "name": "Waiting to retry"
+      }
+    ],
+    "moves": [
+      {
+        "from": "clean",
+        "to": "dirty",
+        "on": "player changes something"
+      },
+      {
+        "from": "clean",
+        "to": "saving",
+        "on": "change while leaving"
+      },
+      {
+        "from": "dirty",
+        "to": "saving",
+        "on": "calm and quiet or leaving"
+      },
+      {
+        "from": "saving",
+        "to": "clean",
+        "on": "write worked"
+      },
+      {
+        "from": "saving",
+        "to": "dirty",
+        "on": "worked, but more changed"
+      },
+      {
+        "from": "saving",
+        "to": "retrying",
+        "on": "write failed"
+      },
+      {
+        "from": "retrying",
+        "to": "dirty",
+        "on": "wait is over"
+      },
+      {
+        "from": "retrying",
+        "to": "saving",
+        "on": "player leaves"
+      }
+    ]
+  }
+}

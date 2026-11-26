@@ -1,0 +1,102 @@
+{
+  "format": "0.1",
+  "id": "gm:fuel-gauge",
+  "slug": "fuel-gauge",
+  "version": "0.1.0",
+  "name": "Fuel Gauge",
+  "aliases": ["Fuel tank", "Fuel meter", "Gas gauge", "Jetpack fuel", "Energy tank"],
+  "category": "resources",
+  "summary": "A fuel gauge is a tank that an engine burns down and that never fills by itself. The engine burns a little just by running and more with the throttle. On the last stretch it gives only part of its power as a warning. At zero it stops and needs fuel and a fresh start.",
+  "spec": {
+    "purpose": "Fuel turns every flight or drive into a trip with a budget. The player plans how far to go, where to refill, and when to push on, so reaching a pump or a pickup feels like a real relief.",
+    "state": [
+      { "name": "fuel", "type": "number", "description": "What is in the tank, from zero to tankSize." },
+      { "name": "running", "type": "boolean", "description": "Whether the engine is on." },
+      { "name": "reserve", "type": "boolean", "description": "The tank is at or below the reserve level." },
+      { "name": "burned", "type": "number", "description": "Fuel the last tick burned." },
+      { "name": "accepted", "type": "number", "description": "Fuel the last tick took in. The rest of an offered pickup did not fit and stays in the world." },
+      { "name": "power", "type": "number", "description": "What the engine gave in the last tick, from 0 to 1." }
+    ],
+    "parameters": [
+      { "name": "tankSize", "unit": "units", "default": 60, "min": 10, "max": 500, "why": "How big the full tank is. With the starting burn it gives about 14 seconds at full throttle, long enough for a real climb and short enough that the player watches the gauge." },
+      { "name": "burnRate", "unit": "units/s", "default": 4, "min": 0.5, "max": 30, "why": "How much the engine burns each second at full throttle. Together with the tank size it sets how far the player gets on one fill." },
+      { "name": "idleBurn", "unit": "units/s", "default": 0.2, "min": 0, "max": 2, "why": "How much the engine burns just by running with no throttle. A small amount stops the player from leaving the engine on for free while waiting." },
+      { "name": "reserveFraction", "unit": "share of full", "default": 0.15, "min": 0.05, "max": 0.4, "why": "The share of the tank that counts as reserve. About a seventh gives the player a few seconds to find a pump after the warning." },
+      { "name": "limpPower", "unit": "share of full", "default": 0.6, "min": 0.2, "max": 1, "why": "The most power the engine gives on reserve. Less than full makes the warning felt, and more than zero keeps the player from crashing at the exact moment it starts." }
+    ],
+    "algorithm": "each tick:\n  fuel = min(fuel, tankSize)\n  accepted = min(max(0, refuel), tankSize - fuel); fuel = fuel + accepted\n  if stop: running = false\n  else if start and not running and fuel > 0: running = true\n  reserve = fuel <= tankSize * reserveFraction\n  throttle = clamp(throttle, 0, 1); if reserve: throttle = min(throttle, limpPower)\n  wanted = (idleBurn + burnRate * throttle) * dt if running, else 0\n  burned = min(wanted, fuel); fuel = fuel - burned\n  power = throttle * burned / wanted if running (1 when wanted = 0), else 0\n  running = running and fuel > 0\n  reserve = fuel <= tankSize * reserveFraction",
+    "invariants": [
+      { "id": "stays-in-bounds", "statement": "The tank never goes below empty or above full, whatever the player does." },
+      { "id": "burn-only-when-running", "statement": "Fuel only goes down while the engine runs, and only by what it burned. It only goes up by what the tank took in." },
+      { "id": "power-needs-fuel", "statement": "The engine never gives power that burned no fuel." },
+      { "id": "reserve-caps-power", "statement": "On reserve the engine never gives more than the limit, however hard the player pushes." },
+      { "id": "empty-stops-engine", "statement": "An empty tank always stops the engine, and it never starts again by itself." },
+      { "id": "no-negative-fuel", "statement": "An offer of zero, below zero or not a number adds nothing and takes nothing away." },
+      { "id": "stop-wins", "statement": "If start and stop are asked in the same moment, the engine is off." }
+    ],
+    "edgeCases": [
+      { "title": "Free push on the last drop", "problem": "The tank holds a sliver, but the engine gives full power for the whole moment, as if the fuel had been enough. Over many moments that is a lot of free flying.", "fix": "Tell your AI: give the engine only the share of power that the burned fuel could pay for in that moment." },
+      { "title": "The tank goes below zero", "problem": "A slow moment, such as a hiccup in the game, asks for more fuel than is left. The tank ends up below zero, and the gauge draws backwards or the game stops.", "fix": "Tell your AI: never burn more than the tank holds, and stop the engine when it reaches exactly zero." },
+      { "title": "The engine restarts by itself", "problem": "The player picks up fuel while the throttle is held down, and the engine springs back to life with no start. It feels like a glitch, and a pickup near a cliff can push the player over.", "fix": "Tell your AI: after the engine cuts out, it stays off until the player starts it again." },
+      { "title": "A pickup is used up on a full tank", "problem": "The player drives over a fuel can with a nearly full tank. The tank takes what fits, but the can is gone, and the rest of its fuel is lost.", "fix": "Tell your AI: report how much fuel the tank took, and take only that much from the can." },
+      { "title": "The tank runs out with no warning", "problem": "The gauge looks fine and the next moment the engine dies. The player feels cheated, because there was nothing to react to.", "fix": "Tell your AI: before the tank is empty, add a reserve where the engine gives less power and the gauge warns, so the player has a few seconds to act." }
+    ],
+    "conformance": [
+      { "id": "burns-with-the-throttle", "given": "A full tank of 60 and a running engine", "when": "the throttle is held at full for 1 second", "then": "the tank shows 55.8, because 4 burned for the throttle and 0.2 for running, and at half throttle it shows 57.8" },
+      { "id": "idling-burns-a-little", "given": "A full tank and a running engine", "when": "the throttle stays at zero for 4 seconds", "then": "the tank shows 59.2" },
+      { "id": "nothing-burns-while-off", "given": "A tank of 30 and an engine that is off", "when": "the player holds the throttle for 10 seconds", "then": "the tank still shows 30 and the engine gives no power" },
+      { "id": "reserve-limits-the-power", "given": "A tank of 9, which is the reserve", "when": "the throttle is held at full", "then": "the engine gives 0.6 and not more, and with 9.5 in the tank it gives the full 1" },
+      { "id": "empty-cuts-the-engine", "given": "A running engine with half a unit left", "when": "the throttle is held at full", "then": "the tank goes to exactly zero, the engine stops, and it gave only part of the push because the fuel covered part of the moment" },
+      { "id": "no-restart-on-its-own", "given": "An engine that has cut out on an empty tank", "when": "30 units of fuel arrive while the throttle is held", "then": "the tank holds 30 and the engine stays off, until the player starts it" },
+      { "id": "cannot-start-on-an-empty-tank", "given": "An empty tank", "when": "the player tries to start the engine", "then": "nothing happens and the engine stays off" },
+      { "id": "refuel-stops-at-full", "given": "A tank of 55 and a can with 20", "when": "the engine is off and the can is poured in", "then": "the tank stops at exactly 60 and the game is told that only 5 were taken" },
+      { "id": "negative-refuel-is-ignored", "given": "A tank of 30", "when": "a fuel offer of minus 10, zero, or something that is not a number comes in", "then": "the tank stays at 30 and nothing is taken" },
+      { "id": "stop-wins-over-start", "given": "A running engine", "when": "start and stop are asked in the same moment", "then": "the engine is off and burns nothing" }
+    ]
+  },
+  "model": {
+    "states": [
+      { "id": "off", "name": "Engine off", "start": true },
+      { "id": "run", "name": "Running" },
+      { "id": "reserve", "name": "On reserve" },
+      { "id": "dry", "name": "Tank empty" }
+    ],
+    "moves": [
+      { "from": "off", "to": "run", "on": "engine starts" },
+      { "from": "off", "to": "reserve", "on": "starts on reserve" },
+      { "from": "off", "to": "dry", "on": "starts and runs dry" },
+      { "from": "run", "to": "reserve", "on": "reserve begins" },
+      { "from": "run", "to": "off", "on": "engine switched off" },
+      { "from": "run", "to": "dry", "on": "tank runs dry" },
+      { "from": "reserve", "to": "run", "on": "fuel above reserve" },
+      { "from": "reserve", "to": "off", "on": "engine switched off" },
+      { "from": "reserve", "to": "dry", "on": "tank runs dry" },
+      { "from": "dry", "to": "off", "on": "fuel comes in" },
+      { "from": "dry", "to": "run", "on": "fuel in and started" },
+      { "from": "dry", "to": "reserve", "on": "little fuel and started" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "stamina-system", "order": "Check the fuel first, then the stamina.", "note": "A jetpack or a mount can burn fuel for the push and stamina for the player, so the player manages two bars. Make clear in the look which one just ran out." }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": { "earliestDocumented": null, "timeline": [], "notes": "Where this mechanic comes from has not been researched yet." },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "how does a fuel gauge work in a game", "a": "A tank goes down while the engine runs and never fills by itself. The player refills it from pickups or pumps. At zero the engine stops." },
+    { "q": "what is a fuel reserve in game design", "a": "It is the last part of the tank, where the engine gives less power as a warning. It gives the player a few seconds to react before the engine dies." },
+    { "q": "how much fuel should a jetpack have", "a": "Start with about 14 seconds of full throttle. Shorter makes the jetpack a hop, longer makes the tank a formality." },
+    { "q": "what do i tell my ai to add a fuel gauge", "a": "Paste this: Add a fuel gauge. The engine burns a little when running and more with the throttle. At 15 percent left, limit its power to 60 percent. At zero it cuts out and only restarts when the player starts it again after refuelling. A pickup fills only what fits." }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "fuel-gauge"
+}

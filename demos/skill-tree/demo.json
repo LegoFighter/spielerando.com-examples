@@ -1,0 +1,53 @@
+{
+  "slug": "skill-tree",
+  "name": "Skill Tree",
+  "model": {
+    "states": [
+      {
+        "id": "locked",
+        "name": "Locked",
+        "start": true
+      },
+      {
+        "id": "open",
+        "name": "Can be bought"
+      },
+      {
+        "id": "owned",
+        "name": "Bought"
+      }
+    ],
+    "moves": [
+      {
+        "from": "locked",
+        "to": "open",
+        "on": "needs are met"
+      },
+      {
+        "from": "open",
+        "to": "locked",
+        "on": "a need is taken back"
+      },
+      {
+        "from": "open",
+        "to": "owned",
+        "on": "first rank bought"
+      },
+      {
+        "from": "owned",
+        "to": "owned",
+        "on": "buy or refund a rank"
+      },
+      {
+        "from": "owned",
+        "to": "open",
+        "on": "last rank back, or reset"
+      },
+      {
+        "from": "owned",
+        "to": "locked",
+        "on": "whole tree reset"
+      }
+    ]
+  }
+}

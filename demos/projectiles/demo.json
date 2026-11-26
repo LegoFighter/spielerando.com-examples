@@ -1,0 +1,54 @@
+{
+  "slug": "projectiles",
+  "name": "Projectiles",
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Ready",
+        "start": true
+      },
+      {
+        "id": "flying",
+        "name": "In flight"
+      },
+      {
+        "id": "spent",
+        "name": "Hit",
+        "end": true
+      },
+      {
+        "id": "landed",
+        "name": "On the ground",
+        "end": true
+      },
+      {
+        "id": "fizzled",
+        "name": "Out of time",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "flying",
+        "on": "is fired"
+      },
+      {
+        "from": "flying",
+        "to": "spent",
+        "on": "hits its last target"
+      },
+      {
+        "from": "flying",
+        "to": "landed",
+        "on": "reaches the ground"
+      },
+      {
+        "from": "flying",
+        "to": "fizzled",
+        "on": "time runs out"
+      }
+    ]
+  }
+}

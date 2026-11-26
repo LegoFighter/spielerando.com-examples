@@ -1,0 +1,307 @@
+{
+  "format": "0.1",
+  "id": "gm:camera-look-ahead",
+  "slug": "camera-look-ahead",
+  "version": "0.1.0",
+  "name": "Camera Look-Ahead",
+  "aliases": [
+    "Look ahead",
+    "Lead room",
+    "Forward-looking camera"
+  ],
+  "category": "movement",
+  "summary": "A look-ahead camera sits a little in front of the character, in the way it is going, so the player sees what is coming. Keep the shift as its own smoothed value, wait a moment before turning it round, hold it for a while after a stop, and keep the camera inside the level.",
+  "spec": {
+    "purpose": "A camera centred on the character wastes half the screen on where the player has already been. Showing more of the way ahead gives the player time to react to enemies, gaps and turns, and makes fast movement fair.",
+    "state": [
+      {
+        "name": "camera",
+        "type": "number",
+        "description": "Where the camera is along the line it works on."
+      },
+      {
+        "name": "offset",
+        "type": "number",
+        "description": "How far ahead of the character the camera looks. The sign is the direction. It moves smoothly and never jumps."
+      },
+      {
+        "name": "direction",
+        "type": "number",
+        "description": "The way the camera looks: -1, 1, or 0 before the character has moved."
+      },
+      {
+        "name": "turnFor",
+        "type": "number",
+        "description": "How long the character has been going against the look, in seconds."
+      },
+      {
+        "name": "stillFor",
+        "type": "number",
+        "description": "How long the character has stood still, in seconds."
+      },
+      {
+        "name": "mode",
+        "type": "string",
+        "description": "Centred, leading, holding or returning."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "lookDistance",
+        "unit": "units",
+        "default": 3,
+        "min": 0,
+        "max": 10,
+        "why": "How far ahead the camera looks. About a fifth of the screen width is enough to help without hiding the character. Zero turns it off."
+      },
+      {
+        "name": "lookRate",
+        "unit": "1/s",
+        "default": 3,
+        "min": 0.5,
+        "max": 20,
+        "why": "How fast the look moves to its goal. Slow enough that a change of direction glides instead of jerks."
+      },
+      {
+        "name": "followRate",
+        "unit": "1/s",
+        "default": 8,
+        "min": 1,
+        "max": 40,
+        "why": "How fast the camera catches up with where it wants to be. Higher is tighter, lower is floatier."
+      },
+      {
+        "name": "holdTime",
+        "unit": "s",
+        "default": 0.6,
+        "min": 0,
+        "max": 3,
+        "why": "How long the look stays after the character stops. A short stop to aim or land must not throw the camera back to the middle."
+      },
+      {
+        "name": "flipDelay",
+        "unit": "s",
+        "default": 0.15,
+        "min": 0,
+        "max": 1,
+        "why": "How long the character must go the new way before the look turns round. It filters out taps back and forth."
+      },
+      {
+        "name": "minSpeed",
+        "unit": "units/s",
+        "default": 0.5,
+        "min": 0.05,
+        "max": 5,
+        "why": "Slower than this the character counts as standing still. It stops tiny drifts and shaking from picking a direction."
+      }
+    ],
+    "algorithm": "each tick:\n  moving = |character speed| >= minSpeed\n  if moving:\n    stillFor = 0\n    if no direction yet, or going the way of the look: direction = that way, turnFor = 0\n    else: turnFor += dt, and once turnFor >= flipDelay: direction = the new way\n    mode = leading\n  otherwise:\n    turnFor = 0, stillFor += dt\n    leading   -> holding (stillFor = 0)\n    holding   -> returning when stillFor >= holdTime\n    returning -> centred when the offset is near zero (direction = none)\n\n  goal = direction * lookDistance while leading or holding, otherwise 0\n  offset moves towards goal by a share of 1 - e^(-lookRate * dt)\n  camera moves towards (character + offset) by a share of 1 - e^(-followRate * dt)\n  camera is kept between the left and right limits (the middle if they cross)",
+    "invariants": [
+      {
+        "id": "camera-inside-the-limits",
+        "statement": "The camera never goes outside the limits, however the character and the look move."
+      },
+      {
+        "id": "look-never-too-far",
+        "statement": "The shift never goes beyond the look distance you set."
+      },
+      {
+        "id": "turn-needs-time",
+        "statement": "The look turns round only after the character has gone the new way for the whole flip delay."
+      },
+      {
+        "id": "smoothing-is-time-based",
+        "statement": "The camera moves towards its goal by the same amount per second at any frame rate."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A fixed share per frame",
+        "problem": "Moving the camera ten percent of the way each frame looks fine at 60 frames per second and twice as sluggish at 30. A player on a slow machine sees a different camera.",
+        "fix": "Tell your AI: use one minus e to the power of minus the rate times the time step, not a fixed share."
+      },
+      {
+        "title": "Taps back and forth",
+        "problem": "A player who taps left and right to line up a jump makes the look swing from side to side and the screen sways.",
+        "fix": "Tell your AI: turn the look only after the character has gone the new way for a short time."
+      },
+      {
+        "title": "A stop snaps the camera back",
+        "problem": "If the look returns to the middle the moment the character stops, every landing and every pause moves the whole screen.",
+        "fix": "Tell your AI: keep the look for a short hold time after a stop."
+      },
+      {
+        "title": "Looking past the end of the level",
+        "problem": "At the edge of the level the look pulls the camera out over empty space, and the player sees the void behind the world.",
+        "fix": "Tell your AI: keep the camera between the left and right limits, after the look is added. If the level is narrower than the screen, sit in the middle."
+      },
+      {
+        "title": "Tiny speeds",
+        "problem": "A character that is pushed by a moving platform or sways a little reports a speed close to zero. It picks a direction at random and the look jitters.",
+        "fix": "Tell your AI: treat speeds under a small minimum as standing still."
+      },
+      {
+        "title": "Looking where the stick points",
+        "problem": "A character pressing into a wall is not moving, but the stick says it is. The camera looks at a wall.",
+        "fix": "Tell your AI: use the real speed of the character, not the input."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "camera-looks-ahead-of-a-moving-target",
+        "given": "A character walks to the right at 5 units per second for three seconds",
+        "when": "You look at the camera",
+        "then": "It looks 3 units ahead and sits clearly in front of the character"
+      },
+      {
+        "id": "camera-looks-the-other-way-when-going-left",
+        "given": "A character walks to the left at 5 units per second for three seconds",
+        "when": "You look at the camera",
+        "then": "It looks 3 units to the left, in front of the character"
+      },
+      {
+        "id": "stopping-keeps-the-look-for-the-hold-time",
+        "given": "A character that walked to the right stops",
+        "when": "Less than the hold time has passed",
+        "then": "The camera still looks ahead by the same amount"
+      },
+      {
+        "id": "the-look-returns-to-the-middle-and-ends-there",
+        "given": "A character that walked to the right stops and stays there",
+        "when": "Eight seconds pass",
+        "then": "The look is exactly zero and the camera sits on the character"
+      },
+      {
+        "id": "a-quick-tap-back-does-not-swing-the-camera",
+        "given": "A character walks to the right",
+        "when": "It goes left for a tenth of a second and then right again, and in another try goes left for a third of a second",
+        "then": "The tap changes nothing, the longer move turns the look to the left"
+      },
+      {
+        "id": "slow-drift-counts-as-standing-still",
+        "given": "A character drifts at 0.3 units per second, under the minimum",
+        "when": "Two seconds pass",
+        "then": "The camera does not look ahead"
+      },
+      {
+        "id": "camera-stays-inside-the-limits",
+        "given": "The right limit is 10 and a character runs past it",
+        "when": "The look pulls the camera further",
+        "then": "The camera never goes beyond 10. With limits that cross, it sits exactly in the middle of them."
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "centred",
+        "name": "Centred",
+        "start": true
+      },
+      {
+        "id": "leading",
+        "name": "Looking ahead"
+      },
+      {
+        "id": "holding",
+        "name": "Holding the look"
+      },
+      {
+        "id": "returning",
+        "name": "Coming back"
+      }
+    ],
+    "moves": [
+      {
+        "from": "centred",
+        "to": "leading",
+        "on": "starts moving"
+      },
+      {
+        "from": "leading",
+        "to": "holding",
+        "on": "stops"
+      },
+      {
+        "from": "holding",
+        "to": "leading",
+        "on": "moves again"
+      },
+      {
+        "from": "holding",
+        "to": "returning",
+        "on": "hold time is over"
+      },
+      {
+        "from": "returning",
+        "to": "leading",
+        "on": "moves again"
+      },
+      {
+        "from": "returning",
+        "to": "centred",
+        "on": "look is back in middle"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "camera-dead-zone",
+        "order": "Add the look to the character's position first, then give the result to the dead zone.",
+        "note": "If the dead zone sees the bare position, it hides the look until the character leaves the zone."
+      },
+      {
+        "with": "vehicle-drift",
+        "order": "Give the camera the real direction of travel, not the way the nose points.",
+        "note": "In a drift the two differ, and the player needs to see where the vehicle is going."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "room-camera",
+        "issue": "A room camera shows one whole room at a time. A look ahead inside it would show a strip of the next room or empty space.",
+        "resolution": "Use one of them. In a game with rooms, set the look distance to zero."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add a look-ahead camera",
+      "a": "Paste this: Add a look-ahead camera: shift the camera 3 units in the direction the character really moves, smooth the shift on its own, turn it round only after 0.15 seconds of going the new way, keep it for 0.6 seconds after a stop, and keep the camera inside the level."
+    },
+    {
+      "q": "how far should a camera look ahead",
+      "a": "About a fifth of the screen width to start with. Fast games can go further. If the character drifts to the edge of the screen, it is too far."
+    },
+    {
+      "q": "why does my camera feel different on a slow computer",
+      "a": "The smoothing probably moves a fixed share of the way each frame. Use one minus e to the power of minus the rate times the time step, so it moves the same amount per second at any frame rate."
+    },
+    {
+      "q": "why does my camera sway when i tap left and right",
+      "a": "Every tap turns the look. Turn it only after the character has gone the new way for about a seventh of a second."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "camera-look-ahead"
+}

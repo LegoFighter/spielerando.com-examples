@@ -1,0 +1,323 @@
+{
+  "format": "0.1",
+  "id": "gm:knockback",
+  "slug": "knockback",
+  "version": "0.1.0",
+  "name": "Knockback",
+  "aliases": [
+    "Pushback",
+    "Hit push",
+    "Recoil"
+  ],
+  "category": "movement",
+  "summary": "Knockback pushes a character away from whatever hit it. Point the push away from the attacker, set the speed instead of adding to it, take control away until the push has faded, then give a short moment of protection. This keeps hits readable and stops one enemy from trapping the player.",
+  "spec": {
+    "purpose": "A hit that moves the target tells the player what happened, makes space after a fight and gives weight to strong enemies. Without the stun and the protection it is only a shove, and a fair game turns into one the player cannot escape.",
+    "state": [
+      {
+        "name": "x",
+        "type": "number",
+        "description": "Sideways position of the character."
+      },
+      {
+        "name": "y",
+        "type": "number",
+        "description": "Up and down position of the character."
+      },
+      {
+        "name": "vx",
+        "type": "number",
+        "description": "Current sideways speed."
+      },
+      {
+        "name": "vy",
+        "type": "number",
+        "description": "Current up and down speed."
+      },
+      {
+        "name": "stunLeft",
+        "type": "number",
+        "description": "Time left in which the player cannot steer, in seconds."
+      },
+      {
+        "name": "protectLeft",
+        "type": "number",
+        "description": "Time left in which new hits change nothing, in seconds. Never less than the stun time left."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "knockbackSpeed",
+        "unit": "units/s",
+        "default": 9,
+        "min": 2,
+        "max": 40,
+        "why": "How fast an ordinary hit sends the character away. It must beat the running speed, or running into the hit cancels the push."
+      },
+      {
+        "name": "resistance",
+        "unit": "",
+        "default": 0,
+        "min": 0,
+        "max": 1,
+        "why": "How much of the push the character shrugs off. Zero takes all of it, one takes none. A heavy enemy gets a high value."
+      },
+      {
+        "name": "stunTime",
+        "unit": "s",
+        "default": 0.25,
+        "min": 0.05,
+        "max": 1.5,
+        "why": "How long the player cannot steer, and how long the push lasts. About a quarter of a second is long enough to see the hit and short enough not to feel like a punishment."
+      },
+      {
+        "name": "protectionTime",
+        "unit": "s",
+        "default": 0.5,
+        "min": 0,
+        "max": 3,
+        "why": "Extra protection after control returns. The player needs time to get away before the next hit can land. Zero ends protection together with the stun."
+      },
+      {
+        "name": "runSpeed",
+        "unit": "units/s",
+        "default": 5,
+        "min": 1,
+        "max": 20,
+        "why": "How fast the player moves when steering. It is the number a push has to beat."
+      },
+      {
+        "name": "maxPushSpeed",
+        "unit": "units/s",
+        "default": 24,
+        "min": 5,
+        "max": 60,
+        "why": "The fastest any push can be. A huge hit would otherwise throw the character through walls or out of the level."
+      }
+    ],
+    "algorithm": "each tick:\n  if a hit arrives with power > 0 and protectLeft = 0:\n    direction = (character - attacker) made one unit long\n    if both are on the same spot: direction = straight up\n    speed = min(maxPushSpeed, knockbackSpeed * power * (1 - resistance))\n    velocity = direction * speed          # set, never add\n    stunLeft = stunTime\n    protectLeft = stunTime + protectionTime\n  otherwise:\n    protectLeft counts down to 0\n    if stunLeft > 0:\n      stunLeft counts down to 0\n      velocity = velocity * (stunLeft after / stunLeft before)   # a straight line to zero\n    else:\n      velocity = steering input (at most length 1) * runSpeed\n  position += velocity * dt",
+    "invariants": [
+      {
+        "id": "never-faster-than-the-cap",
+        "statement": "No push is faster than the maximum you set, however strong the hit."
+      },
+      {
+        "id": "push-only-fades",
+        "statement": "While control is lost and no new hit lands, the push only gets slower and never turns around, whatever the time step."
+      },
+      {
+        "id": "protected-hits-change-nothing",
+        "statement": "A hit that arrives during protection changes nothing about the character."
+      },
+      {
+        "id": "no-steering-while-launched",
+        "statement": "While the player cannot steer, nothing the player presses changes the movement."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The push adds to the speed",
+        "problem": "A push that adds to the current speed does nothing to a character running away from the hit and doubles for one running into it. Hits feel random.",
+        "fix": "Tell your AI: set the speed to the push, never add to it."
+      },
+      {
+        "title": "Attacker and character on the same spot",
+        "problem": "The direction is worked out from the difference of the two positions. When it is zero the division gives a number that is not a number, and the character vanishes from the screen.",
+        "fix": "Tell your AI: when both are on the same spot, push in a fixed direction, here straight up."
+      },
+      {
+        "title": "Trapped by hits",
+        "problem": "If every hit restarts the stun, two enemies or one fast attack can keep the player in the air for ever, without any chance to act.",
+        "fix": "Tell your AI: ignore hits during the stun and for a short time after it. Here protection covers both."
+      },
+      {
+        "title": "A long frame",
+        "problem": "Slowing down by subtracting a fixed amount per frame can go past zero in a slow frame, and the push turns around and drags the character back towards the attacker.",
+        "fix": "Tell your AI: keep a share of the push that shrinks to zero at the end of the stun, instead of subtracting."
+      },
+      {
+        "title": "Huge hits",
+        "problem": "A strong enemy or a stack of bonuses gives a push so fast the character passes through a wall in one frame.",
+        "fix": "Tell your AI: cap the push speed, and move the character in small steps if the cap is high."
+      },
+      {
+        "title": "Heavy enemies and the stun",
+        "problem": "Setting the resistance to its top removes the push but not the stun. The character still stumbles in place.",
+        "fix": "Tell your AI: if a heavy enemy should ignore hits completely, do not send the hit at all."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "push-points-away-from-the-hit",
+        "given": "An attacker stands to the left of your character",
+        "when": "The attacker hits",
+        "then": "The character is pushed to the right at the knockback speed. From an attacker below and to the left, the push goes up and to the right."
+      },
+      {
+        "id": "push-sets-the-speed-it-does-not-add",
+        "given": "One character stands still and another runs towards the attacker",
+        "when": "Both are hit in the same way",
+        "then": "Both are pushed at exactly the same speed"
+      },
+      {
+        "id": "stronger-hits-push-harder",
+        "given": "Your character is hit twice, once with double power and once with half power",
+        "when": "You compare the two pushes",
+        "then": "The strong hit pushes four times as fast as the weak one"
+      },
+      {
+        "id": "input-is-ignored-while-launched",
+        "given": "Your character has just been hit",
+        "when": "The player holds the stick against the push",
+        "then": "The movement is the same as when the player does nothing"
+      },
+      {
+        "id": "control-returns-after-the-stun",
+        "given": "Your character has been hit",
+        "when": "The stun time has passed and the player steers",
+        "then": "The character moves at the running speed again"
+      },
+      {
+        "id": "push-fades-to-zero-as-control-returns",
+        "given": "Your character has just been hit",
+        "when": "The stun runs down",
+        "then": "The push gets slower in a straight line and is exactly zero when control returns"
+      },
+      {
+        "id": "hit-during-protection-does-nothing",
+        "given": "Your character has been hit and control is back, but protection is still running",
+        "when": "Another hit arrives",
+        "then": "Nothing changes: no push, no new stun"
+      },
+      {
+        "id": "protection-ends-and-hits-work-again",
+        "given": "Your character was hit and a full second has passed",
+        "when": "Another hit arrives",
+        "then": "The character is pushed and stunned again"
+      },
+      {
+        "id": "hit-on-the-same-spot-still-pushes",
+        "given": "The attacker and your character are on exactly the same spot",
+        "when": "The attacker hits",
+        "then": "The character is pushed straight up and every number stays valid"
+      },
+      {
+        "id": "resistance-shrinks-the-push",
+        "given": "Your character has half resistance, and another has full resistance",
+        "when": "Both are hit",
+        "then": "The first is pushed half as fast, the second is not pushed but still stunned"
+      },
+      {
+        "id": "huge-hit-is-capped",
+        "given": "A hit with a hundred times the normal power",
+        "when": "It lands",
+        "then": "The push is exactly the maximum push speed"
+      },
+      {
+        "id": "zero-power-hit-does-nothing",
+        "given": "A hit with no power, or less than none",
+        "when": "It lands",
+        "then": "The character is not pushed, not stunned and not protected"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "free",
+        "name": "Free",
+        "start": true
+      },
+      {
+        "id": "launched",
+        "name": "Pushed away"
+      },
+      {
+        "id": "recovering",
+        "name": "Protected"
+      }
+    ],
+    "moves": [
+      {
+        "from": "free",
+        "to": "launched",
+        "on": "is hit"
+      },
+      {
+        "from": "launched",
+        "to": "recovering",
+        "on": "control comes back"
+      },
+      {
+        "from": "launched",
+        "to": "free",
+        "on": "back, no protection"
+      },
+      {
+        "from": "recovering",
+        "to": "free",
+        "on": "protection ends"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "combo-system",
+        "order": "Let the combo decide the power of each hit, then hand that power to the push.",
+        "note": "A bigger push on the last hit of a chain gives a clear ending."
+      },
+      {
+        "with": "stamina-system",
+        "order": "Take stamina for a block before the push, and shrink the push by the block.",
+        "note": "Our tests here do not cover the two together."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "combo-system",
+        "issue": "A chain of hits on the player restarts the stun every time, and the player never gets to act.",
+        "resolution": "Protection covers the whole stun here, so a chain can only land again after it ends. Lower the protection time or let later hits push less if you want longer chains."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add knockback",
+      "a": "Paste this: Add knockback: when a character is hit, set its speed to a push pointing away from the attacker, take away steering until the push has faded to zero, and ignore new hits until a short time after that."
+    },
+    {
+      "q": "should knockback add to the current speed or set it",
+      "a": "Set it. Adding makes the same hit feel different depending on which way the character was running, and a character running away from the hit would hardly be pushed at all."
+    },
+    {
+      "q": "how long should the player lose control after a hit",
+      "a": "Start at a quarter of a second. Shorter than a tenth of a second is hard to notice, longer than half a second starts to feel like the game took the controller away."
+    },
+    {
+      "q": "why does my character fly off the screen when hit",
+      "a": "The attacker and the character are probably on the same spot, so the direction is not a number, or a strong hit has no upper limit. Give the same-spot case a fixed direction and cap the push speed."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "knockback"
+}

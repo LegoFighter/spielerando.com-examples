@@ -1,0 +1,68 @@
+{
+  "slug": "hunger-and-thirst",
+  "name": "Hunger and Thirst",
+  "model": {
+    "states": [
+      {
+        "id": "fine",
+        "name": "Needs met",
+        "start": true
+      },
+      {
+        "id": "low",
+        "name": "Running low"
+      },
+      {
+        "id": "empty",
+        "name": "Starving"
+      }
+    ],
+    "moves": [
+      {
+        "from": "fine",
+        "to": "fine",
+        "on": "time passes"
+      },
+      {
+        "from": "fine",
+        "to": "low",
+        "on": "a need runs low"
+      },
+      {
+        "from": "fine",
+        "to": "empty",
+        "on": "a need runs out"
+      },
+      {
+        "from": "low",
+        "to": "low",
+        "on": "still low"
+      },
+      {
+        "from": "low",
+        "to": "fine",
+        "on": "eats or drinks"
+      },
+      {
+        "from": "low",
+        "to": "empty",
+        "on": "a need runs out"
+      },
+      {
+        "from": "empty",
+        "to": "empty",
+        "on": "still starving"
+      },
+      {
+        "from": "empty",
+        "to": "low",
+        "on": "eats or drinks"
+      },
+      {
+        "from": "empty",
+        "to": "fine",
+        "on": "eats and drinks well"
+      }
+    ]
+  }
+}

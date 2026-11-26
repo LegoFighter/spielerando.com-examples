@@ -1,0 +1,39 @@
+{
+  "slug": "item-upgrades",
+  "name": "Item Upgrades",
+  "model": {
+    "states": [
+      {
+        "id": "base",
+        "name": "Base level",
+        "start": true
+      },
+      {
+        "id": "upgraded",
+        "name": "Upgraded"
+      },
+      {
+        "id": "maxed",
+        "name": "Highest level",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "base",
+        "to": "upgraded",
+        "on": "first upgrade works"
+      },
+      {
+        "from": "base",
+        "to": "maxed",
+        "on": "one-level item upgraded"
+      },
+      {
+        "from": "upgraded",
+        "to": "maxed",
+        "on": "top level reached"
+      }
+    ]
+  }
+}

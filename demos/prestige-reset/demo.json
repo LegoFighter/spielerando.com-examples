@@ -1,0 +1,43 @@
+{
+  "slug": "prestige-reset",
+  "name": "Prestige Reset",
+  "model": {
+    "states": [
+      {
+        "id": "fresh",
+        "name": "Fresh run",
+        "start": true
+      },
+      {
+        "id": "building",
+        "name": "Building up"
+      },
+      {
+        "id": "ready",
+        "name": "Worth a reset"
+      }
+    ],
+    "moves": [
+      {
+        "from": "fresh",
+        "to": "building",
+        "on": "first coins earned"
+      },
+      {
+        "from": "fresh",
+        "to": "ready",
+        "on": "one huge haul"
+      },
+      {
+        "from": "building",
+        "to": "ready",
+        "on": "a point is within reach"
+      },
+      {
+        "from": "ready",
+        "to": "fresh",
+        "on": "player resets"
+      }
+    ]
+  }
+}

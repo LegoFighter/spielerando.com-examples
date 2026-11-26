@@ -1,0 +1,67 @@
+{
+  "slug": "ladder-climbing",
+  "name": "Ladder Climbing",
+  "model": {
+    "states": [
+      {
+        "id": "free",
+        "name": "Off the ladder",
+        "start": true
+      },
+      {
+        "id": "climbing",
+        "name": "Climbing"
+      },
+      {
+        "id": "hanging",
+        "name": "Hanging still"
+      },
+      {
+        "id": "leaping",
+        "name": "Jumped off"
+      }
+    ],
+    "moves": [
+      {
+        "from": "free",
+        "to": "climbing",
+        "on": "presses up or down"
+      },
+      {
+        "from": "climbing",
+        "to": "hanging",
+        "on": "stops pressing"
+      },
+      {
+        "from": "hanging",
+        "to": "climbing",
+        "on": "presses up or down"
+      },
+      {
+        "from": "climbing",
+        "to": "free",
+        "on": "reaches an end"
+      },
+      {
+        "from": "hanging",
+        "to": "free",
+        "on": "ladder gone or end"
+      },
+      {
+        "from": "climbing",
+        "to": "leaping",
+        "on": "jumps off"
+      },
+      {
+        "from": "hanging",
+        "to": "leaping",
+        "on": "jumps off"
+      },
+      {
+        "from": "leaping",
+        "to": "free",
+        "on": "wait is over"
+      }
+    ]
+  }
+}

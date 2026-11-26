@@ -1,0 +1,43 @@
+{
+  "slug": "gathering-nodes",
+  "name": "Gathering Nodes",
+  "model": {
+    "states": [
+      {
+        "id": "full",
+        "name": "Full",
+        "start": true
+      },
+      {
+        "id": "worn",
+        "name": "Partly picked"
+      },
+      {
+        "id": "depleted",
+        "name": "Used up"
+      }
+    ],
+    "moves": [
+      {
+        "from": "full",
+        "to": "worn",
+        "on": "first picking taken"
+      },
+      {
+        "from": "worn",
+        "to": "full",
+        "on": "all grown back"
+      },
+      {
+        "from": "worn",
+        "to": "depleted",
+        "on": "last picking taken"
+      },
+      {
+        "from": "depleted",
+        "to": "full",
+        "on": "node comes back"
+      }
+    ]
+  }
+}

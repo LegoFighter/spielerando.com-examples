@@ -1,0 +1,97 @@
+{
+  "format": "0.1",
+  "id": "gm:action-points",
+  "slug": "action-points",
+  "version": "0.1.0",
+  "name": "Action Points",
+  "aliases": ["AP", "Turn points", "Movement points", "Turn budget", "Action budget"],
+  "category": "resources",
+  "summary": "Action points are a small budget of whole points that a character spends on its turn. Every action has a price. A few unspent points carry over to the next turn, within a floor and a ceiling. A heavy action can take a whole untouched turn, and taking an action back returns only what was spent.",
+  "spec": {
+    "purpose": "Action points make a turn a puzzle of choices. The player has a few points and many things to do, so every move, attack or item use has to earn its place.",
+    "state": [
+      { "name": "turn", "type": "number", "description": "Which turn it is, starting at 1." },
+      { "name": "points", "type": "number", "description": "Points left to spend this turn." },
+      { "name": "allowance", "type": "number", "description": "The points this turn started with." },
+      { "name": "spent", "type": "number", "description": "Points spent so far this turn, after any taken back." },
+      { "name": "outcome", "type": "string", "description": "What the last action did: it went through, it was refused for lack of points, or it was not a usable cost and was ignored." },
+      { "name": "change", "type": "number", "description": "What the last action changed the points by, positive or negative." }
+    ],
+    "parameters": [
+      { "name": "pointsPerTurn", "unit": "points", "default": 3, "min": 1, "max": 10, "why": "How many points a turn starts with. Three lets a character do about three small things or one big thing, which makes every turn a real choice without making the player count for long." },
+      { "name": "carryLimit", "unit": "points", "default": 1, "min": 0, "max": 3, "why": "The most unspent points that carry into the next turn. A small carry rewards saving up for a big move, while a large one lets the player hoard points for a huge turn." },
+      { "name": "minPoints", "unit": "points", "default": 1, "min": 0, "max": 3, "why": "The fewest points a turn can start with, even under a slowing effect. At least one keeps a slowed character from being frozen out of the game. At zero, a slowing effect can skip a whole turn." },
+      { "name": "maxPoints", "unit": "points", "default": 8, "min": 1, "max": 20, "why": "The most points a turn can start with, even with carry and speed-ups added. It keeps a stack of bonuses from letting one character act all alone for a turn." }
+    ],
+    "algorithm": "spend(cost):\n  if cost is not a finite number of 0 or more: ignored\n  cost = round up cost\n  if cost = 0: ok, nothing changes\n  else if cost <= points: points = points - cost; spent = spent + cost\n  else if spent = 0 and points > 0: heavy action, points = 0; spent = all of them\n  else: refused\n\nundo(cost):\n  back = min(round up cost, spent)\n  if back = 0: ignored, else points = points + back; spent = spent - back\n\nendTurn(modifier):\n  carry = min(points, carryLimit)\n  start = clamp(pointsPerTurn + carry + modifier, minPoints, maxPoints)\n  turn = turn + 1; points = start; allowance = start; spent = 0",
+    "invariants": [
+      { "id": "whole-points", "statement": "Points are always whole numbers, so nobody acts on half a point." },
+      { "id": "never-below-zero", "statement": "Points never go below zero, and a turn never starts above the ceiling or below the floor." },
+      { "id": "price-or-refusal", "statement": "An action takes its full price or is refused. The one exception is a heavy action on an untouched turn, which takes everything." },
+      { "id": "free-is-free", "statement": "An action that costs nothing works even with no points left." },
+      { "id": "undo-never-mints", "statement": "Taking back an action never returns more than what was spent this turn." },
+      { "id": "carry-is-limited", "statement": "A turn never starts with more than the carry limit added to the usual points." },
+      { "id": "broken-costs-ignored", "statement": "A cost below zero or not a number changes nothing, and never pays points." }
+    ],
+    "edgeCases": [
+      { "title": "Points pile up", "problem": "Every unspent point carries over for ever. A player saves for ten turns, then does everything in one huge turn, and the game stops being a turn-by-turn puzzle.", "fix": "Tell your AI: carry over only a small limit of unspent points, and cap the total a turn can start with." },
+      { "title": "A big action can never be afforded", "problem": "A move costs 6 points and a turn gives 4. The player can never use it, and nothing says why.", "fix": "Tell your AI: let an action that costs more than a whole turn be taken on an untouched turn, and use the whole turn up. Anything else is refused." },
+      { "title": "Undo hands out free points", "problem": "The player takes back the same action again and again. Each time it returns a full price, and the points climb past what the turn gave.", "fix": "Tell your AI: taking back an action returns at most what was spent so far this turn." },
+      { "title": "A slowing effect freezes the character", "problem": "Two slowing effects stack, the next turn starts with zero points, and the character never acts again while the others take turns.", "fix": "Tell your AI: hold the points a turn starts with to a floor of at least one, whatever the effects say." },
+      { "title": "A negative cost pays points", "problem": "A broken item or a discount that overshoots gives an action a cost below zero. Using it adds points to the turn instead of taking them.", "fix": "Tell your AI: only charge a cost that is a number of zero or more, and ignore anything else." }
+    ],
+    "conformance": [
+      { "id": "new-turn-gives-points", "given": "A new game with 3 points per turn", "when": "the first turn starts", "then": "the character has 3 points and it is turn 1" },
+      { "id": "spending-lowers-points", "given": "A fresh turn with 3 points", "when": "the character does something that costs 2", "then": "1 point is left, 2 count as spent, and the game is told the change was minus 2" },
+      { "id": "refuses-when-short", "given": "A turn in which 2 were spent and 1 point is left", "when": "the character tries something that costs 2", "then": "the action is refused and nothing changes" },
+      { "id": "free-action-always-works", "given": "A turn with no points left", "when": "the character does something that costs nothing", "then": "it goes through and the points stay at zero" },
+      { "id": "end-turn-carries-the-leftover", "given": "A turn with 2 points left, a usual turn of 3 and a carry limit of 1", "when": "the turn ends", "then": "the next turn starts with 4 points, because 1 of the 2 carried over, and nothing is spent yet" },
+      { "id": "carry-is-limited", "given": "A carry limit of 1", "when": "a turn ends with 3 points left, and another with 7", "then": "both next turns start with 4 points" },
+      { "id": "heavy-action-takes-the-whole-turn", "given": "A fresh turn of 3 points", "when": "the character does something that costs 6", "then": "it goes through, all 3 points are used, and none are left" },
+      { "id": "heavy-action-needs-a-fresh-turn", "given": "A turn in which 1 point has already been spent", "when": "the character tries something that costs 6", "then": "it is refused and the 2 points left stay" },
+      { "id": "undo-gives-back-only-what-was-spent", "given": "A turn in which 1 point was spent", "when": "the player takes back an action that cost 5", "then": "only that 1 point returns, so the turn is back at 3, and on an untouched turn an undo does nothing" },
+      { "id": "slow-effect-keeps-a-minimum", "given": "A floor of one point", "when": "a turn ends with a slowing effect of minus 5", "then": "the next turn still starts with 1 point, and with a floor of zero it starts with none" },
+      { "id": "haste-is-capped", "given": "A ceiling of 8 points", "when": "a turn ends with a speed-up of plus 20, or a smaller one of plus 2", "then": "the next turn starts with 8 points in the first case and 6 in the second" },
+      { "id": "broken-costs-do-nothing", "given": "A turn with 2 points left and 1 spent", "when": "a cost below zero, not a number, or endless is tried, either to act or to take back", "then": "the points stay at 2, the spent stays at 1, and the action is marked as ignored" }
+    ]
+  },
+  "model": {
+    "states": [
+      { "id": "fresh", "name": "Fresh turn", "start": true },
+      { "id": "mid", "name": "Mid turn" },
+      { "id": "out", "name": "Out of points" }
+    ],
+    "moves": [
+      { "from": "fresh", "to": "mid", "on": "spends some points" },
+      { "from": "fresh", "to": "out", "on": "spends it all" },
+      { "from": "mid", "to": "out", "on": "spends the rest" },
+      { "from": "mid", "to": "fresh", "on": "new turn or full undo" },
+      { "from": "out", "to": "mid", "on": "takes points back" },
+      { "from": "out", "to": "fresh", "on": "new turn or full undo" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "turn-based-combat", "order": "Start the turn, give the points, then let the player act.", "note": "Turn order decides who acts next, and the points decide how much each one does. Ending the turn should hand the points over in the same step." },
+      { "with": "stamina-system", "order": "Spend points for the action, then stamina for its effort.", "note": "Two budgets on one action can be a lot to track. Use stamina for the long fight and points for the single turn, not both for the same thing." }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": { "earliestDocumented": null, "timeline": [], "notes": "Where this mechanic comes from has not been researched yet." },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "how do action points work in games", "a": "Each turn the character gets a few points. Every action costs some, and the turn ends when the points are gone or the player ends it. A small number of unspent points may carry over." },
+    { "q": "how many action points should a character get per turn", "a": "Start with three. It is enough for a few small actions or one big one, and few enough that every point is a decision." },
+    { "q": "should unspent action points carry over", "a": "A little, yes. One carried point rewards saving up without letting a player hoard points for a huge turn." },
+    { "q": "what do i tell my ai to add action points", "a": "Paste this: Add action points. Each turn starts with 3 points, and 1 unspent point carries over. Every action has a whole-number cost, and an action that is too expensive is refused. A turn never starts with fewer than 1 or more than 8 points. Taking back an action returns only what was spent." }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "action-points"
+}

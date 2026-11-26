@@ -1,0 +1,287 @@
+{
+  "format": "0.1",
+  "id": "gm:set-bonuses",
+  "slug": "set-bonuses",
+  "version": "0.1.0",
+  "name": "Set Bonuses",
+  "aliases": [
+    "Armor sets",
+    "Gear sets",
+    "Matching gear bonus",
+    "Collection bonus"
+  ],
+  "category": "inventory",
+  "summary": "Set bonuses reward wearing matching pieces of gear together. A set has steps, such as 2 pieces and 4 pieces, and every step the player has reached adds its bonus on top of the earlier ones. The bonuses are worked out fresh from what is worn, so swapping gear can never leave a bonus behind.",
+  "spec": {
+    "purpose": "A set gives the player a reason to collect and plan. Chasing the last piece, or choosing between a set and a single stronger item, makes gear a real decision.",
+    "state": [
+      {
+        "name": "slots",
+        "type": "(string | null)[]",
+        "description": "What is worn in each slot, or nothing for an empty slot."
+      },
+      {
+        "name": "progress",
+        "type": "Record<string, number>",
+        "description": "How many different pieces of each set are worn."
+      },
+      {
+        "name": "bonuses",
+        "type": "Record<string, number>",
+        "description": "The total bonus for each stat from all sets together, after scaling."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "slots",
+        "unit": "",
+        "default": 6,
+        "min": 4,
+        "max": 12,
+        "why": "How many places the character can wear gear in. It must be at least as many as the biggest set has pieces, or that set can never be finished."
+      },
+      {
+        "name": "bonusScale",
+        "unit": "x",
+        "default": 1,
+        "min": 0,
+        "max": 3,
+        "why": "A multiplier on every set bonus, for easy and hard modes or for tuning. At 1 the bonuses are as written, and at 0 they are switched off while the sets still count."
+      }
+    ],
+    "algorithm": "on every equip or unequip:\n  if the slot does not exist (not a whole number from 0 to slots - 1): change nothing\n  if equipping an empty name: change nothing\n  put the item in the slot, or empty it   # replacing needs no unequip first\n  then work everything out again from the slots:\n    worn = the different items in the slots\n    bonuses = nothing\n    for each set:\n      count = how many of its pieces are in worn   # a piece counts once\n      for each step of the set with step.at <= count:\n        add the step's stats to bonuses\n    multiply every total by bonusScale",
+    "invariants": [
+      {
+        "id": "worked-out-fresh",
+        "statement": "The bonuses always equal what the gear worn right now gives, whatever was worn before."
+      },
+      {
+        "id": "counted-once",
+        "statement": "Each different piece counts once, however many slots it is worn in."
+      },
+      {
+        "id": "steps-stack",
+        "statement": "Every step reached adds its bonus, and reaching a higher step never takes away a lower one."
+      },
+      {
+        "id": "order-free",
+        "statement": "The same gear gives the same bonuses, whatever order it was put on in and whichever slots it sits in."
+      },
+      {
+        "id": "sets-separate",
+        "statement": "Pieces of different sets never add up toward each other's steps."
+      },
+      {
+        "id": "bad-moves-ignored",
+        "statement": "Putting gear in a slot that does not exist, or taking off from an empty slot, changes nothing."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Two of the same ring give a set bonus",
+        "problem": "The character has two ring slots and wears the same ring in both. Each slot is counted, so one piece counts as two and the first step arrives for free.",
+        "fix": "Tell your AI: count the different pieces that are worn, not the slots that are full."
+      },
+      {
+        "title": "A bonus stays behind after swapping gear",
+        "problem": "The code adds a bonus when a piece goes on and takes it off when the piece comes off. Putting a new item straight over an old one skips the taking off, so the old bonus stays for good.",
+        "fix": "Tell your AI: never add and subtract. After any change, work the bonuses out again from what is worn."
+      },
+      {
+        "title": "The 4-piece bonus replaces the 2-piece bonus",
+        "problem": "The code picks only the highest step reached. A player with four pieces loses the speed they had with two, and a full set can feel weaker than a half set.",
+        "fix": "Tell your AI: add up every step reached, not just the highest one. If a step should replace the earlier one, write that into the set on purpose."
+      },
+      {
+        "title": "One piece from each set makes a pair",
+        "problem": "The code counts all set pieces together instead of per set. One wolf cap and one ember ring then count as two pieces and give a bonus that belongs to neither set.",
+        "fix": "Tell your AI: count the pieces of each set on its own."
+      },
+      {
+        "title": "Gear in the backpack gives a bonus",
+        "problem": "The code looks at everything the player owns, so a whole set in the backpack gives its full bonus without anyone wearing it.",
+        "fix": "Tell your AI: only gear in an equipment slot counts toward a set."
+      },
+      {
+        "title": "A set that cannot be finished",
+        "problem": "A set has four pieces but the character has only three slots for them. The last step can never be reached, and players blame themselves.",
+        "fix": "Tell your AI: check each set against the number of slots when the game starts, and report any step that no gear can reach."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "one-piece-no-bonus",
+        "given": "You wear no gear",
+        "when": "you put on the wolf cap",
+        "then": "the game counts one of four wolf pieces and gives no bonus"
+      },
+      {
+        "id": "two-pieces-first-bonus",
+        "given": "You wear the wolf cap",
+        "when": "you also put on the wolf vest",
+        "then": "you get +5 speed"
+      },
+      {
+        "id": "steps-add-up",
+        "given": "You wear all four wolf pieces",
+        "when": "you look at your bonuses",
+        "then": "you have +5 speed and +12 armor, and with only three pieces you have just the +5 speed"
+      },
+      {
+        "id": "same-piece-counts-once",
+        "given": "You have a free slot next to the wolf cap",
+        "when": "you wear a second wolf cap in it, or the same ember ring in three slots",
+        "then": "each counts as one piece and no bonus arrives"
+      },
+      {
+        "id": "sets-count-separately",
+        "given": "You wear two wolf pieces and two ember pieces",
+        "when": "you look at your bonuses",
+        "then": "you get +5 speed from the wolf set and +10 fire from the ember set, and one piece from each set gives nothing"
+      },
+      {
+        "id": "taking-off-removes-the-bonus",
+        "given": "You wear two wolf pieces and get +5 speed",
+        "when": "you take one off",
+        "then": "the bonus is gone, and taking off from an empty slot changes nothing"
+      },
+      {
+        "id": "swapping-recomputes",
+        "given": "You wear all four wolf pieces",
+        "when": "you put plain boots over the wolf boots, then an ember cloak over the gloves, then an ember ring over the vest",
+        "then": "your bonus goes from speed and armor, to speed only, to speed only, to +10 fire only"
+      },
+      {
+        "id": "bad-slot-ignored",
+        "given": "You have 6 slots and wear a wolf cap",
+        "when": "you put gear in slot 6, slot minus 1, slot 2.5, or put on an item with no name",
+        "then": "nothing changes"
+      },
+      {
+        "id": "bonus-scale",
+        "given": "The bonus scale is 0.5",
+        "when": "you wear all three ember pieces",
+        "then": "you get 12.5 fire and 1.5 luck, half of the written 25 and 3"
+      },
+      {
+        "id": "the-same-gear-gives-the-same-bonus-in-any-order",
+        "given": "The same five items",
+        "when": "you put them on in a different order, or swap one out and back",
+        "then": "the bonuses are exactly the same"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "none",
+        "name": "No set bonus",
+        "start": true
+      },
+      {
+        "id": "partial",
+        "name": "Some bonuses"
+      },
+      {
+        "id": "full",
+        "name": "Set complete"
+      }
+    ],
+    "moves": [
+      {
+        "from": "none",
+        "to": "none",
+        "on": "gear changes"
+      },
+      {
+        "from": "none",
+        "to": "partial",
+        "on": "reach a step"
+      },
+      {
+        "from": "partial",
+        "to": "none",
+        "on": "lose the last step"
+      },
+      {
+        "from": "partial",
+        "to": "partial",
+        "on": "gear changes"
+      },
+      {
+        "from": "partial",
+        "to": "full",
+        "on": "complete a set"
+      },
+      {
+        "from": "full",
+        "to": "partial",
+        "on": "take a piece off"
+      },
+      {
+        "from": "full",
+        "to": "full",
+        "on": "gear changes"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "equipment-slots",
+        "order": "Equipment slots decide what can be worn where. Set bonuses then read what is worn.",
+        "note": "Give the set code the list of worn items and nothing else. It never needs to know which slot holds which piece."
+      },
+      {
+        "with": "item-rarity",
+        "order": "Rarity sets an item's own power, and the set adds its bonus on top.",
+        "note": "Let pieces of different rarity count for the same set, or players have to hunt twice."
+      },
+      {
+        "with": "health-and-damage",
+        "order": "Work out set bonuses first, then apply them to health and damage.",
+        "note": "When a piece comes off while the player is hurt, keep their current health inside the new, lower maximum."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do set bonuses work in games",
+      "a": "Pieces of gear belong to a set. Wearing two, three or four pieces of the same set unlocks bonuses in steps. The game counts the different pieces worn and works the bonuses out again after every change."
+    },
+    {
+      "q": "should higher set bonuses stack on the lower ones",
+      "a": "Usually yes, because a full set that feels weaker than a half set is confusing. Stacking is also easier to explain. If you want a step to replace the earlier one, say so in the set's description."
+    },
+    {
+      "q": "how big should a set bonus be",
+      "a": "Make the first step small, so two pieces are a nice extra. Make the last step worth chasing, roughly as much as one extra strong item. If the bonus is too large, players ignore every item that is not in the set."
+    },
+    {
+      "q": "what do i tell my ai to add set bonuses",
+      "a": "Paste this: Gear pieces can belong to a set. After every equip or unequip, count the different pieces of each set that are worn and add every step the player has reached. Count each piece once, and work the bonuses out fresh each time."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "set-bonuses"
+}

@@ -1,0 +1,259 @@
+{
+  "format": "0.1",
+  "id": "gm:shop-buy-and-sell",
+  "slug": "shop-buy-and-sell",
+  "version": "0.1.0",
+  "name": "Shop (Buy and Sell)",
+  "aliases": [
+    "Merchant",
+    "Store",
+    "Vendor",
+    "Trading post"
+  ],
+  "category": "inventory",
+  "summary": "A shop swaps coins for items. Buying costs the full price or does not happen, and it checks the shelf, the bag and the coins first. Selling pays only a share of the price, rounded down for each item, so buying and selling in a circle can never earn coins, and sold items go back on the shelf.",
+  "spec": {
+    "purpose": "A shop turns coins into things the player wants and things the player no longer needs back into coins, without ever letting the player print money.",
+    "state": [
+      {
+        "name": "coins",
+        "type": "number",
+        "description": "The player's coins, always whole and never below zero."
+      },
+      {
+        "name": "bag",
+        "type": "Record<string, number>",
+        "description": "How many of each item the player carries."
+      },
+      {
+        "name": "stock",
+        "type": "Record<string, number>",
+        "description": "How many of each item the shop has on its shelf."
+      },
+      {
+        "name": "prices",
+        "type": "Record<string, number>",
+        "description": "What one item costs to buy, in whole coins. The shop trades only items on this list."
+      },
+      {
+        "name": "outcome",
+        "type": "string",
+        "description": "What the last action did: it went through, it was refused, or the amount was no use and it was ignored."
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "description": "Why the last action was refused, such as no coins, nothing left on the shelf, no room in the bag, or an item that is worth nothing."
+      },
+      {
+        "name": "change",
+        "type": "number",
+        "description": "How much the last action changed the coins, positive or negative."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "sellShare",
+        "unit": "share",
+        "default": 0.4,
+        "min": 0,
+        "max": 1,
+        "why": "How much of an item's price the shop pays when it buys the item back. A low share makes buying a real decision. It never goes above 1, because the shop would then pay for a player who buys and sells in a circle."
+      },
+      {
+        "name": "bagLimit",
+        "unit": "items",
+        "default": 20,
+        "min": 1,
+        "max": 200,
+        "why": "How many items the bag holds in all. A small bag makes the player choose what to buy and what to sell."
+      }
+    ],
+    "algorithm": "sellValue(item) = floor(price * sellShare), worked out for one item\n\nbuy(item, n):\n  if n is not a whole number above zero: ignore\n  if the shop does not trade the item: refuse\n  if shelf < n: refuse\n  if items in bag + n > bagLimit: refuse\n  if coins < price * n: refuse\n  coins = coins - price * n\n  bag gains n, shelf loses n\n\nsell(item, n):\n  if n is not a whole number above zero: ignore\n  if the shop does not trade the item: refuse\n  if bag holds fewer than n: refuse\n  if sellValue(item) = 0: refuse\n  coins = coins + sellValue(item) * n\n  bag loses n, shelf gains n",
+    "invariants": [
+      {
+        "id": "items-are-conserved",
+        "statement": "Buying and selling only move items between the bag and the shelf, so the two together always hold the same number of each item."
+      },
+      {
+        "id": "coins-whole-and-never-negative",
+        "statement": "The player's coins are always a whole number and never fall below zero."
+      },
+      {
+        "id": "no-money-from-circles",
+        "statement": "Whatever the player buys and sells, in any order, they never end up with more coins than they started with."
+      },
+      {
+        "id": "refused-changes-nothing",
+        "statement": "A refused or ignored action changes nothing at all: no coins, no items."
+      },
+      {
+        "id": "bag-never-over-limit",
+        "statement": "The bag never holds more items than its limit."
+      },
+      {
+        "id": "bulk-sale-equals-single-sales",
+        "statement": "Selling ten items at once pays exactly what ten single sales pay."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Rounding makes a profit",
+        "problem": "The shop works out the share for the whole pile and rounds up, or rounds each price up. A cheap item bought for 3 coins then sells for 3, and a pile sells for more than it cost. A player can loop through the shop for free coins.",
+        "fix": "Tell your AI: work out the sale price for one item, round it down, and multiply by the amount. Never let the sale price go above the buy price."
+      },
+      {
+        "title": "Selling by the pile pays more than selling one by one",
+        "problem": "If the share is applied to the total, a pile of ten cheap items pays more than ten single sales, because the rounding happens once instead of ten times. Players find out and always sell in piles.",
+        "fix": "Tell your AI: round the price of a single item first, then multiply."
+      },
+      {
+        "title": "An item worth nothing is swallowed",
+        "problem": "A cheap item's sale price rounds down to zero. The shop takes the item, gives nothing back, and the player loses it, often by accident.",
+        "fix": "Tell your AI: if an item would sell for zero, refuse the sale and say why, instead of taking it."
+      },
+      {
+        "title": "A purchase half-happens",
+        "problem": "The coins are taken, then the bag turns out to be full, so the player pays and gets nothing. Or the item arrives but the coins were never taken.",
+        "fix": "Tell your AI: check the shelf, the bag and the coins first, and only then change anything. Either the whole purchase happens or none of it."
+      },
+      {
+        "title": "The shelf runs out or never fills",
+        "problem": "A shop with a fixed stock lets two players or two quick clicks buy the last item twice. And a shop that does not take sold items back on the shelf slowly loses its goods.",
+        "fix": "Tell your AI: check the shelf every time before a purchase, and put sold items back on the shelf."
+      },
+      {
+        "title": "A strange amount",
+        "problem": "An amount of zero, below zero or with a fraction can turn a purchase into a sale or give coins away. A sale of minus three items would pay the player to take items.",
+        "fix": "Tell your AI: only accept whole amounts above zero, and ignore everything else."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "buying-takes-coins-and-gives-items",
+        "given": "You have 100 coins and the shop has 5 potions at 30 coins each",
+        "when": "you buy 2 potions",
+        "then": "you have 40 coins and 2 potions, and the shop has 3 left"
+      },
+      {
+        "id": "buying-is-refused-when-coins-are-short",
+        "given": "You have 100 coins and a potion costs 30",
+        "when": "you try to buy 4 potions",
+        "then": "nothing is bought and you keep all 100 coins"
+      },
+      {
+        "id": "buying-is-refused-when-the-shelf-is-short",
+        "given": "The shop has only 1 lantern left",
+        "when": "you try to buy 2 lanterns",
+        "then": "nothing is bought, even if you could pay"
+      },
+      {
+        "id": "buying-is-refused-when-the-bag-has-no-room",
+        "given": "Your bag holds at most 3 items and already holds 2",
+        "when": "you try to buy 2 more, then 1",
+        "then": "the first purchase is refused and nothing changes, and the second goes through"
+      },
+      {
+        "id": "selling-pays-a-share-of-the-price",
+        "given": "You hold 2 potions, a potion costs 30, and the shop pays 40 percent",
+        "when": "you sell both",
+        "then": "you get 24 coins and the shop has the potions back on its shelf"
+      },
+      {
+        "id": "selling-rounds-down-for-each-item",
+        "given": "You hold 10 ropes, a rope costs 12, and the shop pays 40 percent",
+        "when": "you sell them all at once, or one at a time",
+        "then": "you get 4 coins per rope, 40 in total, either way"
+      },
+      {
+        "id": "a-worthless-item-is-refused-not-taken",
+        "given": "You hold a pebble that the shop sells for 2 coins, so it would buy back for less than one coin",
+        "when": "you try to sell it",
+        "then": "the sale is refused, you keep the pebble and no coins change"
+      },
+      {
+        "id": "selling-more-than-you-hold-is-refused",
+        "given": "You hold 1 rope",
+        "when": "you try to sell 2",
+        "then": "nothing is sold"
+      },
+      {
+        "id": "buying-and-selling-back-loses-coins",
+        "given": "You have 100 coins",
+        "when": "you buy 3 potions and sell them straight back",
+        "then": "you have 46 coins and the shop is as it was. Even if the shop paid back the full price you would have 100, never more"
+      },
+      {
+        "id": "an-item-the-shop-does-not-trade-is-refused",
+        "given": "You carry a feather that is not on the shop's price list",
+        "when": "you try to sell it",
+        "then": "the sale is refused and you keep the feather"
+      },
+      {
+        "id": "a-bad-amount-is-ignored",
+        "given": "You hold 4 potions",
+        "when": "you try to buy or sell 0, minus 3, one and a half, or a number that is not a number",
+        "then": "nothing happens and your coins and bag are unchanged"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "currency-wallet",
+        "order": "Let the wallet hold the coins and decide whether a price can be paid. The shop asks the wallet and then moves the items.",
+        "note": "Keep one place that changes coins, so the shop and the rest of the game cannot disagree."
+      },
+      {
+        "with": "inventory-system",
+        "order": "Check the room in the bag first, then pay, then add the items in one go.",
+        "note": "A purchase that does not fit must be refused whole, not paid for and lost."
+      },
+      {
+        "with": "loot-table",
+        "order": "Roll the shop's goods when it opens or restocks, then keep them on the shelf as plain counts.",
+        "note": "A shelf that changes on every visit makes it impossible to plan a purchase."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how should a game shop pay when the player sells an item",
+      "a": "Pay a share of the buy price, rounded down for each single item. Around 40 percent is a good start. Never pay the full price or more, or the player can earn coins by buying and selling in a circle."
+    },
+    {
+      "q": "what do i tell my ai to add a shop to my game",
+      "a": "Paste this: Add a shop with a price list and a count of each item on its shelf. A purchase checks the shelf, the bag room and the coins first, and then either happens in full or not at all. Selling pays 40 percent of the price, rounded down per item, and puts the item back on the shelf."
+    },
+    {
+      "q": "why can players make infinite money in a shop",
+      "a": "Usually the selling price is the same as or above the buying price, or the rounding goes in the player's favour. Round every sale down for a single item and keep the sell share at 1 or below."
+    },
+    {
+      "q": "what happens when the bag is full and the player buys something",
+      "a": "The purchase is refused before any coins move, and the game tells the player why. Taking the coins first and finding no room afterwards is the common bug."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "shop-buy-and-sell"
+}

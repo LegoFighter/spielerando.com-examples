@@ -1,0 +1,287 @@
+{
+  "format": "0.1",
+  "id": "gm:ability-cooldowns",
+  "slug": "ability-cooldowns",
+  "version": "0.1.0",
+  "name": "Ability Cooldowns",
+  "aliases": [
+    "Cooldown",
+    "Ability charges",
+    "Recharge time",
+    "Skill cooldown"
+  ],
+  "category": "resources",
+  "summary": "An ability cooldown makes a power wait before it can be used again. Each use spends a charge, and each charge returns after one cooldown, one at a time. The wait is kept as progress, so a change of speed in the middle scales the rest of it and nothing restarts.",
+  "spec": {
+    "purpose": "A cooldown keeps a strong move from being used all the time without making it cost a resource. The player waits, plans and uses it at the right moment.",
+    "state": [
+      {
+        "name": "charges",
+        "type": "number",
+        "description": "Uses ready right now, from zero to maxCharges."
+      },
+      {
+        "name": "progress",
+        "type": "number",
+        "description": "How far the next charge is, from 0 up to just under 1. It is 0 while all charges are ready."
+      },
+      {
+        "name": "used",
+        "type": "boolean",
+        "description": "The ability went off this tick."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "cooldown",
+        "unit": "s",
+        "default": 4,
+        "min": 0.1,
+        "max": 120,
+        "why": "How long one charge takes to come back at normal speed. Four seconds is long enough to be felt and short enough to be used several times in a fight. It is never zero, because the game divides by it."
+      },
+      {
+        "name": "maxCharges",
+        "unit": "",
+        "default": 2,
+        "min": 1,
+        "max": 10,
+        "why": "How many uses the ability can store. Two allows a quick double use and then a wait. At 1 it is a plain cooldown."
+      }
+    ],
+    "algorithm": "each tick:\n  speed = haste if it is a number, never below 0, else 1\n  if charges < maxCharges:\n    progress = progress + dt * speed / cooldown\n    while progress >= 1 and charges < maxCharges:\n      progress = progress - 1, charges = charges + 1     # extra time carries over\n    if charges = maxCharges: progress = 0\n\n  used = button pressed and charges >= 1                 # after time has passed\n  if used: charges = charges - 1                         # progress is not touched",
+    "invariants": [
+      {
+        "id": "charges-stay-in-range",
+        "statement": "The ready uses never drop below zero and never rise above the limit."
+      },
+      {
+        "id": "a-use-costs-exactly-one",
+        "statement": "A use that goes off takes exactly one charge, and a press with no charge does nothing."
+      },
+      {
+        "id": "using-never-resets-progress",
+        "statement": "Using a charge never changes how far the next one has come."
+      },
+      {
+        "id": "progress-stays-below-one",
+        "statement": "The progress toward a charge is always at least 0 and less than 1, and it is 0 while everything is ready."
+      },
+      {
+        "id": "waiting-always-refills",
+        "statement": "At every allowed setting, waiting alone brings every charge back."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Using an ability restarts the wait",
+        "problem": "With one charge already on its way back, the player uses the other. A single timer for the whole ability starts over, and the half-finished charge is lost.",
+        "fix": "Tell your AI: keep the progress toward the next charge separate, and never touch it when a charge is used."
+      },
+      {
+        "title": "A change of speed restarts the wait",
+        "problem": "A speed-up arrives halfway through a cooldown of 4 seconds that stores seconds left. Either the wait jumps back to 4 or keeps its old end, and the bonus does nothing for the charge already running.",
+        "fix": "Tell your AI: store the wait as progress from 0 to 1 and add dt times the speed divided by the cooldown each tick."
+      },
+      {
+        "title": "A long frame loses the extra time",
+        "problem": "The game stalls for 6 seconds. A cooldown of 4 gives back one charge and throws away the other 2 seconds, so the second charge comes late.",
+        "fix": "Tell your AI: keep the leftover, and give back as many charges as the time covers."
+      },
+      {
+        "title": "A cooldown of zero",
+        "problem": "The wait is divided by the cooldown. At zero the progress becomes endless or not-a-number, and the ability breaks for good.",
+        "fix": "Tell your AI: keep the cooldown above zero, and if an ability should have no wait, give it a very short one."
+      },
+      {
+        "title": "The charge comes back in the same moment as the press",
+        "problem": "The last charge returns in the very moment the player presses. If the press is checked first, it is thrown away and the player has to press again, which feels like a lost input.",
+        "fix": "Tell your AI: let time pass first, then check the press. A charge that arrives this moment can be used this moment."
+      },
+      {
+        "title": "Strange speeds",
+        "problem": "A slow effect is stacked until the speed turns negative, and the progress runs backwards. Or a broken value arrives that is not a number, and the progress is ruined for the rest of the game.",
+        "fix": "Tell your AI: never let the speed go below zero. Zero freezes the wait. Treat anything that is not a number as normal speed."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "using-spends-a-charge",
+        "given": "Your ability is ready with 2 charges",
+        "when": "you press the button",
+        "then": "it goes off and 1 charge is left"
+      },
+      {
+        "id": "no-charge-no-use",
+        "given": "Your ability has no charge left",
+        "when": "you press the button",
+        "then": "nothing happens"
+      },
+      {
+        "id": "a-charge-returns-after-one-cooldown",
+        "given": "You used one of two charges",
+        "when": "you wait 3.5 seconds, and then another 0.7",
+        "then": "the charge is not back after the first wait and is back after the second"
+      },
+      {
+        "id": "using-another-charge-does-not-restart-the-wait",
+        "given": "One charge is three quarters of the way back",
+        "when": "you use the other charge",
+        "then": "the charge on its way still arrives one second later"
+      },
+      {
+        "id": "charges-come-back-one-at-a-time",
+        "given": "Your ability has no charge",
+        "when": "you wait a little more than one cooldown, and then another full one",
+        "then": "you have 1 charge after the first wait and 2 after the second"
+      },
+      {
+        "id": "haste-in-the-middle-scales-the-rest-of-the-wait",
+        "given": "A charge is exactly halfway back",
+        "when": "the speed doubles and you wait one more second",
+        "then": "the charge is back, because the rest of the wait ran twice as fast"
+      },
+      {
+        "id": "zero-haste-freezes-the-wait",
+        "given": "A charge is partway back",
+        "when": "the speed is zero for ten seconds",
+        "then": "the charge has not moved and the time left is endless"
+      },
+      {
+        "id": "a-long-tick-brings-back-several-charges",
+        "given": "Three charges are missing and a cooldown is 4 seconds",
+        "when": "a single stretch of 10 seconds goes by at once",
+        "then": "2 charges are back and half of the next is done"
+      },
+      {
+        "id": "a-charge-arriving-this-tick-can-be-used-this-tick",
+        "given": "Your ability has no charge but one is a hair from returning",
+        "when": "you press the button in the moment it arrives",
+        "then": "the ability goes off"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "All ready",
+        "start": true
+      },
+      {
+        "id": "recharging",
+        "name": "Recharging"
+      },
+      {
+        "id": "empty",
+        "name": "No charge"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "ready",
+        "on": "nothing used"
+      },
+      {
+        "from": "ready",
+        "to": "recharging",
+        "on": "uses a charge"
+      },
+      {
+        "from": "ready",
+        "to": "empty",
+        "on": "uses the only charge"
+      },
+      {
+        "from": "recharging",
+        "to": "recharging",
+        "on": "recharge goes on"
+      },
+      {
+        "from": "recharging",
+        "to": "ready",
+        "on": "all charges back"
+      },
+      {
+        "from": "recharging",
+        "to": "empty",
+        "on": "uses the last charge"
+      },
+      {
+        "from": "empty",
+        "to": "empty",
+        "on": "waits"
+      },
+      {
+        "from": "empty",
+        "to": "recharging",
+        "on": "a charge is back"
+      },
+      {
+        "from": "empty",
+        "to": "ready",
+        "on": "the charge is back"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "mana-pool",
+        "order": "Check both before either is spent: the cooldown first, then the mana, then take both.",
+        "note": "If the mana is short, the cooldown must not start, or a refused spell would still cost the player a wait."
+      },
+      {
+        "with": "combo-system",
+        "order": "Let the combo decide what the player is trying, and the cooldown decide whether it is allowed.",
+        "note": "A finisher with a cooldown keeps a combo from being looped forever."
+      },
+      {
+        "with": "jump-buffering",
+        "order": "Buffer the press for a moment, then try the use when the charge returns.",
+        "note": "Remembering a press a split second early removes the lost input at the end of a cooldown."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do cooldowns work in games",
+      "a": "After an ability is used, it cannot be used again until a wait is over. With charges, each use costs one charge and charges come back one at a time, so a quick double use is possible."
+    },
+    {
+      "q": "how long should an ability cooldown be",
+      "a": "Start with about 4 seconds for a normal ability, and tune from there. Under 2 seconds it feels like spam, and over 20 seconds the player forgets they have it."
+    },
+    {
+      "q": "how do cooldown reduction bonuses work",
+      "a": "They make the wait run faster. Store the wait as progress, not seconds left, so a bonus that arrives halfway speeds up only the rest."
+    },
+    {
+      "q": "what do i tell my ai to add cooldowns",
+      "a": "Paste this: Add a cooldown of 4 seconds with 2 charges. Each use costs one charge, charges come back one at a time, and using one never restarts the wait for the next. Keep the wait as progress so speed bonuses work."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "ability-cooldowns"
+}

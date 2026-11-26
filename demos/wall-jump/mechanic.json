@@ -1,0 +1,369 @@
+{
+  "format": "0.1",
+  "id": "gm:wall-jump",
+  "slug": "wall-jump",
+  "version": "0.1.0",
+  "name": "Wall Jump",
+  "aliases": [
+    "Wall kick",
+    "Wall bounce",
+    "Kick-off jump"
+  ],
+  "category": "movement",
+  "summary": "A wall jump lets the character jump off a wall in the air. Kick it up and away from the wall, and fix its sideways speed for a short lock time so that holding toward the wall cannot cancel the kick. Let a press just after leaving the wall still count.",
+  "spec": {
+    "purpose": "A jump off a wall lets the player climb between walls, rescue a fall and reach places no ground jump reaches, with the wall as the one thing to push against.",
+    "state": [
+      {
+        "name": "y",
+        "type": "number",
+        "description": "Height of the body, up is positive."
+      },
+      {
+        "name": "vy",
+        "type": "number",
+        "description": "Vertical speed, up is positive."
+      },
+      {
+        "name": "vx",
+        "type": "number",
+        "description": "Sideways speed the game asks of the world."
+      },
+      {
+        "name": "grounded",
+        "type": "boolean",
+        "description": "Standing on the ground at the end of the last tick."
+      },
+      {
+        "name": "touching",
+        "type": "boolean",
+        "description": "A wall touched the body in the air at the end of the last tick."
+      },
+      {
+        "name": "wallSide",
+        "type": "number",
+        "description": "The side of the last wall: -1 left, 1 right, 0 none yet."
+      },
+      {
+        "name": "graceLeft",
+        "type": "number",
+        "description": "Time left in which a press still kicks off the last wall, in seconds."
+      },
+      {
+        "name": "lockLeft",
+        "type": "number",
+        "description": "Time left in which the kick's sideways speed is fixed, in seconds."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "jumpSpeed",
+        "unit": "units/s",
+        "default": 12,
+        "min": 4,
+        "max": 30,
+        "why": "How hard the character pushes up, from the ground and off a wall. The same as the ground jump on the other movement pages, so a wall jump is neither weaker nor stronger than a normal jump."
+      },
+      {
+        "name": "kickSpeed",
+        "unit": "units/s",
+        "default": 8,
+        "min": 2,
+        "max": 20,
+        "why": "How fast the character is pushed away from the wall. A little above the running speed, so the kick clearly leaves the wall. Too low and the character drifts back into it."
+      },
+      {
+        "name": "lockTime",
+        "unit": "s",
+        "default": 0.18,
+        "min": 0,
+        "max": 0.6,
+        "why": "How long the push away cannot be steered. At the starting values the character gets about one and a half units away from the wall, then the player is in control again. Zero turns the lock off."
+      },
+      {
+        "name": "graceTime",
+        "unit": "s",
+        "default": 0.1,
+        "min": 0,
+        "max": 0.3,
+        "why": "How long after leaving a wall a press still counts as a wall jump. A tenth of a second forgives a press that comes a little late. Zero asks for a press while touching."
+      },
+      {
+        "name": "runSpeed",
+        "unit": "units/s",
+        "default": 7,
+        "min": 2,
+        "max": 20,
+        "why": "The sideways speed when the player steers. Below the kick speed, so the kick is the faster move."
+      },
+      {
+        "name": "gravity",
+        "unit": "units/s²",
+        "default": 32,
+        "min": 5,
+        "max": 120,
+        "why": "How fast a rise slows down and a fall speeds up."
+      },
+      {
+        "name": "maxFallSpeed",
+        "unit": "units/s",
+        "default": 20,
+        "min": 5,
+        "max": 60,
+        "why": "The fastest the character can fall."
+      }
+    ],
+    "algorithm": "each tick:\n  standing = on the ground and the floor is at or above the body\n  if standing and no press: stand, steer with runSpeed, return\n\n  airborne = was not on the ground when the tick began\n  touching = airborne and a wall touches\n  if touching: wallSide = that side, graceLeft = graceTime\n  else: graceLeft = graceLeft - dt\n  lockLeft = lockLeft - dt (never below 0), and 0 on the ground\n\n  groundJump = pressed and standing\n  kick = pressed and airborne and lock is over and wallSide is set\n         and (touching or graceLeft > 0)\n\n  if groundJump: vy = jumpSpeed\n  if kick: vy = jumpSpeed, vx = -wallSide * kickSpeed,\n           lockLeft = lockTime, graceLeft = 0       # set, never add\n  else if lock still running: vx stays as it was\n  else: vx = steer * runSpeed\n\n  move by vy * dt\n  if moving down and at or below the floor: land, clear the lock\n  else: vy = max(vy - gravity * dt, -maxFallSpeed)",
+    "invariants": [
+      {
+        "id": "kick-points-away-from-the-wall",
+        "statement": "A kick always pushes away from the wall it came from, whichever side that is."
+      },
+      {
+        "id": "no-stacking",
+        "statement": "No press makes the character rise faster than the jump speed."
+      },
+      {
+        "id": "lock-holds-the-kick",
+        "statement": "While the lock runs, the sideways speed does not change, whatever the player presses."
+      },
+      {
+        "id": "kicks-are-a-lock-time-apart",
+        "statement": "In one stretch of air, two kicks are never closer together than the lock time."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Holding toward the wall",
+        "problem": "A player who holds toward the wall while pressing jump cancels the kick on the next tick, and the character hops straight up the wall instead of away from it.",
+        "fix": "Tell your AI: fix the sideways speed for a short lock time after the kick and ignore the steering until it is over."
+      },
+      {
+        "title": "A press a little too late",
+        "problem": "Players press jump a few ticks after the wall is gone and think they did it right. Without a grace time the press does nothing and the game feels broken.",
+        "fix": "Tell your AI: remember the last wall and its side for a short grace time and kick off it when a press comes in time."
+      },
+      {
+        "title": "The kick adds to the speed",
+        "problem": "A kick that adds to the speed is weak after a fast fall and huge on the way up, and fast presses shoot the character up the wall.",
+        "fix": "Tell your AI: set the speeds of the kick, never add to the old ones."
+      },
+      {
+        "title": "Pressing fast on one wall",
+        "problem": "If every press on a wall kicks, a player who mashes the button climbs one wall for as long as they like, because the character is still touching it after the kick.",
+        "fix": "Tell your AI: allow no new kick until the lock time is over, and use up the grace time with each kick."
+      },
+      {
+        "title": "A wall next to the ground",
+        "problem": "A press on the ground next to a wall is read as a wall jump, so the ordinary jump suddenly flies sideways away from the wall.",
+        "fix": "Tell your AI: a press on the ground is always the ordinary jump. A wall only counts in the air."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "pressing-jump-on-a-wall-kicks-away",
+        "given": "Your character falls next to a wall on its right",
+        "when": "Press jump",
+        "then": "The character rises at the jump speed and is pushed to the left at the kick speed"
+      },
+      {
+        "id": "the-kick-goes-away-from-either-wall",
+        "given": "Your character falls next to a wall, once on the left and once on the right",
+        "when": "Press jump",
+        "then": "Both times the kick goes away from the wall"
+      },
+      {
+        "id": "kick-sets-the-speed-it-does-not-add",
+        "given": "Your character is next to a wall",
+        "when": "Press jump once while falling fast and once while still rising",
+        "then": "Both times the upward speed is the same"
+      },
+      {
+        "id": "holding-toward-the-wall-cannot-cancel-the-kick",
+        "given": "Your character has just been kicked off a wall",
+        "when": "The player holds toward the wall during the lock time",
+        "then": "The character keeps moving away at the kick speed"
+      },
+      {
+        "id": "control-returns-after-the-lock",
+        "given": "Your character has been kicked off a wall",
+        "when": "The lock time is over and the player holds a direction",
+        "then": "The character moves at the running speed in that direction"
+      },
+      {
+        "id": "a-late-press-still-kicks",
+        "given": "Your character left a wall a few ticks ago, less than the grace time",
+        "when": "Press jump",
+        "then": "The character kicks away from the wall it left"
+      },
+      {
+        "id": "a-press-that-is-too-late-does-nothing",
+        "given": "Your character left a wall longer ago than the grace time",
+        "when": "Press jump",
+        "then": "Nothing happens and the character keeps falling"
+      },
+      {
+        "id": "no-wall-no-kick",
+        "given": "Your character falls in open air",
+        "when": "Press jump",
+        "then": "Nothing happens"
+      },
+      {
+        "id": "on-the-ground-a-press-is-a-plain-jump",
+        "given": "Your character stands on the ground next to a wall",
+        "when": "Press jump while holding toward the wall",
+        "then": "The character makes an ordinary jump and is not pushed away"
+      },
+      {
+        "id": "no-second-kick-during-the-lock",
+        "given": "Your character has just been kicked off a wall that still touches it",
+        "when": "Press jump again",
+        "then": "Nothing new happens, the first kick goes on"
+      },
+      {
+        "id": "landing-ends-the-lock",
+        "given": "Your character is kicked off a wall with a long lock time, and the ground comes up to meet it before the lock is over",
+        "when": "It reaches the ground",
+        "then": "The lock ends and the player steers freely"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "air",
+        "name": "In the air"
+      },
+      {
+        "id": "wall",
+        "name": "At a wall"
+      },
+      {
+        "id": "kicked",
+        "name": "Kicked off"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "air",
+        "on": "jumps or steps off"
+      },
+      {
+        "from": "air",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "air",
+        "to": "wall",
+        "on": "touches a wall"
+      },
+      {
+        "from": "air",
+        "to": "kicked",
+        "on": "late press near a wall"
+      },
+      {
+        "from": "wall",
+        "to": "air",
+        "on": "leaves the wall"
+      },
+      {
+        "from": "wall",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "wall",
+        "to": "kicked",
+        "on": "presses jump"
+      },
+      {
+        "from": "kicked",
+        "to": "air",
+        "on": "lock time ends"
+      },
+      {
+        "from": "kicked",
+        "to": "wall",
+        "on": "lock ends at a wall"
+      },
+      {
+        "from": "kicked",
+        "to": "ground",
+        "on": "lands"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "wall-slide",
+        "order": "Check for the wall jump before the slide on every tick.",
+        "note": "The slide keeps the character next to the wall long enough to jump. A jump that starts from a slide should still set the speed, so it does not inherit the slow slide."
+      },
+      {
+        "with": "coyote-time",
+        "order": "Both use a short grace time. Keep them as two separate timers.",
+        "note": "One is for the ground edge and one for the wall, and a press near both should prefer the wall that is actually still touching."
+      },
+      {
+        "with": "jump-buffering",
+        "order": "Remember a press that comes just before the wall is touched.",
+        "note": "A remembered press then kicks on the first tick the wall touches, which makes tight climbs between two walls much easier."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "double-jump",
+        "issue": "A press in the air next to a wall can mean a kick off the wall or an air jump.",
+        "resolution": "Kick first when a wall is there and keep the air jump for the open air."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add a wall jump",
+      "a": "Paste this: Add a wall jump: a press in the air next to a wall, or a few ticks after leaving it, sets the speed up and away from the wall. Fix the sideways speed for a short lock time so holding toward the wall cannot cancel it, and allow no second kick until the lock is over."
+    },
+    {
+      "q": "why does my wall jump go straight up the wall",
+      "a": "The player is holding toward the wall and the steering overrides the kick on the next tick. Fix the sideways speed for a short moment after the kick and ignore the steering until it ends."
+    },
+    {
+      "q": "should a wall jump be as strong as a normal jump",
+      "a": "A good start is the same upward speed, with a sideways push a little above running speed. Weaker makes walls a trap, and much stronger makes the ground jump pointless next to a wall."
+    },
+    {
+      "q": "can the player climb one wall by jumping off it again and again",
+      "a": "Only if you allow it. Here a new kick waits for the lock time to end, and each kick uses up the grace time, so one touch gives one kick. Climbing needs a second wall, or you can lengthen the lock."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "wall-jump"
+}

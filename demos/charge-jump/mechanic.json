@@ -1,0 +1,331 @@
+{
+  "format": "0.1",
+  "id": "gm:charge-jump",
+  "slug": "charge-jump",
+  "version": "0.1.0",
+  "name": "Charge Jump",
+  "aliases": [
+    "Hold to jump higher",
+    "Variable charge jump",
+    "Power jump"
+  ],
+  "category": "movement",
+  "summary": "A charge jump lets the player decide how high to jump by how long they hold the button. A quick tap gives a small hop, a full hold gives the biggest jump, and letting go fires it. Count the hold in seconds, cap it at full, and lose it when the ground ends.",
+  "spec": {
+    "purpose": "A jump the player shapes with the button itself: a tap for a small hop, a long hold for a big leap. It makes a jump a decision, because a big one costs time before it starts.",
+    "state": [
+      {
+        "name": "y",
+        "type": "number",
+        "description": "Height of the body, up is positive."
+      },
+      {
+        "name": "vy",
+        "type": "number",
+        "description": "Vertical speed, up is positive."
+      },
+      {
+        "name": "grounded",
+        "type": "boolean",
+        "description": "Standing on the ground at the end of the last tick."
+      },
+      {
+        "name": "charging",
+        "type": "boolean",
+        "description": "A charge is building up."
+      },
+      {
+        "name": "charge",
+        "type": "number",
+        "description": "Seconds the button has been held for this charge, never more than the full time."
+      },
+      {
+        "name": "full",
+        "type": "boolean",
+        "description": "The charge has reached the full time."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "minJumpSpeed",
+        "unit": "units/s",
+        "default": 6,
+        "min": 3,
+        "max": 8,
+        "why": "The jump of a quick tap. Not zero, so a tap always does something. It stays under the full jump's lowest value, so the two can never swap places."
+      },
+      {
+        "name": "maxJumpSpeed",
+        "unit": "units/s",
+        "default": 16,
+        "min": 8,
+        "max": 30,
+        "why": "The jump of a full hold, the highest the character can jump from the ground. Height grows faster than speed, so a quarter more speed is already about half as high again."
+      },
+      {
+        "name": "chargeTime",
+        "unit": "s",
+        "default": 0.6,
+        "min": 0.2,
+        "max": 2,
+        "why": "How long the button must be held for the biggest jump. Around half a second feels like a decision. Much longer feels like waiting."
+      },
+      {
+        "name": "gravity",
+        "unit": "units/s²",
+        "default": 32,
+        "min": 5,
+        "max": 120,
+        "why": "How fast a rise slows down."
+      },
+      {
+        "name": "maxFallSpeed",
+        "unit": "units/s",
+        "default": 20,
+        "min": 5,
+        "max": 60,
+        "why": "The fastest the character can fall."
+      }
+    ],
+    "algorithm": "each tick:\n  supported = grounded and the floor is at or above the body\n  if not supported:\n    charge = nothing          # no charge in the air, a press does nothing\n    move like any body in the air\n    return\n  if cancel: charge = nothing, stand, return\n\n  if not charging:\n    if not pressed: stand, return\n    if the button is already up again: launch(minJumpSpeed)    # a tap\n    else: charging = true, charge = 0, stand, return\n  else if the button is held:\n    charge = min(charge + dt, chargeTime)       # seconds, never ticks\n    stand, return\n  else:\n    launch(minJumpSpeed + (maxJumpSpeed - minJumpSpeed) * charge / chargeTime)\n\nlaunch(speed): vy = speed, charge = nothing, move like any jump",
+    "invariants": [
+      {
+        "id": "launch-stays-in-range",
+        "statement": "A launch is never weaker than a tap and never stronger than a full hold."
+      },
+      {
+        "id": "longer-never-weaker",
+        "statement": "Holding longer never gives a weaker jump."
+      },
+      {
+        "id": "charge-needs-the-ground",
+        "statement": "Only a character standing on the ground builds up a charge."
+      },
+      {
+        "id": "charge-stays-in-range",
+        "statement": "The charge is never below nothing and never above the full time."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The charge counts ticks",
+        "problem": "A charge counted in ticks takes twice as long to fill on a game running at half the speed, so the same hold gives a different jump on every machine.",
+        "fix": "Tell your AI: add up the seconds the button is held, not the number of ticks."
+      },
+      {
+        "title": "A tap does nothing",
+        "problem": "If the jump grows from zero, a quick tap barely lifts the character and the button feels broken.",
+        "fix": "Tell your AI: the weakest jump is a real jump, with its own starting speed, never zero."
+      },
+      {
+        "title": "Holding past full",
+        "problem": "If the charge keeps growing after full, a long wait gives a jump far beyond what the level was built for.",
+        "fix": "Tell your AI: stop the charge at the full time and keep it there until the button is let go."
+      },
+      {
+        "title": "A button held through a landing",
+        "problem": "A player who keeps the button down in the air lands, and a game that only looks at the button's level starts a charge at once and then jumps again on release.",
+        "fix": "Tell your AI: start a charge only from a fresh press on the ground, never from a button that was already down."
+      },
+      {
+        "title": "The ground ends while charging",
+        "problem": "A character that slides off a ledge or whose floor drops away mid-charge keeps its charge and fires a jump from thin air when the button is let go.",
+        "fix": "Tell your AI: throw the charge away the moment the character is no longer on the ground."
+      },
+      {
+        "title": "The release that never comes",
+        "problem": "If the window loses focus or the character is hit while charging, the game may never see the button go up, so the character stays crouched or fires a surprise jump later.",
+        "fix": "Tell your AI: give the game a way to cancel a charge, and use it whenever focus is lost or the character is hurt."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "tap-gives-the-smallest-jump",
+        "given": "Your character stands on the ground",
+        "when": "Tap the button and let go at once",
+        "then": "The character jumps with the tap speed"
+      },
+      {
+        "id": "longer-hold-gives-a-stronger-jump",
+        "given": "Your character stands on the ground",
+        "when": "Hold the button for 0.2 seconds in one try and 0.4 seconds in another, then let go",
+        "then": "The longer hold jumps faster than the short one, and both beat a tap"
+      },
+      {
+        "id": "full-charge-gives-the-biggest-jump",
+        "given": "Your character stands on the ground",
+        "when": "Hold the button for the full time and let go",
+        "then": "The character jumps with the full speed"
+      },
+      {
+        "id": "holding-longer-than-full-adds-nothing",
+        "given": "Your character stands on the ground",
+        "when": "Hold the button for five seconds and let go",
+        "then": "The jump is the same as a full charge"
+      },
+      {
+        "id": "holding-does-not-launch-by-itself",
+        "given": "Your character stands on the ground",
+        "when": "Keep the button down for five seconds",
+        "then": "The character stays on the ground, with a full charge"
+      },
+      {
+        "id": "leaving-the-ground-loses-the-charge",
+        "given": "Your character is charging",
+        "when": "The floor drops away under it",
+        "then": "The character falls and the charge is gone"
+      },
+      {
+        "id": "button-held-from-the-air-does-not-charge-on-landing",
+        "given": "Your character falls with the button already down",
+        "when": "It lands and the button stays down, then is let go",
+        "then": "No charge builds and no jump happens"
+      },
+      {
+        "id": "press-in-the-air-does-nothing",
+        "given": "Your character is in the air",
+        "when": "Press the button",
+        "then": "No charge starts and the character keeps falling"
+      },
+      {
+        "id": "cancel-throws-the-charge-away",
+        "given": "Your character is charging",
+        "when": "The game cancels the charge, then the button is let go",
+        "then": "The charge is gone and no jump happens"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ready",
+        "name": "Ready",
+        "start": true
+      },
+      {
+        "id": "charging",
+        "name": "Charging"
+      },
+      {
+        "id": "full",
+        "name": "Fully charged"
+      },
+      {
+        "id": "air",
+        "name": "In the air"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ready",
+        "to": "charging",
+        "on": "presses and holds"
+      },
+      {
+        "from": "ready",
+        "to": "air",
+        "on": "taps or walks off"
+      },
+      {
+        "from": "charging",
+        "to": "full",
+        "on": "charge fills up"
+      },
+      {
+        "from": "charging",
+        "to": "ready",
+        "on": "charge is cancelled"
+      },
+      {
+        "from": "charging",
+        "to": "air",
+        "on": "lets go or ground ends"
+      },
+      {
+        "from": "full",
+        "to": "ready",
+        "on": "charge is cancelled"
+      },
+      {
+        "from": "full",
+        "to": "air",
+        "on": "lets go or ground ends"
+      },
+      {
+        "from": "air",
+        "to": "ready",
+        "on": "lands"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "coyote-time",
+        "order": "Let coyote time go first.",
+        "note": "Without it a character that just left a ledge loses a charge it has built, which feels unfair. With it, a short grace can keep the charge for a moment."
+      },
+      {
+        "with": "double-jump",
+        "order": "",
+        "note": "A charged jump from the ground and a fixed jump in the air make a clear pair: the player plans the first and corrects with the second."
+      },
+      {
+        "with": "stamina-system",
+        "order": "Check the cost when the charge starts.",
+        "note": "A big jump can cost a part of the bar. Take it when the jump fires, and refuse a charge that the bar cannot pay for."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "variable-jump-height",
+        "issue": "Both let the player choose the height with the button. Together, a charge picks the height before the jump and a cut shortens it after, and the player cannot tell which one they are controlling.",
+        "resolution": "Pick one. If you want both, cut a charged jump only when it is a tap."
+      },
+      {
+        "with": "jump-buffering",
+        "issue": "A remembered press from the air would start a charge on landing, and the button is not even down any more.",
+        "resolution": "Turn a remembered press into a tap jump, never into a charge."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i make a charge jump",
+      "a": "Paste this: Add a charge jump: while the player holds the jump button on the ground, count the seconds up to a full time, and when the button is let go jump with a speed between a small tap jump and a big full jump. Lose the charge when the ground ends."
+    },
+    {
+      "q": "how long should a charge jump take to charge",
+      "a": "Start with 0.6 seconds for the full charge. Around half a second feels like a choice, and under 0.3 seconds nobody can tell the middle jumps apart."
+    },
+    {
+      "q": "should a charge jump scale the speed or the height",
+      "a": "Scale the speed. Height grows with the square of the speed, so scaling the speed in a straight line still gives a smooth rise in height, and the character always follows the same gravity."
+    },
+    {
+      "q": "can the player move while charging a jump",
+      "a": "That is your choice. Standing still makes the charge a clear commitment. Letting the player walk makes it a tool for running jumps. This reference only covers the jump itself."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "charge-jump"
+}

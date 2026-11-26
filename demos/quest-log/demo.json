@@ -1,0 +1,82 @@
+{
+  "slug": "quest-log",
+  "name": "Quest Log",
+  "model": {
+    "states": [
+      {
+        "id": "open",
+        "name": "Not taken",
+        "start": true
+      },
+      {
+        "id": "active",
+        "name": "In progress"
+      },
+      {
+        "id": "ready",
+        "name": "Ready to report"
+      },
+      {
+        "id": "done",
+        "name": "Finished",
+        "end": true
+      },
+      {
+        "id": "failed",
+        "name": "Failed"
+      }
+    ],
+    "moves": [
+      {
+        "from": "open",
+        "to": "active",
+        "on": "player accepts"
+      },
+      {
+        "from": "open",
+        "to": "ready",
+        "on": "accepts with goals met"
+      },
+      {
+        "from": "active",
+        "to": "ready",
+        "on": "goals met, hand in"
+      },
+      {
+        "from": "active",
+        "to": "done",
+        "on": "all goals met"
+      },
+      {
+        "from": "ready",
+        "to": "done",
+        "on": "player hands in"
+      },
+      {
+        "from": "active",
+        "to": "open",
+        "on": "player abandons"
+      },
+      {
+        "from": "ready",
+        "to": "open",
+        "on": "player abandons"
+      },
+      {
+        "from": "active",
+        "to": "failed",
+        "on": "quest fails"
+      },
+      {
+        "from": "ready",
+        "to": "failed",
+        "on": "quest fails"
+      },
+      {
+        "from": "failed",
+        "to": "open",
+        "on": "player retries"
+      }
+    ]
+  }
+}

@@ -1,0 +1,330 @@
+{
+  "format": "0.1",
+  "id": "gm:ledge-grab",
+  "slug": "ledge-grab",
+  "version": "0.1.0",
+  "name": "Ledge Grab",
+  "aliases": [
+    "Ledge hang",
+    "Edge grab",
+    "Mantle"
+  ],
+  "category": "movement",
+  "summary": "A ledge grab catches a falling character by the top corner of a ledge and lets it hang there, then climb up or drop. Look at the whole stretch the hands travelled in a tick so a fast fall cannot skip the corner, and make the hands ignore ledges for a moment after letting go.",
+  "spec": {
+    "purpose": "Players misjudge jumps by a hand's width all the time. A ledge grab turns a near miss into a save, and it makes every edge a place to climb.",
+    "state": [
+      {
+        "name": "y",
+        "type": "number",
+        "description": "Height of the feet, up is positive."
+      },
+      {
+        "name": "vy",
+        "type": "number",
+        "description": "Vertical speed, up is positive."
+      },
+      {
+        "name": "grounded",
+        "type": "boolean",
+        "description": "Standing on the ground at the end of the last tick."
+      },
+      {
+        "name": "anchor",
+        "type": "number or none",
+        "description": "The height of the ledge corner being held or climbed, or none when the hands hold nothing."
+      },
+      {
+        "name": "climbLeft",
+        "type": "number",
+        "description": "Time left in the climb, in seconds. Zero while hanging."
+      },
+      {
+        "name": "regrabLeft",
+        "type": "number",
+        "description": "Time left in which the hands ignore ledges, in seconds."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "handHeight",
+        "unit": "units",
+        "default": 1.6,
+        "min": 0.5,
+        "max": 4,
+        "why": "How far the hands are above the feet. A grab puts the body so that the hands sit exactly on the corner, and a climb ends with the feet on it."
+      },
+      {
+        "name": "reach",
+        "unit": "units",
+        "default": 0.6,
+        "min": 0.1,
+        "max": 2,
+        "why": "How far below the corner the hands may be and still catch it. Large enough to forgive a near miss, small enough that the player still has to aim. About a third of the hand height."
+      },
+      {
+        "name": "climbTime",
+        "unit": "s",
+        "default": 0.45,
+        "min": 0.1,
+        "max": 2,
+        "why": "How long the climb up takes. Long enough to be seen, short enough not to feel like waiting."
+      },
+      {
+        "name": "regrabTime",
+        "unit": "s",
+        "default": 0.3,
+        "min": 0,
+        "max": 1,
+        "why": "How long after letting go the hands ignore ledges. Without it, the hands catch the same ledge again on the next tick and the player can never drop. Zero turns the wait off."
+      },
+      {
+        "name": "gravity",
+        "unit": "units/s²",
+        "default": 32,
+        "min": 5,
+        "max": 120,
+        "why": "How fast a fall speeds up."
+      },
+      {
+        "name": "maxFallSpeed",
+        "unit": "units/s",
+        "default": 20,
+        "min": 5,
+        "max": 60,
+        "why": "The fastest the character can fall, and so the farthest the hands can travel in a tick before a grab."
+      }
+    ],
+    "algorithm": "each tick:\n  if holding a ledge:\n    if climbing:\n      climbLeft = climbLeft - dt\n      if it is over: stand on the ledge, let go of the anchor\n      else: feet = anchor - handHeight * climbLeft / climbTime\n    else (hanging):\n      if up and the ledge is there: start the climb\n      else if the ledge is gone or down: let go, vy = 0, wait = regrabTime\n      else: stay with the hands on the corner\n    return\n\n  if standing on the ground: stay there, return\n  wait = wait - dt\n  move the feet by vy * dt\n  if moving down and at or below the floor: land, return     # landing comes first\n\n  handsFrom, handsTo = hand height before and after this move\n  if vy <= 0 and the wait is over and a ledge is there\n     and handsTo <= corner and handsFrom >= corner - reach:\n    grab: hands on the corner, vy = 0\n  else: vy = max(vy - gravity * dt, -maxFallSpeed)",
+    "invariants": [
+      {
+        "id": "hang-does-not-move",
+        "statement": "A hanging character does not move, whatever the ground below does."
+      },
+      {
+        "id": "grab-puts-the-hands-on-the-corner",
+        "statement": "After a grab the hands sit exactly on the corner of the ledge."
+      },
+      {
+        "id": "only-falling-grabs",
+        "statement": "A character that is still rising never grabs a ledge."
+      },
+      {
+        "id": "letting-go-waits",
+        "statement": "After letting go, the next grab never comes sooner than the wait time."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A fast fall skips the corner",
+        "problem": "If the grab only checks where the hands are at the end of a tick, a fast fall or a slow frame can carry them from above the corner to below the catch zone in one step, and the ledge is never caught.",
+        "fix": "Tell your AI: check the whole stretch the hands travelled in this tick against the catch zone."
+      },
+      {
+        "title": "Grabbing on the way up",
+        "problem": "A jump that passes a ledge while still rising gets yanked onto it, which feels like the game is taking over the jump.",
+        "fix": "Tell your AI: grab only when the character is falling or has stopped rising."
+      },
+      {
+        "title": "Dropping and grabbing again",
+        "problem": "When the player lets go, the hands are still exactly at the corner. Without a wait the next tick grabs the same ledge again and the player can never drop.",
+        "fix": "Tell your AI: after letting go, ignore ledges for a short wait time."
+      },
+      {
+        "title": "The floor after the climb",
+        "problem": "When the climb ends, the feet are on top of the ledge. If the game still reports the old, lower ground, the character falls off the ledge it has just climbed.",
+        "fix": "Tell your AI: report the top of the ledge as the floor from the tick the climb ends."
+      },
+      {
+        "title": "The ledge disappears or both buttons are pressed",
+        "problem": "A crumbling ledge or a press of up and down together leaves the character hanging on nothing or doing both at once.",
+        "fix": "Tell your AI: let go when the ledge is gone, and decide which button wins. Here up wins."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "falling-past-a-ledge-grabs-it",
+        "given": "Your character falls and its hands reach the corner of a ledge",
+        "when": "The hands pass the corner",
+        "then": "The character stops with its hands exactly on the corner and hangs"
+      },
+      {
+        "id": "rising-past-a-ledge-does-not-grab",
+        "given": "Your character jumps up past a ledge",
+        "when": "The hands pass the corner while it is still rising",
+        "then": "Nothing is grabbed and the jump goes on"
+      },
+      {
+        "id": "a-fast-fall-cannot-skip-the-ledge",
+        "given": "Your character falls so fast that in one tick its hands go from above the corner to below the catch zone",
+        "when": "That tick runs",
+        "then": "The ledge is still caught"
+      },
+      {
+        "id": "hanging-holds-still",
+        "given": "Your character hangs on a ledge",
+        "when": "The player does nothing for five seconds",
+        "then": "The character does not move at all"
+      },
+      {
+        "id": "up-climbs-onto-the-ledge",
+        "given": "Your character hangs on a ledge",
+        "when": "The player presses up",
+        "then": "After the climb time the character stands on top of the ledge"
+      },
+      {
+        "id": "down-lets-go-and-falls",
+        "given": "Your character hangs on a ledge",
+        "when": "The player presses down",
+        "then": "The character lets go and falls"
+      },
+      {
+        "id": "no-instant-regrab",
+        "given": "Your character has just let go of a ledge",
+        "when": "Its hands are still at the corner during the wait time, and then again a ledge reaches them after the wait is over",
+        "then": "The first is ignored and the second is caught"
+      },
+      {
+        "id": "a-ledge-that-vanishes-lets-go",
+        "given": "Your character hangs on a ledge",
+        "when": "The ledge disappears",
+        "then": "The character lets go and falls"
+      },
+      {
+        "id": "landing-beats-grabbing",
+        "given": "Your character is about to land and its hands pass a corner in the same tick",
+        "when": "That tick runs",
+        "then": "The character lands and grabs nothing"
+      },
+      {
+        "id": "a-ledge-out-of-reach-is-not-grabbed",
+        "given": "Your character falls with its hands well above or well below a corner",
+        "when": "A tick runs",
+        "then": "Nothing is grabbed"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "air",
+        "name": "In the air"
+      },
+      {
+        "id": "hang",
+        "name": "Hanging"
+      },
+      {
+        "id": "climb",
+        "name": "Climbing"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "air",
+        "on": "walks off an edge"
+      },
+      {
+        "from": "ground",
+        "to": "hang",
+        "on": "steps off, finds a ledge"
+      },
+      {
+        "from": "air",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "air",
+        "to": "hang",
+        "on": "hands pass a corner"
+      },
+      {
+        "from": "hang",
+        "to": "climb",
+        "on": "player presses up"
+      },
+      {
+        "from": "hang",
+        "to": "air",
+        "on": "lets go or ledge gone"
+      },
+      {
+        "from": "climb",
+        "to": "ground",
+        "on": "reaches the top"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "wall-slide",
+        "order": "",
+        "note": "At the top of a wall the slide ends and a grab can begin. When both fit, let the grab win."
+      },
+      {
+        "with": "coyote-time",
+        "order": "Check the ground and its grace time before the grab.",
+        "note": "A late jump from the edge you just left should still work, and a grab should not eat the press."
+      },
+      {
+        "with": "stamina-system",
+        "order": "Spend stamina on each tick of the hang and treat an empty bar like pressing down.",
+        "note": "A hang that costs stamina makes ledges a risk, not a free rest."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "wall-jump",
+        "issue": "A press while hanging can mean a jump off the wall or a climb up.",
+        "resolution": "Give the climb its own button, up, and let the jump button kick off the wall."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add a ledge grab",
+      "a": "Paste this: Add a ledge grab: when the character is falling and its hands pass the top corner of a ledge, check the whole stretch the hands travelled and hang from the corner. Up climbs onto the ledge, down lets go, and after letting go ignore ledges for a short wait time."
+    },
+    {
+      "q": "why does my character fall through a ledge instead of grabbing it",
+      "a": "The grab probably checks only where the hands end up. A fast fall carries them past the catch zone in one tick. Check the whole stretch they travelled instead."
+    },
+    {
+      "q": "why does my character grab the same ledge again after letting go",
+      "a": "After letting go, the hands are still at the corner, so the next tick catches it again. Make the hands ignore ledges for a short wait time, here a third of a second."
+    },
+    {
+      "q": "should the ledge grab happen on its own or need a button",
+      "a": "On its own is the forgiving choice and fits fast games. A button is for games where the player should be able to pass a ledge without catching it. Here it happens on its own."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "ledge-grab"
+}

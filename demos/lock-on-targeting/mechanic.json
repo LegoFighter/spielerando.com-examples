@@ -1,0 +1,458 @@
+{
+  "format": "0.1",
+  "id": "gm:lock-on-targeting",
+  "slug": "lock-on-targeting",
+  "version": "0.1.0",
+  "name": "Lock-on Targeting",
+  "aliases": [
+    "Target lock",
+    "Lock-on",
+    "Z-targeting",
+    "Soft lock",
+    "Target switching"
+  ],
+  "category": "combat",
+  "summary": "Lock-on targeting lets a button fix the camera and attacks on one enemy, and a flick of the stick moves to the next. The first pick weighs what the player looks at against what is nearest. The lock holds through a short loss of sight, lets go on a second press, and never keeps an enemy that is gone.",
+  "spec": {
+    "purpose": "In a fight with several enemies, the player should not have to aim by hand while dodging. Locking onto one enemy makes attacks and the camera follow it, and the rules for picking and keeping that enemy decide whether the lock feels helpful or fights the player.",
+    "state": [
+      {
+        "name": "targetId",
+        "type": "number or none",
+        "description": "Which target is locked, or none."
+      },
+      {
+        "name": "losing",
+        "type": "boolean",
+        "description": "The locked target is out of reach or out of sight right now."
+      },
+      {
+        "name": "lostFor",
+        "type": "number",
+        "description": "Seconds the target has been out of reach or sight."
+      },
+      {
+        "name": "switchReady",
+        "type": "boolean",
+        "description": "The stick has been back in the middle since the last switch."
+      },
+      {
+        "name": "lockWasHeld",
+        "type": "boolean",
+        "description": "The lock button was held in the last tick, to tell a new press from a held button."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "lockRange",
+        "unit": "units",
+        "default": 12,
+        "min": 3,
+        "max": 40,
+        "why": "How far away a target can be to be locked onto. Twelve is about a screen wide: far enough to pick out the enemy that matters, near enough that the player can see what it does."
+      },
+      {
+        "name": "breakRange",
+        "unit": "units",
+        "default": 16,
+        "min": 4,
+        "max": 60,
+        "why": "How far away the locked target can get before it counts as lost. It must be larger than the lock range, or a target at the edge flips between locked and lost. A smaller value counts as the lock range."
+      },
+      {
+        "name": "coneHalfAngle",
+        "unit": "degrees",
+        "default": 50,
+        "min": 10,
+        "max": 90,
+        "why": "How far to either side of the aim a first lock looks. Fifty degrees covers what the player is facing and a little more. A full search all around picks enemies the player never meant to fight."
+      },
+      {
+        "name": "graceTime",
+        "unit": "s",
+        "default": 1.5,
+        "min": 0.2,
+        "max": 5,
+        "why": "How long a locked target may stay out of reach or out of sight before the lock lets go. A second and a half bridges a pillar or a quick dodge without keeping a lock on something long gone."
+      },
+      {
+        "name": "angleWeight",
+        "unit": "",
+        "default": 1,
+        "min": 0,
+        "max": 4,
+        "why": "How much the angle counts against the distance when the first target is chosen. At one, a target 45 degrees to the side must be much nearer than one straight ahead to win. At zero the nearest wins, whatever the player looks at."
+      }
+    ],
+    "algorithm": "each tick:\n  pressed = button held now and not held last tick       # find the press yourself\n  flick = stick pushed and it was in the middle since the last switch\n\n  if locked and pressed: let go\n  else if free and pressed: lock onto the best target\n       score = distance / lockRange + angleWeight * angleOffAim / cone\n       only targets in reach, in sight and inside the cone; lowest score wins\n  else if locked:\n    if the target is not in the list: lock onto the nearest in reach, or let go\n    else if out of sight or farther than breakRange:\n       losing, lostFor += dt; at graceTime let go\n    else lostFor = 0, and if flick: lock onto the next target by angle around the player\n\n  angles are compared around the circle: the difference of two angles is wrapped into -180..180",
+    "invariants": [
+      {
+        "id": "never-a-target-that-is-gone",
+        "statement": "The lock only ever holds a target that is in the list of targets this tick, or none."
+      },
+      {
+        "id": "changes-only-for-a-reason",
+        "statement": "A lock starts only with a new press, and moves to another target only on a flick of the stick or when its target is gone."
+      },
+      {
+        "id": "grace-never-longer-than-set",
+        "statement": "A target is never kept out of reach or sight longer than the grace time."
+      },
+      {
+        "id": "resets-when-back",
+        "statement": "When the target is back in reach and in sight, the time it was lost starts again from zero."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Holding the button",
+        "problem": "If the game checks whether the lock button is down instead of whether it was just pressed, holding it locks and lets go again every tick, and the lock flickers.",
+        "fix": "Tell your AI: find the press yourself by comparing with the last tick, and act only on the new press."
+      },
+      {
+        "title": "Holding the stick",
+        "problem": "If the stick is read as a level, holding it to the side switches target every tick and flies through all enemies in a blink.",
+        "fix": "Tell your AI: one push is one switch, and the next switch needs the stick back in the middle."
+      },
+      {
+        "title": "The seam in the angles",
+        "problem": "Looking almost straight left, one angle is just above 180 degrees and the target's is just below minus 180. Subtracting them gives nearly 360, and the enemy right in front is outside the cone.",
+        "fix": "Tell your AI: wrap the difference of two angles into the range minus 180 to 180 before comparing."
+      },
+      {
+        "title": "A target that is gone",
+        "problem": "An enemy that dies or is removed while locked leaves the lock pointing at nothing: the camera stares at an empty spot or the game crashes on a missing enemy.",
+        "fix": "Tell your AI: look the target up every tick, and when it is gone, take the nearest one in reach or let go."
+      },
+      {
+        "title": "Dropping the lock at the first pillar",
+        "problem": "A lock that lets go the moment a wall or pillar blocks the view makes the player lock on again in the middle of a dodge.",
+        "fix": "Tell your AI: give the lock a grace time, and start it over when the target is back."
+      },
+      {
+        "title": "Two enemies in a line",
+        "problem": "When a second enemy stands exactly behind the first, no push left or right reaches it, because its angle is the same as the one locked.",
+        "fix": "Tell your AI: allow a target with the same angle as a switch target, the nearer one first."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "locks-on-the-best-target-in-front",
+        "given": "Two enemies, one nearer but to the side, one a bit farther but straight ahead",
+        "when": "Press lock",
+        "then": "The one straight ahead is locked"
+      },
+      {
+        "id": "ignores-targets-outside-the-cone",
+        "given": "Enemies at the side, behind and too far away",
+        "when": "Press lock",
+        "then": "Nothing is locked"
+      },
+      {
+        "id": "aim-counts-across-the-left-edge",
+        "given": "The player looks almost straight left, and an enemy stands just below that line",
+        "when": "Press lock",
+        "then": "The enemy is locked"
+      },
+      {
+        "id": "holding-the-button-locks-once",
+        "given": "An enemy ahead",
+        "when": "Hold the lock button for half a second",
+        "then": "It locks once and stays locked"
+      },
+      {
+        "id": "pressing-again-releases",
+        "given": "An enemy is locked",
+        "when": "Press lock again",
+        "then": "The lock lets go"
+      },
+      {
+        "id": "flick-switches-to-the-next-target-in-that-direction",
+        "given": "Three enemies in an arc, the middle one locked",
+        "when": "Flick the stick left, bring it back, flick it right twice",
+        "then": "Each flick moves the lock one step that way"
+      },
+      {
+        "id": "holding-the-stick-switches-once",
+        "given": "Three enemies in an arc, one locked",
+        "when": "Hold the stick to one side for two thirds of a second",
+        "then": "The lock moves exactly one step"
+      },
+      {
+        "id": "target-out-of-sight-gets-a-grace-time",
+        "given": "The locked enemy goes behind a pillar",
+        "when": "1.4 seconds pass, then it steps out again",
+        "then": "The lock was kept, and the grace time starts from zero next time"
+      },
+      {
+        "id": "grace-ran-out-releases",
+        "given": "The locked enemy goes behind a pillar",
+        "when": "1.5 seconds pass",
+        "then": "The lock lets go"
+      },
+      {
+        "id": "a-removed-target-passes-the-lock-on-or-lets-go",
+        "given": "An enemy is locked and dies",
+        "when": "The next tick runs, with other enemies near, then with none",
+        "then": "The lock moves to the nearest one, or lets go, and never holds the dead one"
+      },
+      {
+        "id": "keeps-the-lock-up-to-the-break-range",
+        "given": "An enemy 14 units away, then 17",
+        "when": "Try to lock onto it, then keep a lock on it",
+        "then": "It cannot be locked at 14, but a lock is kept at 14 and starts to be lost at 17"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "free",
+        "name": "No target",
+        "start": true
+      },
+      {
+        "id": "locked",
+        "name": "Locked on"
+      },
+      {
+        "id": "losing",
+        "name": "Losing it"
+      }
+    ],
+    "moves": [
+      {
+        "from": "free",
+        "to": "free",
+        "on": "nothing to lock"
+      },
+      {
+        "from": "free",
+        "to": "locked",
+        "on": "press locks a target"
+      },
+      {
+        "from": "locked",
+        "to": "locked",
+        "on": "keeps or switches"
+      },
+      {
+        "from": "locked",
+        "to": "free",
+        "on": "released or none left"
+      },
+      {
+        "from": "locked",
+        "to": "losing",
+        "on": "target out of reach"
+      },
+      {
+        "from": "losing",
+        "to": "losing",
+        "on": "waits for it"
+      },
+      {
+        "from": "losing",
+        "to": "locked",
+        "on": "back in sight or replaced"
+      },
+      {
+        "from": "losing",
+        "to": "free",
+        "on": "grace ran out or let go"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "dodge-roll",
+        "order": "Aim attacks at the locked target, and let the roll go in the stick's direction around it.",
+        "note": "While locked, the player circles the target instead of turning away from it."
+      },
+      {
+        "with": "enemy-patrol-and-chase",
+        "order": "Let a hidden enemy stay in the target list, marked as not visible.",
+        "note": "A lock then survives a moment behind a wall, and a new lock never picks an enemy the player cannot see."
+      },
+      {
+        "with": "health-and-damage",
+        "order": "Remove an enemy from the target list in the same tick its health reaches zero.",
+        "note": "The lock then passes on at once and the camera does not stare at a corpse."
+      },
+      {
+        "with": "camera-look-ahead",
+        "order": "Let the lock decide where the camera looks, and let look-ahead work while free.",
+        "note": "Two things steering the camera at once make it shake."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 1997,
+      "work": "Mega Man Legends",
+      "note": "A lock-on in a 3D action game with a camera the player controls, released in Japan on 18 December 1997, per Wikipedia citing Next Generation magazine of October 1997.",
+      "sources": [
+        {
+          "title": "Mega Man Legends (video game) (Wikipedia)",
+          "url": "https://en.wikipedia.org/wiki/Mega_Man_Legends_(video_game)",
+          "accessed": "2026-11-26"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 1986,
+        "work": "Lock-On (Data East, arcade)",
+        "note": "Precursor in a shooter: homing missiles need a lock on the target first. A magazine review of After Burner in November 1987 compared its lock-on to this game.",
+        "sources": [
+          {
+            "title": "After Burner (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/After_Burner",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1994,
+        "work": "RayForce",
+        "note": "Precursor in a shooter: its designer chose a lock-on laser that destroys several enemies at once, inspired by the bomb reticle of Xevious.",
+        "sources": [
+          {
+            "title": "RayForce (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/RayForce",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1995,
+        "work": "Panzer Dragoon (Sega Saturn)",
+        "note": "Precursor in a shooter: a homing laser locks onto up to eight enemies while the player sweeps the reticle over them and holds fire.",
+        "sources": [
+          {
+            "title": "Panzer Dragoon (video game) (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Panzer_Dragoon_(video_game)",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1996,
+        "work": "Tomb Raider",
+        "note": "Precursor as a soft lock: with weapons drawn, the hero locks onto nearby targets by herself, with no button. The sentence has no footnote on Wikipedia.",
+        "sources": [
+          {
+            "title": "Tomb Raider (1996 video game) (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Tomb_Raider_(1996_video_game)",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1997,
+        "work": "Mega Man Legends",
+        "note": "A lock-on in a 3D action game with a camera the player controls, released in Japan on 18 December 1997, per Wikipedia citing Next Generation magazine of October 1997.",
+        "sources": [
+          {
+            "title": "Mega Man Legends (video game) (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Mega_Man_Legends_(video_game)",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1998,
+        "work": "The Legend of Zelda: Ocarina of Time (Nintendo)",
+        "note": "Z-targeting, released in Japan on 21 November 1998: the camera follows the target and Link always faces it. In Iwata Asks, Yoshiaki Koizumi says the idea came from a staged sword fight in which one opponent attacks while the others wait, so Z-targeting flags one opponent and tells the others to wait. GamesRadar (2010) names this game as where lock-on was first seen; Wikipedia says it popularised a target lock system.",
+        "sources": [
+          {
+            "title": "The Legend of Zelda: Ocarina of Time (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/The_Legend_of_Zelda:_Ocarina_of_Time",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Iwata Asks: The Legend of Zelda: Ocarina of Time 3D, Original Development Staff Part 1, 3: Let's Go to Toei Kyoto Studio Park! (Nintendo)",
+            "url": "https://www.nintendo.com/en-gb/Iwata-Asks/Iwata-Asks-The-Legend-of-Zelda-Ocarina-of-Time-3D/Vol-2-Original-Development-Staff-Part-1/3-Let-s-Go-to-Toei-Kyoto-Studio-Park-/3-Let-s-Go-to-Toei-Kyoto-Studio-Park--231680.html",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Gaming's most important evolutions, page 7 (GamesRadar, 2010)",
+            "url": "https://www.gamesradar.com/gamings-most-important-evolutions/7/",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2001,
+        "work": "Halo: Combat Evolved (Bungie)",
+        "note": "Aim help that is hidden on purpose. Jaime Griesemer: when the player slows down near an enemy, the game assumes they are trying to aim, and the team tried to conceal how much help it gives.",
+        "sources": [
+          {
+            "title": "Halo devs share the decades-long story of the series' creation and legacy (Alissa McAloon, Game Developer, 2017-05-30)",
+            "url": "https://gamedeveloper.com/design/-i-halo-i-devs-share-the-decades-long-story-of-the-series-creation-and-legacy",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Halo: Combat Evolved (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Halo:_Combat_Evolved",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2002,
+        "work": "Metroid Prime",
+        "note": "A lock-on in a first-person game that lets the player circle while staying aimed. GamesRadar lists it among the games that took the idea from Ocarina of Time.",
+        "sources": [
+          {
+            "title": "Metroid Prime (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Metroid_Prime",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Gaming's most important evolutions, page 7 (GamesRadar, 2010)",
+            "url": "https://www.gamesradar.com/gamings-most-important-evolutions/7/",
+            "accessed": "2026-11-26"
+          }
+        ]
+      }
+    ],
+    "notes": "Researched for the origins page on lock-on targeting. The answer depends on the definition. CritPoints (2015) separates a hard lock, where a button turns character and camera to a target, from a soft lock, where the character turns by itself; shooters add a weapon lock for homing shots. This blueprint is a hard lock, so the earliest documented event is Mega Man Legends (December 1997); Ocarina of Time (November 1998) is the game GamesRadar names, and Wikipedia only says it popularised the system. Weapon locks go back to Lock-On (1986), and by November 1987 a magazine treated lock-on as a known mechanic; no source for an earlier one was found. In the same Iwata Asks interview Toru Osawa remembers a different trigger, a ninja circling a samurai with a chain weapon, and both he and Koizumi trace the problem back to Super Mario 64. A 1UP feature arguing that Mega Man Legends came before Ocarina could not be opened."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how does lock-on targeting work in games",
+      "a": "A button picks one enemy, mostly the one the player looks at and is near. The camera and the attacks then follow it until the player lets go, the enemy is gone or it stays out of reach too long. A flick of the stick moves to the next enemy."
+    },
+    {
+      "q": "why does my lock-on switch targets by itself",
+      "a": "The game picks the nearest target again every tick. Choose the target once, on the press, and keep it until the player flicks the stick or the target is lost."
+    },
+    {
+      "q": "what happens to the lock when the enemy dies",
+      "a": "Look the target up every tick. When it is gone, move to the nearest enemy in reach or let go. Never keep a number for an enemy that no longer exists."
+    },
+    {
+      "q": "what do i tell my ai to add lock-on targeting",
+      "a": "Paste this: Add lock-on. A new press picks the target with the best mix of nearness and angle to the aim, within 12 units and 50 degrees. A stick flick moves to the next one by angle, once per push. The lock survives 1.5 seconds out of sight, and a gone target passes it on or lets go."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "lock-on-targeting"
+}

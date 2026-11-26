@@ -1,0 +1,47 @@
+{
+  "slug": "day-night-cycle",
+  "name": "Day-Night Cycle",
+  "model": {
+    "states": [
+      {
+        "id": "day",
+        "name": "Day",
+        "start": true
+      },
+      {
+        "id": "dusk",
+        "name": "Dusk"
+      },
+      {
+        "id": "night",
+        "name": "Night"
+      },
+      {
+        "id": "dawn",
+        "name": "Dawn"
+      }
+    ],
+    "moves": [
+      {
+        "from": "day",
+        "to": "dusk",
+        "on": "the sun goes down"
+      },
+      {
+        "from": "dusk",
+        "to": "night",
+        "on": "sunset"
+      },
+      {
+        "from": "night",
+        "to": "dawn",
+        "on": "sunrise or sleep"
+      },
+      {
+        "from": "dawn",
+        "to": "day",
+        "on": "the light is full"
+      }
+    ]
+  }
+}

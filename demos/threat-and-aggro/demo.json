@@ -1,0 +1,77 @@
+{
+  "slug": "threat-and-aggro",
+  "name": "Threat and Aggro",
+  "model": {
+    "states": [
+      {
+        "id": "idle",
+        "name": "No target",
+        "start": true
+      },
+      {
+        "id": "locked",
+        "name": "Locked on"
+      },
+      {
+        "id": "turning",
+        "name": "Turning"
+      },
+      {
+        "id": "taunted",
+        "name": "Taunted"
+      }
+    ],
+    "moves": [
+      {
+        "from": "idle",
+        "to": "locked",
+        "on": "someone is hit"
+      },
+      {
+        "from": "idle",
+        "to": "taunted",
+        "on": "taunt lands"
+      },
+      {
+        "from": "locked",
+        "to": "idle",
+        "on": "no threat left"
+      },
+      {
+        "from": "locked",
+        "to": "turning",
+        "on": "rival passes the lead"
+      },
+      {
+        "from": "locked",
+        "to": "taunted",
+        "on": "taunt lands"
+      },
+      {
+        "from": "turning",
+        "to": "locked",
+        "on": "turn ends"
+      },
+      {
+        "from": "turning",
+        "to": "idle",
+        "on": "no threat left"
+      },
+      {
+        "from": "turning",
+        "to": "taunted",
+        "on": "taunt lands"
+      },
+      {
+        "from": "taunted",
+        "to": "locked",
+        "on": "taunt ends"
+      },
+      {
+        "from": "taunted",
+        "to": "idle",
+        "on": "taunt ends, no threat"
+      }
+    ]
+  }
+}

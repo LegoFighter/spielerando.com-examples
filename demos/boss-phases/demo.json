@@ -1,0 +1,57 @@
+{
+  "slug": "boss-phases",
+  "name": "Boss Phases",
+  "model": {
+    "states": [
+      {
+        "id": "one",
+        "name": "Phase one",
+        "start": true
+      },
+      {
+        "id": "two",
+        "name": "Phase two"
+      },
+      {
+        "id": "three",
+        "name": "Phase three"
+      },
+      {
+        "id": "changing",
+        "name": "Changing"
+      },
+      {
+        "id": "defeated",
+        "name": "Defeated",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "one",
+        "to": "changing",
+        "on": "first mark reached"
+      },
+      {
+        "from": "two",
+        "to": "changing",
+        "on": "second mark reached"
+      },
+      {
+        "from": "changing",
+        "to": "two",
+        "on": "change ends"
+      },
+      {
+        "from": "changing",
+        "to": "three",
+        "on": "change ends"
+      },
+      {
+        "from": "three",
+        "to": "defeated",
+        "on": "health is gone"
+      }
+    ]
+  }
+}

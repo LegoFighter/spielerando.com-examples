@@ -1,0 +1,48 @@
+{
+  "slug": "enemy-wave-spawner",
+  "name": "Enemy Wave Spawner",
+  "model": {
+    "states": [
+      {
+        "id": "resting",
+        "name": "Break",
+        "start": true
+      },
+      {
+        "id": "spawning",
+        "name": "Enemies arriving"
+      },
+      {
+        "id": "fighting",
+        "name": "Wave under way"
+      },
+      {
+        "id": "won",
+        "name": "All waves cleared",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "resting",
+        "to": "spawning",
+        "on": "countdown is over"
+      },
+      {
+        "from": "spawning",
+        "to": "fighting",
+        "on": "last enemy is in"
+      },
+      {
+        "from": "fighting",
+        "to": "resting",
+        "on": "cleared or too slow"
+      },
+      {
+        "from": "fighting",
+        "to": "won",
+        "on": "last wave cleared"
+      }
+    ]
+  }
+}

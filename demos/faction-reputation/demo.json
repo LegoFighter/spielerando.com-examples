@@ -1,0 +1,81 @@
+{
+  "slug": "faction-reputation",
+  "name": "Faction Reputation",
+  "model": {
+    "states": [
+      {
+        "id": "hostile",
+        "name": "Hostile"
+      },
+      {
+        "id": "wary",
+        "name": "Wary"
+      },
+      {
+        "id": "neutral",
+        "name": "Neutral",
+        "start": true
+      },
+      {
+        "id": "friendly",
+        "name": "Friendly"
+      },
+      {
+        "id": "allied",
+        "name": "Allied"
+      }
+    ],
+    "moves": [
+      {
+        "from": "neutral",
+        "to": "friendly",
+        "on": "favour reaches 25"
+      },
+      {
+        "from": "friendly",
+        "to": "neutral",
+        "on": "favour sinks below 20"
+      },
+      {
+        "from": "friendly",
+        "to": "allied",
+        "on": "favour reaches 70"
+      },
+      {
+        "from": "allied",
+        "to": "friendly",
+        "on": "favour sinks below 65"
+      },
+      {
+        "from": "neutral",
+        "to": "wary",
+        "on": "favour sinks below -15"
+      },
+      {
+        "from": "wary",
+        "to": "neutral",
+        "on": "favour reaches -10"
+      },
+      {
+        "from": "wary",
+        "to": "hostile",
+        "on": "favour sinks below -45"
+      },
+      {
+        "from": "hostile",
+        "to": "wary",
+        "on": "favour reaches -40"
+      },
+      {
+        "from": "allied",
+        "to": "neutral",
+        "on": "a long time passes"
+      },
+      {
+        "from": "hostile",
+        "to": "neutral",
+        "on": "a long time passes"
+      }
+    ]
+  }
+}

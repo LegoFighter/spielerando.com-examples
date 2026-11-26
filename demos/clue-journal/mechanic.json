@@ -1,0 +1,303 @@
+{
+  "format": "0.1",
+  "id": "gm:clue-journal",
+  "slug": "clue-journal",
+  "version": "0.1.0",
+  "name": "Clue Journal",
+  "aliases": [
+    "Case notebook",
+    "Evidence board",
+    "Deduction log"
+  ],
+  "category": "narrative",
+  "summary": "A clue journal keeps every clue the player finds, once, and lets them connect two of them to work out something new. A fitting pair is written down as a deduction, which can be connected like a clue. When the case's deductions are made, the player can close it. After a few misses the journal hints.",
+  "spec": {
+    "purpose": "The player solves a mystery by thinking, not by walking into the right room. The journal remembers what was found, checks what the player connects and helps when they are stuck, without ever giving the answer away.",
+    "state": [
+      {
+        "name": "found",
+        "type": "list of clue names",
+        "description": "The clues found so far, in the order they were found, each once."
+      },
+      {
+        "name": "made",
+        "type": "list of deduction names",
+        "description": "The deductions the player has worked out, in order, each once."
+      },
+      {
+        "name": "misses",
+        "type": "number",
+        "description": "Connections in a row that did not fit. A good connection sets it back to zero."
+      },
+      {
+        "name": "hint",
+        "type": "list of pairs",
+        "description": "The pairs the journal suggests right now. Empty until enough connections have missed."
+      },
+      {
+        "name": "closed",
+        "type": "boolean",
+        "description": "The case has been closed. After that nothing changes any more."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "hintAfter",
+        "unit": "misses",
+        "default": 3,
+        "min": 1,
+        "max": 10,
+        "why": "How many connections in a row may miss before the journal helps. Three leaves room to try things before it steps in."
+      },
+      {
+        "name": "revealPairs",
+        "unit": "pairs",
+        "default": 1,
+        "min": 1,
+        "max": 3,
+        "why": "How many pairs a hint names. One nudges, three nearly solves the case for the player."
+      }
+    ],
+    "algorithm": "the case lists: every clue that can be found, the links (two things make a deduction) and the deductions needed to close it\n\nfind(clue):\n  if closed, or the case does not list it, or it is already found: ignore\n  else add it to found\n\nconnect(a, b):\n  have = found + made\n  if closed, or a is b, or either is not in have: ignore\n  link = the link for a and b, in either order\n  if there is none: misses += 1, refused\n  else if its deduction is already made: ignore\n  else add the deduction to made, misses = 0\n\nclose():\n  if closed: ignore\n  if some needed deduction is not made: refused, misses unchanged\n  else closed = true\n\nafter every action:\n  hint = [] if all needed deductions are made or misses < hintAfter\n  else the first revealPairs links where both things are in have and the deduction is not made yet\n\nwhole-case check: play the links forward from the clues that can be found. Any needed deduction left over can never be made.",
+    "invariants": [
+      {
+        "id": "nothing-is-kept-twice",
+        "statement": "A clue or a deduction is in the journal once at most, and only if the case lists it."
+      },
+      {
+        "id": "deductions-come-from-things-in-hand",
+        "statement": "A deduction is only made from two things the player already holds, and a deduction is never lost."
+      },
+      {
+        "id": "hints-give-no-new-clues",
+        "statement": "A hint names only pairs the player already holds that still lead somewhere new."
+      },
+      {
+        "id": "a-closed-case-stays-closed",
+        "statement": "Once the case is closed, nothing the player does changes it."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A clue that can be missed",
+        "problem": "If the only way to learn something lies in a room the player can skip for good, the case can no longer be closed and nobody notices until the end.",
+        "fix": "Tell your AI: for every clue that can be missed, play the case forward without it. If a needed deduction disappears, give that clue a second place to be found."
+      },
+      {
+        "title": "Red herrings",
+        "problem": "A clue that belongs to no link is easy to treat as a bug: the journal drops it, or the case waits for it.",
+        "fix": "Tell your AI: keep every clue the case lists, and never make a deduction depend on a clue only because it was found."
+      },
+      {
+        "title": "The same pair twice",
+        "problem": "A player who connects a pair they already worked out gets a miss and sooner or later a hint they do not need.",
+        "fix": "Tell your AI: a pair that was already made is ignored, not counted as a miss. The same goes for finding a clue twice."
+      },
+      {
+        "title": "A hint that spoils",
+        "problem": "A hint that names clues the player has not found, or the final answer, takes away the thinking the case was built for.",
+        "fix": "Tell your AI: build a hint only from things the player already holds, and name pairs, never the deduction itself."
+      },
+      {
+        "title": "Using a deduction too early",
+        "problem": "If a deduction can be connected before it is made, the player can skip a step of the story.",
+        "fix": "Tell your AI: only clues found and deductions made can be connected. Anything else is ignored."
+      },
+      {
+        "title": "A case that asks for nothing",
+        "problem": "A case with no needed deductions can be closed at once, or never, depending on how the check is written.",
+        "fix": "Tell your AI: a case that needs nothing counts as done as soon as the first clue is found. Better still, never ship one."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "a-found-clue-is-kept",
+        "given": "An empty journal",
+        "when": "The player finds a clue that belongs to the case",
+        "then": "The journal holds that clue"
+      },
+      {
+        "id": "the-same-clue-twice-is-kept-once",
+        "given": "A journal that already holds a clue",
+        "when": "The player finds it again",
+        "then": "The journal still holds it once"
+      },
+      {
+        "id": "a-fitting-pair-makes-a-deduction",
+        "given": "A journal with a pair of clues that belong together",
+        "when": "The player connects them",
+        "then": "The journal writes down the deduction"
+      },
+      {
+        "id": "a-pair-works-in-either-order",
+        "given": "A journal with a pair of clues that belong together",
+        "when": "The player connects them the other way round",
+        "then": "The deduction is made just the same"
+      },
+      {
+        "id": "a-pair-that-does-not-fit-changes-nothing-but-the-counter",
+        "given": "A journal with two clues that do not belong together",
+        "when": "The player connects them",
+        "then": "Nothing is written down and the miss counter goes up by one"
+      },
+      {
+        "id": "a-deduction-can-be-connected-like-a-clue",
+        "given": "A journal with a deduction and a clue that fit together",
+        "when": "The player connects them",
+        "then": "A second deduction is made"
+      },
+      {
+        "id": "a-hint-comes-after-three-misses-and-names-only-pairs-in-hand",
+        "given": "A journal where two connections have missed and a fitting pair is in hand",
+        "when": "A third connection misses",
+        "then": "The journal names the fitting pair"
+      },
+      {
+        "id": "a-good-connection-clears-the-misses-and-the-hint",
+        "given": "A journal that is showing a hint",
+        "when": "The player makes a fitting connection",
+        "then": "The misses go back to zero and the hint disappears"
+      },
+      {
+        "id": "closing-too-early-is-refused",
+        "given": "A journal that is missing a needed deduction",
+        "when": "The player tries to close the case",
+        "then": "The case stays open and no miss is counted"
+      },
+      {
+        "id": "closing-with-every-deduction-solves-the-case",
+        "given": "A journal with every needed deduction",
+        "when": "The player closes the case",
+        "then": "The case is solved"
+      },
+      {
+        "id": "a-missable-clue-that-the-case-needs-is-found-by-the-check",
+        "given": "A case with one clue that can be skipped and is needed",
+        "when": "The whole-case check plays the case forward without it",
+        "then": "The check names that clue and the deduction that is lost"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "empty",
+        "name": "No clues yet",
+        "start": true
+      },
+      {
+        "id": "gathering",
+        "name": "Gathering clues"
+      },
+      {
+        "id": "hinted",
+        "name": "Hint shown"
+      },
+      {
+        "id": "ready",
+        "name": "Ready to close"
+      },
+      {
+        "id": "solved",
+        "name": "Solved",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "empty",
+        "to": "gathering",
+        "on": "first clue found"
+      },
+      {
+        "from": "empty",
+        "to": "ready",
+        "on": "first clue, needs nothing"
+      },
+      {
+        "from": "gathering",
+        "to": "hinted",
+        "on": "too many misses"
+      },
+      {
+        "from": "hinted",
+        "to": "gathering",
+        "on": "a pair fits"
+      },
+      {
+        "from": "gathering",
+        "to": "ready",
+        "on": "last deduction made"
+      },
+      {
+        "from": "hinted",
+        "to": "ready",
+        "on": "last deduction made"
+      },
+      {
+        "from": "ready",
+        "to": "solved",
+        "on": "player closes the case"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "dialogue-system",
+        "order": "Let the conversation hand out the clue first, then let the journal write it down.",
+        "note": "A line of talk can be a clue. Give each clue one name, so the journal and the conversation agree on what was found."
+      },
+      {
+        "with": "key-items",
+        "order": "Decide first which things in the world are clues and which are only objects the player carries.",
+        "note": "A found object can be both: the item goes in the bag, and its clue goes in the journal. Keep the two lists apart so using up the item never removes the clue."
+      },
+      {
+        "with": "achievements",
+        "order": "Count a solved case after the journal closes it, not when the last clue is found.",
+        "note": "Solving a case is a natural milestone, and so is solving it without a single hint."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i make a detective game where the player connects clues",
+      "a": "Give every clue a name, list which pairs make a deduction, and check each connection the player tries against that list. A fitting pair writes down a deduction, and a deduction can be connected like a clue. Ask your AI to keep each clue once and never lose a deduction."
+    },
+    {
+      "q": "how do i stop a player from missing a clue and getting stuck",
+      "a": "Play the case forward without each clue that can be skipped. If a needed deduction disappears, give that clue a second place to be found. Ask your AI to run this check whenever you change a case."
+    },
+    {
+      "q": "when should a mystery game give a hint",
+      "a": "After a few connections in a row that miss, three is a good start. Name a pair the player already holds, never a clue they have not found and never the answer itself."
+    },
+    {
+      "q": "what do i tell my ai to add a clue journal",
+      "a": "Paste this: Add a clue journal. Each clue is kept once. The player connects two clues or deductions, and a fitting pair writes down a new deduction. After three misses in a row, name one pair the player already holds. The case can be closed only when every needed deduction is made. Then check the whole case for clues that can be missed."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "clue-journal"
+}

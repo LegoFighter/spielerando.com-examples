@@ -1,0 +1,43 @@
+{
+  "slug": "knockback",
+  "name": "Knockback",
+  "model": {
+    "states": [
+      {
+        "id": "free",
+        "name": "Free",
+        "start": true
+      },
+      {
+        "id": "launched",
+        "name": "Pushed away"
+      },
+      {
+        "id": "recovering",
+        "name": "Protected"
+      }
+    ],
+    "moves": [
+      {
+        "from": "free",
+        "to": "launched",
+        "on": "is hit"
+      },
+      {
+        "from": "launched",
+        "to": "recovering",
+        "on": "control comes back"
+      },
+      {
+        "from": "launched",
+        "to": "free",
+        "on": "back, no protection"
+      },
+      {
+        "from": "recovering",
+        "to": "free",
+        "on": "protection ends"
+      }
+    ]
+  }
+}

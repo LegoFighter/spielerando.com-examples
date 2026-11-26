@@ -1,0 +1,122 @@
+{
+  "format": "0.1",
+  "id": "gm:charge-attack",
+  "slug": "charge-attack",
+  "version": "0.1.0",
+  "name": "Charge Attack",
+  "aliases": ["Charged shot", "Hold to power up", "Heavy attack"],
+  "category": "combat",
+  "summary": "A charge attack builds power while the attack button is held and strikes when it is let go. A quick tap is an ordinary attack, a longer hold hits harder up to a full charge, and the character is slower while charging. A hit that lands during the charge breaks it and staggers the character.",
+  "spec": {
+    "purpose": "A charge attack lets the player trade time and safety for power: a stronger strike for anyone willing to stand still, slowed down and open to being hit.",
+    "state": [
+      { "name": "phase", "type": "ready | charging | full | recovery | staggered", "description": "Where the character is: ready, building up, fully charged, recovering from a strike, or staggered by a hit." },
+      { "name": "charge", "type": "number", "description": "Seconds the button has been held in this charge, never above the time to a full charge." },
+      { "name": "timer", "type": "number", "description": "Time left in the recovery or the stagger, in seconds." },
+      { "name": "damage", "type": "number", "description": "The damage of the strike let go during the last tick. Zero means no strike." }
+    ],
+    "parameters": [
+      { "name": "chargeTime", "unit": "s", "default": 1.2, "min": 0.8, "max": 4, "why": "Time to a full charge. Long enough that waiting for it is a real risk, short enough that players will try it." },
+      { "name": "tapTime", "unit": "s", "default": 0.2, "min": 0.05, "max": 0.6, "why": "A hold shorter than this is a tap and gives an ordinary attack. It must stay below the time to a full charge." },
+      { "name": "baseDamage", "unit": "", "default": 10, "min": 1, "max": 100, "why": "The damage of a tap, and where the climb starts for a charged hit." },
+      { "name": "maxMultiplier", "unit": "x", "default": 4, "min": 1.5, "max": 10, "why": "How many times the plain damage a full charge deals. Four times pays for more than a second of risk without making every other attack pointless." },
+      { "name": "recoveryTime", "unit": "s", "default": 0.4, "min": 0.05, "max": 1.5, "why": "The wait after a charged strike before the next attack. A big hit that can be followed at once has no cost." },
+      { "name": "tapRecovery", "unit": "s", "default": 0.2, "min": 0.05, "max": 1, "why": "The wait after a tap. Shorter than after a charged strike, so ordinary attacks still feel quick." },
+      { "name": "staggerTime", "unit": "s", "default": 0.5, "min": 0.1, "max": 1.5, "why": "How long a hit during the charge leaves the character helpless. It is the price of being caught." },
+      { "name": "moveShare", "unit": "", "default": 0.4, "min": 0, "max": 1, "why": "The share of normal speed while charging. Zero stands still, one gives no slowdown. Slow enough to feel the weight, fast enough to keep aiming." }
+    ],
+    "algorithm": "each tick, from the phase the tick began in:\n  ready:    if attack pressed: phase = charging, charge = 0\n  charging or full:\n    if hit: phase = staggered, timer = staggerTime, no strike   # a hit beats a release in the same tick\n    else if button let go:\n      damage = baseDamage                                     if charge < tapTime\n      damage = baseDamage * (1 + (maxMultiplier - 1) * min(charge / chargeTime, 1))   otherwise\n      phase = recovery, timer = tapRecovery or recoveryTime\n    else: charge = min(charge + dt, chargeTime), and at chargeTime: phase = full\n  recovery or staggered: timer -= dt, and at zero: phase = ready\n\n  speed while charging or full = moveShare, in recovery or staggered 0, otherwise 1",
+    "invariants": [
+      { "id": "damage-stays-between-a-tap-and-a-full-charge", "statement": "A strike never does less than a tap and never more than a full charge, however long the button is held." },
+      { "id": "more-charge-never-hits-softer", "statement": "A longer hold never gives a weaker strike than a shorter one." },
+      { "id": "a-strike-needs-a-release", "statement": "A strike only comes from letting go of the button, never while the button is held or after a hit." },
+      { "id": "charge-stays-within-its-limit", "statement": "The charge never drops below zero and never goes above the time to a full charge." }
+    ],
+    "edgeCases": [
+      {
+        "title": "Holding on after the charge is full",
+        "problem": "If the damage keeps growing with the time held, a player who waits long enough one-shots everything, and the weapon stops being balanced against anything.",
+        "fix": "Tell your AI: stop counting at a full charge. Holding on adds nothing, and the character stays fully charged until the button is let go or a hit comes."
+      },
+      {
+        "title": "A hit and a release in the same moment",
+        "problem": "If the release is handled first, the player strikes a split second after taking a hit that should have broken the charge. If the hit is handled first but the strike still goes out, the charge was never really broken.",
+        "fix": "Tell your AI: decide from how the tick began. A hit during a charge always wins, and the strike is lost."
+      },
+      {
+        "title": "Holding the button through the recovery",
+        "problem": "A player who keeps the button down after a strike starts a new charge the moment the recovery ends, without ever pressing again. That makes the slow character charge all the time by accident.",
+        "fix": "Tell your AI: a charge only starts on a fresh press. A button that is already down when the recovery ends does nothing."
+      },
+      {
+        "title": "A tap that counts as a tiny charge",
+        "problem": "Without a tap threshold, every press has to wait through the slowdown and the long recovery, and quick attacks feel as heavy as charged ones.",
+        "fix": "Tell your AI: a hold shorter than the tap time is an ordinary attack with the short recovery."
+      },
+      {
+        "title": "Charge speed that depends on the frame rate",
+        "problem": "If the charge is counted in frames instead of seconds, a computer running twice as fast charges twice as fast, and the same hold gives different damage.",
+        "fix": "Tell your AI: add the time each tick covers, never a count of ticks."
+      }
+    ],
+    "conformance": [
+      { "id": "a-tap-is-an-ordinary-attack", "given": "Your character is ready", "when": "Press the attack button and let go after 0.1 seconds", "then": "The strike does 10 damage, the plain amount" },
+      { "id": "a-longer-hold-hits-harder-in-a-straight-line", "given": "Your character is ready", "when": "Hold the button for 0.4 seconds and let go, then for 0.6 seconds", "then": "The first strike does 20 damage and the second 25" },
+      { "id": "a-full-charge-is-the-most-and-holding-on-adds-nothing", "given": "Your character is ready", "when": "Hold the button for 1.2 seconds and let go, then for 5 seconds", "then": "Both strikes do 40 damage" },
+      { "id": "charging-slows-the-character", "given": "Your character is ready", "when": "Hold the attack button", "then": "The character moves at 0.4 of its normal speed while it charges, and at full speed again when it is ready" },
+      { "id": "a-hit-breaks-the-charge", "given": "Your character has been charging for 0.9 seconds", "when": "An enemy hits the character", "then": "There is no strike, the charge is gone and the character is staggered for about 0.5 seconds" },
+      { "id": "a-hit-and-a-release-in-one-tick-are-a-hit", "given": "Your character has been charging for a second", "when": "The button is let go in the same moment an enemy hits", "then": "The hit wins: no strike and the character is staggered" },
+      { "id": "holding-through-the-recovery-does-not-start-a-new-charge", "given": "Your character has just struck and the player keeps the button down", "when": "The recovery ends", "then": "The character is ready and does not charge until the button is pressed again" },
+      { "id": "a-press-during-recovery-or-stagger-is-ignored", "given": "Your character is recovering from a strike or staggered by a hit", "when": "Press the attack button", "then": "Nothing happens" },
+      { "id": "the-hit-does-not-depend-on-the-tick-length", "given": "Two games run the same 0.6 second hold, one at 120 ticks a second and one at 10", "when": "The button is let go", "then": "Both strikes do the same damage" },
+      { "id": "a-tap-recovers-faster-than-a-charged-hit", "given": "Your character has just struck once with a tap and once with a charge", "when": "Count the time until it can attack again", "then": "The tap is ready sooner" },
+      { "id": "a-hit-while-ready-does-nothing-to-the-attack", "given": "Your character is ready", "when": "An enemy hits the character", "then": "The attack is unchanged and the character is still ready" }
+    ]
+  },
+  "model": {
+    "states": [
+      { "id": "ready", "name": "Ready", "start": true },
+      { "id": "charging", "name": "Charging" },
+      { "id": "full", "name": "Fully charged" },
+      { "id": "recovery", "name": "Recovering" },
+      { "id": "staggered", "name": "Staggered" }
+    ],
+    "moves": [
+      { "from": "ready", "to": "charging", "on": "attack pressed" },
+      { "from": "charging", "to": "full", "on": "charge fills up" },
+      { "from": "charging", "to": "recovery", "on": "button let go" },
+      { "from": "full", "to": "recovery", "on": "button let go" },
+      { "from": "charging", "to": "staggered", "on": "hit breaks charge" },
+      { "from": "full", "to": "staggered", "on": "hit breaks charge" },
+      { "from": "recovery", "to": "ready", "on": "recovery is over" },
+      { "from": "staggered", "to": "ready", "on": "stagger is over" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "stamina-system", "order": "Check the cost when the charge starts, and spend it on the strike.", "note": "A charge that can drain a meter makes holding on a decision. Refuse to start a charge when the meter cannot pay for it." },
+      { "with": "health-and-damage", "order": "", "note": "The strike hands its damage to the same damage rules as any other attack. Keep the charge curve in one place." },
+      { "with": "knockback", "order": "", "note": "A full charge can push harder than a tap. Scale the push with the charge so the heavy hit also feels heavy." }
+    ],
+    "conflictsWith": [
+      { "with": "combo-system", "issue": "A chain wants quick presses, and a charge wants one long hold on the same button.", "resolution": "Let a tap feed the chain as usual, and start a charge only when the button is still down after the tap time." }
+    ],
+    "variants": ["charge-jump"]
+  },
+  "history": { "earliestDocumented": null, "timeline": [], "notes": "Where this mechanic comes from has not been researched yet." },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "what do i tell my ai to add a charge attack", "a": "Paste this: Add a charge attack. Holding the attack button charges for up to 1.2 seconds and letting go strikes. A hold under 0.2 seconds is an ordinary attack. Damage climbs in a straight line from 10 to 40, holding longer adds nothing, the character moves at 0.4 of its speed while charging, and a hit breaks the charge and staggers the character for half a second." },
+    { "q": "how long should a charge attack take to charge", "a": "A little over a second is a good start. Shorter and the charge is just the normal attack, longer and players stop using it because the fight is over before it is ready." },
+    { "q": "should a charge attack slow the player down", "a": "Yes, a little. Slowing to about 0.4 of normal speed makes the commitment visible and keeps the player able to aim. Standing completely still makes the charge feel punishing." },
+    { "q": "what happens if the player gets hit while charging", "a": "Here the charge is lost and the character is staggered for half a second. Without that, charging has no risk and every player charges all the time." }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "charge-attack"
+}

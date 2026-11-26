@@ -1,0 +1,250 @@
+{
+  "format": "0.1",
+  "id": "gm:cover-system",
+  "slug": "cover-system",
+  "version": "0.1.0",
+  "name": "Cover System",
+  "aliases": ["Take cover", "Hiding spots", "Cover and peek"],
+  "category": "combat",
+  "summary": "Cover lets a character stop attacks from one side by standing behind an object. The cover takes the damage first and passes on only what is left when it breaks. Stepping in and peeking to shoot leave the character open, and attacks from the other side ignore the cover completely.",
+  "spec": {
+    "purpose": "Cover turns a fight into a choice between safety and shooting: the player hides to survive, then pays with exposure each time they peek to hit back.",
+    "state": [
+      { "name": "phase", "type": "open | entering | covered | peeking", "description": "Where the character is: in the open, stepping in, fully behind cover, or peeking." },
+      { "name": "health", "type": "number", "description": "The character's health, never below zero." },
+      { "name": "coverHealth", "type": "number", "description": "What the cover can still take. At zero it is gone." },
+      { "name": "coverSide", "type": "number", "description": "The side of the attackers the cover shields: -1 left, 1 right." },
+      { "name": "timer", "type": "number", "description": "Time left in stepping in or in the shortest peek, in seconds." },
+      { "name": "fired", "type": "boolean", "description": "The character fired during the last tick." }
+    ],
+    "parameters": [
+      { "name": "maxHealth", "unit": "", "default": 100, "min": 20, "max": 500, "why": "The character's full health. Cover is worth more the sooner a few hits would end the fight." },
+      { "name": "coverHealth", "unit": "", "default": 60, "min": 10, "max": 300, "why": "What a new piece of cover takes before it breaks. About half the character's health means cover buys time but cannot be sat behind forever." },
+      { "name": "enterTime", "unit": "s", "default": 0.3, "min": 0.05, "max": 1, "why": "Time to step in behind cover, with no protection yet. Long enough to be a real choice, short enough not to feel sticky." },
+      { "name": "peekTime", "unit": "s", "default": 0.45, "min": 0.1, "max": 1.5, "why": "The least time a peek lasts once it has begun. Letting go early does not shorten it, so a quick peek is never free." }
+    ],
+    "algorithm": "each tick, from the phase the tick began in:\n  shielded = phase is covered and coverHealth > 0 and the attack comes from coverSide\n  if shielded:\n    taken = min(damage, coverHealth)\n    coverHealth -= taken\n    health -= damage - taken          # only what the cover could not take\n  else:\n    health -= damage                  # in the open, stepping in, peeking, or from the other side\n  health never goes below 0\n  fired = fire pressed and phase is open or peeking\n  wants = cover button held and cover in reach and coverHealth > 0\n\n  open:     if wants: phase = entering, timer = enterTime, coverSide = the cover's side\n  entering: if not wants or the cover changed: phase = open\n            else timer -= dt, and at zero: phase = covered\n  covered:  if not wants or the cover changed: phase = open\n            else if peek held: phase = peeking, timer = peekTime\n  peeking:  if not wants or the cover changed: phase = open\n            else timer -= dt, and if peek is let go and timer is zero: phase = covered",
+    "invariants": [
+      { "id": "health-stays-in-range", "statement": "Health never drops below zero and never goes above the maximum." },
+      { "id": "cover-only-wears-down", "statement": "The cover's health never goes up, and a broken piece of cover stays broken." },
+      { "id": "a-shielded-hit-is-shared-not-lost", "statement": "When cover takes a hit, what the cover loses plus what the character loses adds up to the damage, never more and never less." },
+      { "id": "only-full-cover-protects", "statement": "While the character steps in, peeks or stands in the open, the cover takes no damage and the character takes all of it." }
+    ],
+    "edgeCases": [
+      {
+        "title": "Hits from the other side",
+        "problem": "If cover protects from every direction, an enemy that walks around it changes nothing, and the player can sit behind one crate all fight.",
+        "fix": "Tell your AI: cover has a side. Only a hit from that side goes into the cover, and a hit from the other side hurts the character in full."
+      },
+      {
+        "title": "Damage bigger than the cover",
+        "problem": "A big hit on nearly broken cover can either vanish completely or hurt the character for the whole amount, so the same hit feels very different from one moment to the next.",
+        "fix": "Tell your AI: the cover takes what it has left, and only the rest goes through to the character."
+      },
+      {
+        "title": "A hit and a peek in the same moment",
+        "problem": "If the game moves the character out first and then checks the hit, a player who pressed peek a split second before the hit gets hurt for a shot that came in while still hidden.",
+        "fix": "Tell your AI: decide from where the character stood when the tick began. The hit goes into the cover, and the peek starts afterwards."
+      },
+      {
+        "title": "Peeking for no cost",
+        "problem": "If a quick tap of peek lets the player shoot and be back behind cover in one frame, the exposure is too short to ever matter and the enemy can never punish it.",
+        "fix": "Tell your AI: a peek lasts a set minimum time, even if the button is let go at once."
+      },
+      {
+        "title": "Cover that was destroyed while in use",
+        "problem": "When the cover breaks, a character still marked as hidden stays safe behind nothing, or the game lets the player step back into a piece that no longer exists.",
+        "fix": "Tell your AI: when the cover's health reaches zero, put the character back in the open that same tick and refuse to step into that cover again."
+      }
+    ],
+    "conformance": [
+      { "id": "a-hit-from-the-shielded-side-goes-into-the-cover", "given": "Your character stands behind cover with 100 health and the cover has 60", "when": "An attack of 20 comes from the side the cover shields", "then": "The character still has 100 health and the cover has 40" },
+      { "id": "a-hit-from-the-other-side-ignores-the-cover", "given": "Your character stands behind cover with 100 health and the cover has 60", "when": "An attack of 20 comes from the other side", "then": "The character has 80 health and the cover still has 60" },
+      { "id": "stepping-in-takes-time-and-is-not-protected", "given": "Your character has just started to step in behind cover", "when": "An attack of 25 comes before the step is done", "then": "The character takes all 25 and the cover takes none. The step takes about 0.3 seconds" },
+      { "id": "peeking-is-not-protected", "given": "Your character peeks from behind cover", "when": "An attack of 30 comes from the shielded side", "then": "The character takes all 30 and the cover takes none" },
+      { "id": "a-break-passes-on-what-the-cover-could-not-take", "given": "Your cover has only 10 left", "when": "An attack of 25 comes from the shielded side", "then": "The cover drops to zero, the character loses 15 and is back in the open" },
+      { "id": "broken-cover-cannot-be-used-again", "given": "Your cover has just broken", "when": "The player keeps holding the cover button", "then": "The character stays in the open" },
+      { "id": "shooting-needs-a-peek", "given": "Your character stands fully behind cover", "when": "Press fire", "then": "Nothing is fired. Peeking or standing in the open does fire" },
+      { "id": "a-peek-lasts-its-shortest-time", "given": "Your character starts to peek and the player lets go at once", "when": "Wait", "then": "The character stays out for about 0.45 seconds before going back behind cover" },
+      { "id": "a-hit-and-a-peek-in-one-tick-are-judged-from-behind-cover", "given": "Your character is fully behind cover", "when": "A hit from the shielded side and the peek button come in the same tick", "then": "The cover takes the hit and the character starts peeking afterwards" },
+      { "id": "letting-go-of-the-cover-button-leaves-cover", "given": "Your character is behind cover or stepping in", "when": "The player lets go of the cover button, or the cover is no longer within reach", "then": "The character is in the open" },
+      { "id": "health-stops-at-zero", "given": "Your character has 100 health", "when": "An attack of 500 comes", "then": "Health is zero, not below" },
+      { "id": "zero-or-negative-damage-changes-nothing", "given": "Your character stands behind cover", "when": "An attack with damage below zero comes", "then": "Neither the character nor the cover gains anything" }
+    ]
+  },
+  "model": {
+    "states": [
+      { "id": "open", "name": "In the open", "start": true },
+      { "id": "entering", "name": "Stepping in" },
+      { "id": "covered", "name": "Behind cover" },
+      { "id": "peeking", "name": "Peeking" }
+    ],
+    "moves": [
+      { "from": "open", "to": "entering", "on": "cover button held" },
+      { "from": "entering", "to": "covered", "on": "step is done" },
+      { "from": "entering", "to": "open", "on": "button let go" },
+      { "from": "covered", "to": "peeking", "on": "peek pressed" },
+      { "from": "covered", "to": "open", "on": "leaves or cover breaks" },
+      { "from": "peeking", "to": "covered", "on": "peek is over" },
+      { "from": "peeking", "to": "open", "on": "leaves cover" }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      { "with": "health-and-damage", "order": "Run the hit through the cover first, then give the rest to the health.", "note": "The cover is a layer in front of health. Keep the damage rules in one place so cover and open ground share them." },
+      { "with": "knockback", "order": "", "note": "A shove can push a character out from behind cover. Decide whether a hit that the cover took still shoves." }
+    ],
+    "conflictsWith": [
+      { "with": "dodge-roll", "issue": "A roll that is safe from every hit makes cover less needed, and a roll out of cover can end inside the line of fire.", "resolution": "Let a roll start from cover, and treat the character as in the open from the first moment of it." }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 1999,
+      "work": "WinBack (Koei)",
+      "note": "Cover at corners in a third-person shooter, dated 23 September 1999. Guinness names it the earliest third-person shooter with a cover system that let players hide around corners and shoot when the chance came. Kotaku adds that it made players stop to shoot instead of running and gunning.",
+      "sources": [
+        {
+          "title": "First third-person shooter videogame with a cover system (Guinness World Records)",
+          "url": "https://www.guinnessworldrecords.com/world-records/420374-first-third-person-shooter-videogame-with-a-cover-system",
+          "accessed": "2026-11-26"
+        },
+        {
+          "title": "How Cover Shaped Gaming's Last Decade (Brian Ashcraft, Kotaku, 2010-01-20)",
+          "url": "https://kotaku.com/how-cover-shaped-gamings-last-decade-5452654",
+          "accessed": "2026-11-26"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 1975,
+        "work": "Gun Fight (arcade)",
+        "note": "Precursor: obstacles between the two shooters block shots and can be destroyed. The cover is simply there; the player does not take it.",
+        "sources": [
+          {
+            "title": "Cover system (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Cover_system",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1986,
+        "work": "Rolling Thunder (Namco, arcade)",
+        "note": "Precursor in a 2D action game: the player hides behind crates and other obstacles and lurks behind doors to avoid fire. Den of Geek calls it in many ways the precursor to the modern cover shooter.",
+        "sources": [
+          {
+            "title": "Rolling Thunder: Namco's Hidden Arcade Gem (Ryan Lambie, Den of Geek, 2019-03-15)",
+            "url": "https://www.denofgeek.com/games/rolling-thunder-history/",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1995,
+        "work": "Time Crisis (Namco, arcade)",
+        "note": "Precursor on a fixed path: a foot pedal works as a dedicated cover button. Kotaku notes that the route is set, as in any rail shooter, and Guinness says the game experimented with cover.",
+        "sources": [
+          {
+            "title": "How Cover Shaped Gaming's Last Decade (Brian Ashcraft, Kotaku, 2010-01-20)",
+            "url": "https://kotaku.com/how-cover-shaped-gamings-last-decade-5452654",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Cover system (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Cover_system",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 1999,
+        "work": "WinBack (Koei)",
+        "note": "Cover at corners in a third-person shooter, dated 23 September 1999. Guinness names it the earliest third-person shooter with a cover system that let players hide around corners and shoot when the chance came. Kotaku adds that it made players stop to shoot instead of running and gunning.",
+        "sources": [
+          {
+            "title": "First third-person shooter videogame with a cover system (Guinness World Records)",
+            "url": "https://www.guinnessworldrecords.com/world-records/420374-first-third-person-shooter-videogame-with-a-cover-system",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "How Cover Shaped Gaming's Last Decade (Brian Ashcraft, Kotaku, 2010-01-20)",
+            "url": "https://kotaku.com/how-cover-shaped-gamings-last-decade-5452654",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2001,
+        "work": "Metal Gear Solid 2: Sons of Liberty",
+        "note": "The wall press now allows firing from cover, and enemies also take cover and pop out to shoot at the player.",
+        "sources": [
+          {
+            "title": "Metal Gear Solid 2: Sons of Liberty (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Metal_Gear_Solid_2:_Sons_of_Liberty",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2003,
+        "work": "Kill Switch (Namco)",
+        "note": "Cover becomes the core of the game, and blind fire from behind cover is added. Guinness names it for making cover-based shooting the core mechanic.",
+        "sources": [
+          {
+            "title": "First cover-based shooter (Guinness World Records)",
+            "url": "https://www.guinnessworldrecords.com/world-records/99317-first-cover-based-shooter",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2006,
+        "work": "Gears of War (Epic Games)",
+        "note": "A shooter built on cover that Kotaku says led a wave of cover games while not inventing the idea. At GDC 2007 the team named kill.switch as the main inspiration for its cover system.",
+        "sources": [
+          {
+            "title": "How Cover Shaped Gaming's Last Decade (Brian Ashcraft, Kotaku, 2010-01-20)",
+            "url": "https://kotaku.com/how-cover-shaped-gamings-last-decade-5452654",
+            "accessed": "2026-11-26"
+          },
+          {
+            "title": "Post-GDC: Cliff Bleszinski Says Iteration Won Gears of War (Jason Dobson, Game Developer, 2007-03-12)",
+            "url": "https://www.gamedeveloper.com/game-platforms/post-gdc-cliff-bleszinski-says-iteration-won-i-gears-of-war-i-",
+            "accessed": "2026-11-26"
+          }
+        ]
+      },
+      {
+        "year": 2010,
+        "work": "Vanquish",
+        "note": "Some cover breaks easily and the score drops the longer the player stays in cover, so the game pushes the player out of it.",
+        "sources": [
+          {
+            "title": "Vanquish (video game) (Wikipedia)",
+            "url": "https://en.wikipedia.org/wiki/Vanquish_(video_game)",
+            "accessed": "2026-11-26"
+          }
+        ]
+      }
+    ],
+    "notes": "Researched for the origins page on the cover system. The answer depends on the definition: something on screen that blocks shots (Gun Fight, 1975; Space Invaders, which Kotaku dates to 1977 and Wikipedia to 1978), hiding as a move in 2D (Rolling Thunder, 1986), a dedicated cover input on a fixed path (Time Crisis, 1995), sticking to cover and leaning out in a third-person shooter (WinBack, 1999, the Guinness record), or cover as the core of the game (Kill Switch, 2003, a second Guinness record). The earliest documented event here follows the form this blueprint builds, which is closest to WinBack's. Wikipedia's history of cover leans on Kotaku for most steps, so the two are not independent. Every source read agrees that Gears of War spread cover widely and did not invent it. No statement by the designers of WinBack or Time Crisis on where their cover came from was found."
+  },
+  "implementations": [{ "engine": "typescript", "file": "reference.ts", "test": "reference.test.ts" }],
+  "proofs": [],
+  "questions": [
+    { "q": "what do i tell my ai to add a cover system", "a": "Paste this: Add a cover system. Cover shields one side and has health of its own. A hit from that side goes into the cover first and only the rest hurts the character. Stepping in takes 0.3 seconds with no protection, peeking to shoot lasts at least 0.45 seconds and is open, and hits from the other side ignore the cover." },
+    { "q": "how much health should cover have", "a": "About half the character's health is a good start. Cover that can take more makes fights slow, and cover that breaks in one hit is not worth walking to." },
+    { "q": "can the player shoot from behind cover", "a": "Here the player has to peek to fire. That is the price of safety. If your game allows blind fire from cover, make it weaker so peeking still has a reason." },
+    { "q": "why do enemies at the side ignore cover", "a": "Cover only stops what comes from the side it faces. That is what gives enemies a way to force the player out, by moving around instead of shooting harder." }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "cover-system"
+}

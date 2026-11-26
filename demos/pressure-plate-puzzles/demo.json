@@ -1,0 +1,97 @@
+{
+  "slug": "pressure-plate-puzzles",
+  "name": "Pressure Plate Puzzles",
+  "model": {
+    "states": [
+      {
+        "id": "idle",
+        "name": "Waiting",
+        "start": true
+      },
+      {
+        "id": "partial",
+        "name": "Some plates down"
+      },
+      {
+        "id": "open",
+        "name": "Open"
+      },
+      {
+        "id": "grace",
+        "name": "Closing soon"
+      }
+    ],
+    "moves": [
+      {
+        "from": "idle",
+        "to": "idle",
+        "on": "no plate is down"
+      },
+      {
+        "from": "idle",
+        "to": "partial",
+        "on": "a plate goes down"
+      },
+      {
+        "from": "idle",
+        "to": "open",
+        "on": "all plates at once"
+      },
+      {
+        "from": "partial",
+        "to": "partial",
+        "on": "some plates stay down"
+      },
+      {
+        "from": "partial",
+        "to": "idle",
+        "on": "the last plate lifts"
+      },
+      {
+        "from": "partial",
+        "to": "open",
+        "on": "the last plate is down"
+      },
+      {
+        "from": "open",
+        "to": "open",
+        "on": "all plates held"
+      },
+      {
+        "from": "open",
+        "to": "partial",
+        "on": "a plate lifts, no wait"
+      },
+      {
+        "from": "open",
+        "to": "idle",
+        "on": "all lift, no wait"
+      },
+      {
+        "from": "open",
+        "to": "grace",
+        "on": "a plate lifts"
+      },
+      {
+        "from": "grace",
+        "to": "grace",
+        "on": "the wait runs"
+      },
+      {
+        "from": "grace",
+        "to": "open",
+        "on": "all plates down again"
+      },
+      {
+        "from": "grace",
+        "to": "partial",
+        "on": "wait ends, plate down"
+      },
+      {
+        "from": "grace",
+        "to": "idle",
+        "on": "the wait ends"
+      }
+    ]
+  }
+}

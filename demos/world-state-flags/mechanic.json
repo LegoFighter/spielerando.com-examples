@@ -1,0 +1,229 @@
+{
+  "format": "0.1",
+  "id": "gm:world-state-flags",
+  "slug": "world-state-flags",
+  "version": "0.1.0",
+  "name": "World State Flags",
+  "aliases": [
+    "Story flags",
+    "Game flags",
+    "World variables",
+    "Quest flags"
+  ],
+  "category": "narrative",
+  "summary": "World state flags are the game's memory of what has happened: the bridge is down, the smith has been met, three keys are found. Doors, conversations and cutscenes ask this one list instead of keeping private notes. Names come from a fixed list, so a typing mistake is caught and never becomes a second, silent flag.",
+  "spec": {
+    "purpose": "One shared memory lets any part of the game react to what the player did, without the parts knowing about each other, so choices and progress can change the world in many places at once.",
+    "state": [
+      {
+        "name": "flags",
+        "type": "list of names",
+        "description": "The flags that are on, in alphabetical order. A flag that is off is simply not in the list."
+      },
+      {
+        "name": "counters",
+        "type": "name to number",
+        "description": "Counters that are above zero. A counter that is not listed is zero."
+      },
+      {
+        "name": "history",
+        "type": "list of changes",
+        "description": "The latest changes, oldest first, so you can find out why a door opened."
+      },
+      {
+        "name": "result",
+        "type": "text",
+        "description": "What the last action did: it changed something, changed nothing, used an unknown name, or used a bad amount."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "historyLimit",
+        "unit": "changes",
+        "default": 20,
+        "min": 1,
+        "max": 200,
+        "why": "How many recent changes are remembered. More helps when hunting a strange bug, but every saved game carries them."
+      }
+    ],
+    "algorithm": "names come from a list the game makes up front: flag names, and counter names with a top value.\n\nset flag:\n  if the name is not in the list: refuse, result = unknown-name\n  if the flag is already on: result = unchanged, nothing else happens\n  else: turn it on, write it to the history, result = changed\nclear flag: the same the other way round\nadd to counter by n:\n  if the name is not in the list: refuse, result = unknown-name\n  if n is not a whole number: refuse, result = bad-amount\n  new value = the old value plus n, kept between 0 and the top\n  if the value did not move: result = unchanged, else write it to the history\n\nholds(condition):\n  all: every one of these flags is on\n  any: at least one is on, and an empty list asks for nothing\n  none: none of these is on\n  atLeast: each counter is at least this high\n\nloading a save:\n  drop names the game no longer has, cut counters to their current top",
+    "invariants": [
+      {
+        "id": "only-known-names",
+        "statement": "The list of flags and counters never holds a name the game did not list."
+      },
+      {
+        "id": "counters-in-range",
+        "statement": "A counter is always a whole number from zero up to its own top, whatever is added to it."
+      },
+      {
+        "id": "refused-leaves-no-trace",
+        "statement": "An action that is refused or changes nothing leaves the flags, the counters and the history exactly as they were."
+      },
+      {
+        "id": "history-is-short",
+        "statement": "The history never holds more than the allowed number of changes and always keeps the newest ones."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A typing mistake becomes a second flag",
+        "problem": "The story sets \"bridge-dwon\" and the door waits for \"bridge-down\". Nothing complains, the door never opens, and nobody sees why.",
+        "fix": "Tell your AI: keep one list of all flag names, refuse any name that is not on it, and check every door and conversation against that list when the game loads."
+      },
+      {
+        "title": "A condition with an empty list",
+        "problem": "A line of talk says \"any of these flags\" with no flags in the list. A careless check says no, and the line can never be said.",
+        "fix": "Tell your AI: an empty list asks for nothing and always passes."
+      },
+      {
+        "title": "A counter goes below zero or past its top",
+        "problem": "The player hands in four keys but only three were found, and the counter shows minus one. Or a bonus adds ten moths to a jar that holds ten, and a later check for exactly ten fails.",
+        "fix": "Tell your AI: give every counter a top, keep it between zero and the top, and only accept whole numbers."
+      },
+      {
+        "title": "An old save has names the game no longer has",
+        "problem": "An update renames or removes a flag. Old saves still carry it, and the world is a little wrong for the player who loads one.",
+        "fix": "Tell your AI: when loading a save, drop every name the game no longer lists and cut each counter to its current top."
+      },
+      {
+        "title": "Setting a flag twice looks like news",
+        "problem": "Every time the player walks past the smith, the \"met the smith\" flag is set again and the game shows a new-entry sign or plays the jingle again.",
+        "fix": "Tell your AI: report whether a flag really changed, and only react to real changes."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "setting-a-flag-turns-it-on",
+        "given": "No flag is on",
+        "when": "the story sets \"bridge-down\"",
+        "then": "that flag is on, every other flag is still off, and the action reports a change"
+      },
+      {
+        "id": "setting-twice-changes-nothing",
+        "given": "\"bridge-down\" is already on",
+        "when": "the story sets it again",
+        "then": "the action reports no change and the history still holds one entry"
+      },
+      {
+        "id": "clearing-turns-it-off",
+        "given": "\"lamp-lit\" is on",
+        "when": "the story clears it",
+        "then": "it is off, and clearing it again reports no change"
+      },
+      {
+        "id": "unknown-name-is-refused",
+        "given": "The game knows \"bridge-down\" but not \"bridge-dwon\"",
+        "when": "the story sets the misspelled name or adds to a misspelled counter",
+        "then": "the action is refused as an unknown name, and nothing at all changes, not even the history"
+      },
+      {
+        "id": "counters-stop-at-their-ends",
+        "given": "A counter for keys has a top of 3",
+        "when": "you add 5, then take away 10",
+        "then": "it stops at 3, then at 0, and taking away from 0 reports no change"
+      },
+      {
+        "id": "empty-condition-always-holds",
+        "given": "A fresh world",
+        "when": "you ask whether an empty condition holds, or one with only empty lists",
+        "then": "it holds"
+      },
+      {
+        "id": "condition-needs-all-any-and-none",
+        "given": "Only \"bridge-down\" is on",
+        "when": "you check conditions that need all, any or none of some flags",
+        "then": "\"all\" needs every flag, \"any\" needs at least one, and \"none\" fails as soon as one of its flags is on"
+      },
+      {
+        "id": "counter-condition-needs-enough",
+        "given": "Two of three keys are found",
+        "when": "a door needs three, then you find the third",
+        "then": "the door check fails with two and passes with three, and a counter never touched counts as zero"
+      },
+      {
+        "id": "history-keeps-only-the-latest",
+        "given": "The history holds at most 3 changes",
+        "when": "five changes happen",
+        "then": "only the last three are kept, oldest first"
+      },
+      {
+        "id": "a-mistyped-name-in-a-condition-is-found-and-fails",
+        "given": "A condition names \"bridge-dwon\" and a counter \"keys-fnd\", neither of which exists",
+        "when": "you check it against the world and against the list of names",
+        "then": "the condition fails, and the check of names lists both mistakes"
+      },
+      {
+        "id": "an-old-save-is-brought-in-line-with-the-game",
+        "given": "A save holds a flag and a counter the game has since dropped, a repeated flag, and a counter above its current top",
+        "when": "the save is loaded",
+        "then": "the dropped names are gone, the repeat is gone, and the counter is cut to its top"
+      },
+      {
+        "id": "a-count-that-is-not-a-whole-number-is-refused",
+        "given": "A counter for keys",
+        "when": "you add 1.5, or something that is not a number",
+        "then": "the action is refused as a bad amount and the counter stays put"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "dialogue-system",
+        "order": "Set a flag when the player picks an answer, then let later answers ask for it.",
+        "note": "The conversation reads and writes the same list, so a promise made in one talk can change another talk hours later."
+      },
+      {
+        "with": "key-items",
+        "order": "Ask the flags when the player uses a key item on a door.",
+        "note": "A door can need both the key and a flag such as \"storm-over\", so story and items open it together."
+      },
+      {
+        "with": "achievements",
+        "order": "Change flags first, then let achievements read the new world.",
+        "note": "Many achievements are just a condition on the flag list, so they need no code of their own."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what are story flags in a game",
+      "a": "Named yes or no notes the game keeps about what has happened, such as the bridge being down. Any door, conversation or cutscene can look at them, so one deed can change the world in many places."
+    },
+    {
+      "q": "how do i stop typos in flag names",
+      "a": "Keep one list of every allowed name and refuse any other name. Then check every door and conversation against that list when the game loads, so a mistyped name shows up before a player meets it."
+    },
+    {
+      "q": "what do i tell my ai to add story flags",
+      "a": "Paste this: Add world state flags. Keep one list of allowed flag and counter names, refuse unknown names, keep counters between zero and a top value, report whether a change really happened, and drop unknown names when loading an old save."
+    },
+    {
+      "q": "should a flag be a number or a yes or no",
+      "a": "Use a yes or no for things that either happened or did not. Use a counter, with a top value, when you need to count, such as keys found. A counter with a top is easier to check than a pile of separate flags."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "world-state-flags"
+}

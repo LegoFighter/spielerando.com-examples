@@ -1,0 +1,82 @@
+{
+  "slug": "crouch-slide",
+  "name": "Crouch Slide",
+  "model": {
+    "states": [
+      {
+        "id": "upright",
+        "name": "Upright",
+        "start": true
+      },
+      {
+        "id": "sliding",
+        "name": "Sliding"
+      },
+      {
+        "id": "crouched",
+        "name": "Crouched"
+      },
+      {
+        "id": "air",
+        "name": "In the air"
+      }
+    ],
+    "moves": [
+      {
+        "from": "upright",
+        "to": "sliding",
+        "on": "crouch while fast"
+      },
+      {
+        "from": "upright",
+        "to": "crouched",
+        "on": "crouch while slow"
+      },
+      {
+        "from": "upright",
+        "to": "air",
+        "on": "leaves the ground"
+      },
+      {
+        "from": "sliding",
+        "to": "crouched",
+        "on": "slows or no room"
+      },
+      {
+        "from": "sliding",
+        "to": "upright",
+        "on": "stands up early"
+      },
+      {
+        "from": "sliding",
+        "to": "air",
+        "on": "slides off an edge"
+      },
+      {
+        "from": "crouched",
+        "to": "upright",
+        "on": "stands up, room above"
+      },
+      {
+        "from": "crouched",
+        "to": "air",
+        "on": "leaves the ground"
+      },
+      {
+        "from": "air",
+        "to": "upright",
+        "on": "lands"
+      },
+      {
+        "from": "air",
+        "to": "crouched",
+        "on": "lands, crouch held"
+      },
+      {
+        "from": "air",
+        "to": "sliding",
+        "on": "lands on a press"
+      }
+    ]
+  }
+}

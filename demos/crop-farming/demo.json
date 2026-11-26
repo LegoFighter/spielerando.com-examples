@@ -1,0 +1,57 @@
+{
+  "slug": "crop-farming",
+  "name": "Crop Farming",
+  "model": {
+    "states": [
+      {
+        "id": "empty",
+        "name": "Bare soil",
+        "start": true
+      },
+      {
+        "id": "growing",
+        "name": "Growing"
+      },
+      {
+        "id": "ripe",
+        "name": "Ready to pick"
+      },
+      {
+        "id": "wilted",
+        "name": "Wilted"
+      }
+    ],
+    "moves": [
+      {
+        "from": "empty",
+        "to": "growing",
+        "on": "plants a seed"
+      },
+      {
+        "from": "growing",
+        "to": "ripe",
+        "on": "grown enough"
+      },
+      {
+        "from": "growing",
+        "to": "wilted",
+        "on": "dry for too long"
+      },
+      {
+        "from": "ripe",
+        "to": "empty",
+        "on": "harvested"
+      },
+      {
+        "from": "ripe",
+        "to": "wilted",
+        "on": "left for too long"
+      },
+      {
+        "from": "wilted",
+        "to": "empty",
+        "on": "cleared away"
+      }
+    ]
+  }
+}

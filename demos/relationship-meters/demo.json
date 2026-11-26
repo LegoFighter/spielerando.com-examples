@@ -1,0 +1,68 @@
+{
+  "slug": "relationship-meters",
+  "name": "Relationship Meters",
+  "model": {
+    "states": [
+      {
+        "id": "neutral",
+        "name": "Neutral",
+        "start": true
+      },
+      {
+        "id": "friendly",
+        "name": "Friendly"
+      },
+      {
+        "id": "unfriendly",
+        "name": "Unfriendly"
+      }
+    ],
+    "moves": [
+      {
+        "from": "neutral",
+        "to": "neutral",
+        "on": "stays in the middle"
+      },
+      {
+        "from": "neutral",
+        "to": "friendly",
+        "on": "rises to friendly"
+      },
+      {
+        "from": "neutral",
+        "to": "unfriendly",
+        "on": "falls to unfriendly"
+      },
+      {
+        "from": "friendly",
+        "to": "friendly",
+        "on": "stays friendly"
+      },
+      {
+        "from": "friendly",
+        "to": "neutral",
+        "on": "falls back to neutral"
+      },
+      {
+        "from": "friendly",
+        "to": "unfriendly",
+        "on": "falls all the way"
+      },
+      {
+        "from": "unfriendly",
+        "to": "unfriendly",
+        "on": "stays unfriendly"
+      },
+      {
+        "from": "unfriendly",
+        "to": "neutral",
+        "on": "recovers to neutral"
+      },
+      {
+        "from": "unfriendly",
+        "to": "friendly",
+        "on": "jumps all the way up"
+      }
+    ]
+  }
+}

@@ -1,0 +1,370 @@
+{
+  "format": "0.1",
+  "id": "gm:gathering-nodes",
+  "slug": "gathering-nodes",
+  "version": "0.1.0",
+  "name": "Gathering Nodes",
+  "aliases": [
+    "Resource nodes",
+    "Harvest points",
+    "Pickable spots",
+    "Respawning resources"
+  ],
+  "category": "world",
+  "summary": "A gathering node is a tree, rock or herb patch with a few pickings in it. The player holds a button to take one, may need a better tool, and sometimes gets a lucky extra. A node picked clean stays empty for a while and then comes back full.",
+  "spec": {
+    "purpose": "Nodes put the materials of the world in places the player can find, learn and come back to. They turn walking around into a small hunt, and the limit on pickings and the wait for the node to return keep the world from running dry or being drained in a minute.",
+    "state": [
+      {
+        "name": "charges",
+        "type": "number",
+        "description": "Pickings left in the node."
+      },
+      {
+        "name": "regrowLeft",
+        "type": "number",
+        "description": "Time until the next picking grows back, in seconds. Zero while the node is full or empty."
+      },
+      {
+        "name": "respawnLeft",
+        "type": "number",
+        "description": "Time until an empty node comes back, in seconds."
+      },
+      {
+        "name": "progress",
+        "type": "number",
+        "description": "How long the current hold has lasted, in seconds."
+      },
+      {
+        "name": "gained",
+        "type": "number",
+        "description": "Items this tick gave. Above zero means a picking was taken."
+      },
+      {
+        "name": "refused",
+        "type": "boolean",
+        "description": "The tool was too weak on this tick."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "maxCharges",
+        "unit": "pickings",
+        "default": 3,
+        "min": 2,
+        "max": 10,
+        "why": "How many pickings a full node holds. At least two, so that a node is always seen to run down before it goes empty. More pickings make the spot worth a longer visit."
+      },
+      {
+        "name": "gatherTime",
+        "unit": "s",
+        "default": 2,
+        "min": 0.2,
+        "max": 10,
+        "why": "How long the player holds the button for one picking. Long enough to feel like work and to give the animation time, short enough not to bore. Rare nodes can take longer."
+      },
+      {
+        "name": "regrowTime",
+        "unit": "s",
+        "default": 20,
+        "min": 1,
+        "max": 300,
+        "why": "How long one picking takes to grow back in a node that is not empty. It lets a patient player pick the same spot again without waiting for the whole node to return."
+      },
+      {
+        "name": "respawnTime",
+        "unit": "s",
+        "default": 60,
+        "min": 5,
+        "max": 600,
+        "why": "How long an empty node stays empty before it comes back full. A minute is a good start: long enough to make the player move on, short enough to be worth returning to."
+      },
+      {
+        "name": "bonusChance",
+        "unit": "chance",
+        "default": 0.15,
+        "min": 0,
+        "max": 1,
+        "why": "The chance that a picking gives one extra item, from 0 to 1. A small surprise keeps routine work interesting. It costs the node nothing."
+      },
+      {
+        "name": "requiredTier",
+        "unit": "level",
+        "default": 1,
+        "min": 0,
+        "max": 5,
+        "why": "The tool level needed here. Zero means bare hands. A higher level gives a reason to improve tools and lets the world hold nodes the player cannot use yet."
+      }
+    ],
+    "algorithm": "each tick:\n  startedWith = charges\n\n  if charges = 0:\n    respawnLeft = respawnLeft - dt\n    when it is used up: charges = maxCharges\n  else if charges < maxCharges:\n    regrowLeft = regrowLeft - dt\n    while it is used up and charges < maxCharges: charges + 1, regrowLeft + regrowTime\n\n  if not gathering, or startedWith = 0: progress = 0\n  else if tier < requiredTier: progress = 0, refused\n  else:\n    progress = progress + dt\n    if progress >= gatherTime:\n      charges - 1, progress = progress - gatherTime\n      gained = 2 if roll < bonusChance else 1\n      if charges = 0: respawnLeft = respawnTime, progress = 0\n      else if no picking is growing back: regrowLeft = regrowTime",
+    "invariants": [
+      {
+        "id": "charges-in-range",
+        "statement": "A node never holds fewer than zero pickings or more than its full amount."
+      },
+      {
+        "id": "nothing-from-empty",
+        "statement": "An empty node never gives anything, and neither does a node picked with a tool that is too weak."
+      },
+      {
+        "id": "holding-time-pays",
+        "statement": "Pickings never come faster than the holding time allows, however slow or fast the game runs."
+      },
+      {
+        "id": "no-early-return",
+        "statement": "An empty node never comes back before its full wait is over, and it comes back full."
+      },
+      {
+        "id": "bonus-is-free",
+        "statement": "A lucky extra costs the node nothing: one picking is used up whether the player gets one item or two."
+      },
+      {
+        "id": "one-picking-per-tick",
+        "statement": "At most one picking is taken on a tick, however long the tick is."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Two players take the last picking",
+        "problem": "Two players hold the button on the same node and both finish on the same tick. If each looks at the node separately, both get the last picking.",
+        "fix": "Tell your AI: let one place own the node. Handle the players one after the other and let each one's finish take the picking before the next one is checked."
+      },
+      {
+        "title": "Letting go keeps the progress",
+        "problem": "The progress stays when the player lets go. Tapping the button over and over then takes pickings in tiny pieces, and the hold time means nothing.",
+        "fix": "Tell your AI: reset the progress to zero as soon as the player stops holding, steps away or switches tool."
+      },
+      {
+        "title": "The node comes back and is picked on the same tick",
+        "problem": "An empty node returns on the tick the player is holding the button. If the picking can start at once, the player gets a picking from a node they could not see yet.",
+        "fix": "Tell your AI: a node that was empty when the tick began cannot be picked on that tick. The hold counts from the next one."
+      },
+      {
+        "title": "A long frame gives a whole node at once",
+        "problem": "One very long tick, for example after the game was stuck, adds up to more time than three pickings. If every full gather time in it counts, the node is emptied in a blink.",
+        "fix": "Tell your AI: take at most one picking per tick, and keep the time that ran past for the next tick."
+      },
+      {
+        "title": "The lucky roll is spent on nothing",
+        "problem": "The game draws a random number every tick. Then the bonus depends on the frame rate and on how often the player is checked, and a replay cannot reproduce it.",
+        "fix": "Tell your AI: draw one random number for each picking, at the moment it is taken, and hand it in as a value."
+      },
+      {
+        "title": "Regrowth restarts with every picking",
+        "problem": "Each picking sets the regrow timer back to full. A player who keeps picking never sees a picking grow back, and the node only ever runs down.",
+        "fix": "Tell your AI: start the regrow timer only when none is running. Later pickings leave it alone."
+      },
+      {
+        "title": "The wrong tool wastes the player's time",
+        "problem": "The player holds the button for two seconds with a tool that is too weak, and only then finds out nothing happens.",
+        "fix": "Tell your AI: check the tool as soon as the button goes down and refuse at once with a clear sign, so the player knows what is missing."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "gathering-takes-time",
+        "given": "A full node and a gather time of 2 seconds",
+        "when": "the player holds the button",
+        "then": "nothing is given for the first 1.9 seconds, then one picking at 2 seconds"
+      },
+      {
+        "id": "release-loses-progress",
+        "given": "The player has held for 1.5 seconds",
+        "when": "they let go for a moment and hold again",
+        "then": "the progress is back at 0, and a picking needs the full 2 seconds again"
+      },
+      {
+        "id": "last-charge-depletes",
+        "given": "A full node with 3 pickings",
+        "when": "the player takes all three",
+        "then": "the node is empty and a 60 second wait begins"
+      },
+      {
+        "id": "depleted-gives-nothing",
+        "given": "An empty node",
+        "when": "the player holds the button for 5 seconds",
+        "then": "nothing is given and no progress builds up"
+      },
+      {
+        "id": "node-comes-back-full",
+        "given": "An empty node, 60 seconds from returning",
+        "when": "60 seconds pass",
+        "then": "it is still empty at 59.9 seconds and full with 3 pickings at 60"
+      },
+      {
+        "id": "coming-back-and-gathering-need-two-ticks",
+        "given": "An empty node that comes back on this tick",
+        "when": "the player is already holding the button",
+        "then": "the node is full but no progress has built up yet"
+      },
+      {
+        "id": "charges-regrow-one-by-one",
+        "given": "A node with 1 of 3 pickings left",
+        "when": "it is left alone for 20 seconds, then 20 more",
+        "then": "it has 2 pickings after the first 20 and is full after 40"
+      },
+      {
+        "id": "first-take-starts-the-regrow-timer",
+        "given": "A full node",
+        "when": "one picking is taken",
+        "then": "a 20 second wait for one to grow back begins"
+      },
+      {
+        "id": "regrow-timer-keeps-running-while-gathering",
+        "given": "A node where one picking is growing back",
+        "when": "the player takes a second picking 2 seconds later",
+        "then": "the wait does not start over, it is down by about those 2 seconds"
+      },
+      {
+        "id": "tool-too-weak-is-refused",
+        "given": "A node that needs tool level 1",
+        "when": "the player holds the button with bare hands for 10 seconds",
+        "then": "the game says no, nothing is given and no progress builds up"
+      },
+      {
+        "id": "right-tool-works",
+        "given": "A node that needs tool level 1",
+        "when": "the player uses level 1, or level 4",
+        "then": "a picking is taken either way"
+      },
+      {
+        "id": "bonus-uses-the-roll",
+        "given": "A bonus chance of 0.15",
+        "when": "the roll is 0.1, then 0.15",
+        "then": "0.1 gives 2 items and 0.15 gives 1, and a chance of 0 never gives an extra"
+      },
+      {
+        "id": "bonus-takes-no-extra-charge",
+        "given": "A full node",
+        "when": "a picking gives the lucky extra",
+        "then": "2 items come out but only 1 picking is used up"
+      },
+      {
+        "id": "a-slow-frame-keeps-leftover-time",
+        "given": "A gather time of 2 seconds and a tick of 3 seconds",
+        "when": "the player holds through it, then one more second",
+        "then": "one picking comes at once, and the leftover second makes the next one come after the one more second"
+      },
+      {
+        "id": "at-most-one-picking-per-tick",
+        "given": "A full node",
+        "when": "one tick of 100 seconds passes while the player holds",
+        "then": "only one picking is taken"
+      },
+      {
+        "id": "the-last-picking-clears-leftover-time",
+        "given": "A node with 1 picking left",
+        "when": "a long tick finishes it with time to spare",
+        "then": "the node is empty and the spare time is dropped"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "full",
+        "name": "Full",
+        "start": true
+      },
+      {
+        "id": "worn",
+        "name": "Partly picked"
+      },
+      {
+        "id": "depleted",
+        "name": "Used up"
+      }
+    ],
+    "moves": [
+      {
+        "from": "full",
+        "to": "worn",
+        "on": "first picking taken"
+      },
+      {
+        "from": "worn",
+        "to": "full",
+        "on": "all grown back"
+      },
+      {
+        "from": "worn",
+        "to": "depleted",
+        "on": "last picking taken"
+      },
+      {
+        "from": "depleted",
+        "to": "full",
+        "on": "node comes back"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "loot-table",
+        "order": "Roll what a picking gives from a table, once per picking.",
+        "note": "The node decides when something is given, the table decides what. Keep the bonus roll and the table roll apart."
+      },
+      {
+        "with": "item-durability",
+        "order": "Wear the tool when a picking is taken, not while holding.",
+        "note": "A tool that breaks in the middle of a hold wastes the player's time. Check before the hold starts."
+      },
+      {
+        "with": "stamina-system",
+        "order": "Spend the stamina for the whole picking when the hold starts.",
+        "note": "Gathering can cost stamina. If the bar runs out during the hold, the progress is lost, so refuse the start instead."
+      },
+      {
+        "with": "crafting-system",
+        "order": "Let nodes supply what recipes ask for, in amounts the player can plan.",
+        "note": "If a recipe needs ten of something, count how many nodes and how much waiting that takes."
+      },
+      {
+        "with": "day-night-cycle",
+        "order": "Let the time of day decide which nodes can be picked.",
+        "note": "A flower that only opens at night is a nice reason to come back. Make sure the reason is visible on the node."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i add resource nodes to my game",
+      "a": "Paste this: Add gathering nodes. Each node has 3 pickings. The player holds a button for 2 seconds to take one, and letting go starts the hold over. An empty node comes back full after 60 seconds, and a partly picked node grows one picking back every 20 seconds. Some nodes need a tool of a certain level."
+    },
+    {
+      "q": "how long should a node stay empty",
+      "a": "Long enough that the player moves on and finds another one, and short enough that coming back is worth it. Start with about a minute for common things, and make rare things wait longer."
+    },
+    {
+      "q": "should the player be able to hold the button for several pickings in a row",
+      "a": "Yes, it is kind: after a picking the hold carries on with the next one until the node is empty or the player lets go. Just make sure each picking still takes its full gather time."
+    },
+    {
+      "q": "why can two players both get the last item",
+      "a": "Each one checks the node on their own and sees one picking left. Let one place own the node and handle the players one after the other, so the second one sees an empty node."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "gathering-nodes"
+}

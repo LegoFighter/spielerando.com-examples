@@ -1,0 +1,354 @@
+{
+  "format": "0.1",
+  "id": "gm:ground-pound",
+  "slug": "ground-pound",
+  "version": "0.1.0",
+  "name": "Ground Pound",
+  "aliases": [
+    "Slam",
+    "Stomp",
+    "Dive bomb"
+  ],
+  "category": "movement",
+  "summary": "A ground pound pauses the character in the air, then slams it straight down at a fixed speed. The landing reports how far the slam fell, so a shock wave can grow with it, and leaves the character stunned for a moment. Set the speed instead of adding to the fall.",
+  "spec": {
+    "purpose": "A slam gives the player a heavy, committed move: a short wait, a fast drop and a landing with weight. It trades a moment of safety for force and a way to hit what is below.",
+    "state": [
+      {
+        "name": "y",
+        "type": "number",
+        "description": "Height of the body, up is positive."
+      },
+      {
+        "name": "vy",
+        "type": "number",
+        "description": "Vertical speed, up is positive."
+      },
+      {
+        "name": "grounded",
+        "type": "boolean",
+        "description": "Standing on the ground at the end of the last tick."
+      },
+      {
+        "name": "pound",
+        "type": "none, pause or slam",
+        "description": "Which part of the move the body is in."
+      },
+      {
+        "name": "pauseLeft",
+        "type": "number",
+        "description": "Time left in the pause before the slam, in seconds."
+      },
+      {
+        "name": "recoverLeft",
+        "type": "number",
+        "description": "Time left in the stun after a slam, in seconds."
+      },
+      {
+        "name": "slamFrom",
+        "type": "number",
+        "description": "The height the slam started from."
+      },
+      {
+        "name": "impact",
+        "type": "number",
+        "description": "How far the slam fell. Above zero only on the tick it landed."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "pauseTime",
+        "unit": "s",
+        "default": 0.15,
+        "min": 0,
+        "max": 0.6,
+        "why": "How long the character hangs in the air before the slam. Long enough to read as a wind-up, short enough not to feel like waiting. Zero slams on the next tick."
+      },
+      {
+        "name": "slamSpeed",
+        "unit": "units/s",
+        "default": 28,
+        "min": 8,
+        "max": 60,
+        "why": "How fast the slam falls. Above the normal fastest fall, so it clearly feels like a different move."
+      },
+      {
+        "name": "recoverTime",
+        "unit": "s",
+        "default": 0.3,
+        "min": 0.1,
+        "max": 1.5,
+        "why": "How long the character is stunned after landing. This is the price of the move: long enough to be a risk, short enough to try again."
+      },
+      {
+        "name": "minHeight",
+        "unit": "units",
+        "default": 1,
+        "min": 0.2,
+        "max": 5,
+        "why": "The least height above the ground at which a slam may start. Below it, the slam would be a landing with extra steps and the pause would look like a glitch."
+      },
+      {
+        "name": "gravity",
+        "unit": "units/s²",
+        "default": 32,
+        "min": 5,
+        "max": 120,
+        "why": "How fast a normal fall speeds up."
+      },
+      {
+        "name": "maxFallSpeed",
+        "unit": "units/s",
+        "default": 20,
+        "min": 5,
+        "max": 60,
+        "why": "The fastest a normal fall can be. The slam goes past it on purpose."
+      }
+    ],
+    "algorithm": "each tick:\n  if stunned:\n    if the floor is gone from under the body: fall normally, press ignored\n    else: stand, recoverLeft = recoverLeft - dt\n    return\n\n  if pausing:\n    if the floor has come up to the body: stand, return\n    pauseLeft = pauseLeft - dt\n    if it is over: pound = slam, vy = -slamSpeed   # no movement this tick\n    return\n\n  if slamming:\n    move down by slamSpeed * dt\n    if at or below the floor: stand on it, impact = slamFrom - floor, stunned for recoverTime\n    return\n\n  if standing on the ground: stay there, return\n  if pressed and height above the floor >= minHeight: pause in the air, vy = 0\n  else: fall or rise normally",
+    "invariants": [
+      {
+        "id": "slam-has-one-speed",
+        "statement": "While slamming, the character falls at exactly the slam speed, whatever it did before."
+      },
+      {
+        "id": "impact-is-reported-once",
+        "statement": "The drop of a slam is reported on the tick it lands and on no other tick, and it is never negative."
+      },
+      {
+        "id": "high-enough-to-start",
+        "statement": "A slam only starts when the character is at least the minimum height above the ground."
+      },
+      {
+        "id": "never-below-the-ground",
+        "statement": "A character that has landed is never below the ground, however long the tick."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The slam adds to the fall speed",
+        "problem": "If the slam adds speed to the current fall, the move is weak after a rise and absurdly fast after a long fall, and the sizes of the shock waves are all different.",
+        "fix": "Tell your AI: stop the character in the air first and then set the speed to the slam speed."
+      },
+      {
+        "title": "A long tick pushes the body below the ground",
+        "problem": "At slam speed, a slow frame moves the body several units in one tick. If it only checks for the ground afterwards, the character ends up inside the floor or falls through a thin one.",
+        "fix": "Tell your AI: check against the ground for the whole move of the tick and put the character on the ground when it is reached."
+      },
+      {
+        "title": "A press held through the landing",
+        "problem": "A player who keeps pressing down starts a new slam at the first chance, or the press on the tick of landing counts twice. The move turns into an endless bounce.",
+        "fix": "Tell your AI: react to the moment the button goes down, not to it being held, and ignore presses during the slam and the stun."
+      },
+      {
+        "title": "The ground moves",
+        "problem": "A floor that rises into a pausing character, or is smashed by the slam, leaves the character inside it or standing on nothing.",
+        "fix": "Tell your AI: look at the floor on every tick, stand on it when it has come up and fall when it is gone."
+      },
+      {
+        "title": "A slam that starts almost on the ground",
+        "problem": "A press a hand's width above the floor pauses the character for no reason and lands it with a huge-feeling stun for a tiny drop.",
+        "fix": "Tell your AI: start a slam only above a minimum height and ignore the press otherwise."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "pressing-down-in-the-air-pauses-then-slams",
+        "given": "Your character is in the air, high above the ground",
+        "when": "Press down",
+        "then": "The character stops in place for the pause time and then falls at the slam speed"
+      },
+      {
+        "id": "the-slam-ignores-the-normal-fall-limit",
+        "given": "Your character is slamming",
+        "when": "It falls for several ticks",
+        "then": "It stays at the slam speed, which is above the normal fastest fall"
+      },
+      {
+        "id": "landing-from-a-slam-reports-how-far-it-fell",
+        "given": "Your character slams from a height of twelve onto ground at two",
+        "when": "It lands",
+        "then": "The drop is reported as ten, once, and the character is stunned"
+      },
+      {
+        "id": "a-normal-landing-has-no-impact",
+        "given": "Your character falls normally",
+        "when": "It lands",
+        "then": "No drop is reported and the character is not stunned"
+      },
+      {
+        "id": "stunned-after-the-slam",
+        "given": "Your character has landed from a slam",
+        "when": "The player presses down again and again",
+        "then": "The character stays stunned for the recovery time, ignores the presses and then stands normally"
+      },
+      {
+        "id": "too-close-to-the-ground-does-nothing",
+        "given": "Your character is in the air, closer to the ground than the minimum height",
+        "when": "Press down",
+        "then": "Nothing happens and the character falls on normally"
+      },
+      {
+        "id": "pressing-on-the-ground-does-nothing",
+        "given": "Your character stands on the ground",
+        "when": "Press down",
+        "then": "Nothing happens"
+      },
+      {
+        "id": "a-second-press-does-not-restart-the-slam",
+        "given": "Your character is pausing or slamming",
+        "when": "The player presses down again",
+        "then": "The pause is not restarted and the slam is not changed"
+      },
+      {
+        "id": "a-floor-that-is-gone-drops-the-stunned-body",
+        "given": "Your character is stunned after a slam",
+        "when": "The floor under it disappears",
+        "then": "The character falls normally"
+      },
+      {
+        "id": "the-ground-coming-up-ends-the-pause",
+        "given": "Your character is pausing in the air",
+        "when": "The ground rises to the character",
+        "then": "The character stands on it and does not slam"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "air",
+        "name": "In the air"
+      },
+      {
+        "id": "pause",
+        "name": "Pausing"
+      },
+      {
+        "id": "slam",
+        "name": "Slamming"
+      },
+      {
+        "id": "stunned",
+        "name": "Stunned"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "air",
+        "on": "walks off an edge"
+      },
+      {
+        "from": "ground",
+        "to": "pause",
+        "on": "steps off, presses down"
+      },
+      {
+        "from": "air",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "air",
+        "to": "pause",
+        "on": "presses down up high"
+      },
+      {
+        "from": "pause",
+        "to": "slam",
+        "on": "pause is over"
+      },
+      {
+        "from": "pause",
+        "to": "ground",
+        "on": "ground comes up"
+      },
+      {
+        "from": "slam",
+        "to": "stunned",
+        "on": "hits the ground"
+      },
+      {
+        "from": "stunned",
+        "to": "ground",
+        "on": "stun is over"
+      },
+      {
+        "from": "stunned",
+        "to": "air",
+        "on": "floor is gone"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "double-jump",
+        "order": "Let the air jump come first and the slam second.",
+        "note": "A slam after an air jump falls from higher up, which makes the strongest shock wave and rewards a planned sequence."
+      },
+      {
+        "with": "health-and-damage",
+        "order": "Read the reported drop on the tick of landing.",
+        "note": "The drop is the number to scale damage or the size of the shock wave with, so a slam from higher up hits harder."
+      },
+      {
+        "with": "stamina-system",
+        "order": "Spend stamina when the slam starts.",
+        "note": "A refused slam should not pause the character, so check the cost before the pause."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "glide",
+        "issue": "Down in the air can mean slam, and a held jump button in the air can mean glide.",
+        "resolution": "Let the slam end the glide at once. It is the more committed move."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add a ground pound",
+      "a": "Paste this: Add a ground pound: a press of down in the air, high enough above the ground, stops the character for a short pause and then sets its fall speed to a fixed slam speed. On landing report how far it fell, stun the character for a short time and ignore presses during the slam and the stun."
+    },
+    {
+      "q": "why pause in the air before the slam",
+      "a": "The pause tells the player the move has started and shows the enemy what is coming. Without it, the slam feels like an ordinary fall. A tenth of a second is enough."
+    },
+    {
+      "q": "how long should the character be stunned after a ground pound",
+      "a": "A third of a second is a good start. Shorter lets the player chain slams for free, longer makes the move feel like a punishment. Raise it if the slam is very strong."
+    },
+    {
+      "q": "should the slam get stronger the higher it starts",
+      "a": "Usually yes, but through the reported drop, not through a faster fall. The speed stays fixed so the move feels the same, and the game scales damage or the shock wave with the drop."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "ground-pound"
+}

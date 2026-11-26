@@ -1,0 +1,47 @@
+{
+  "slug": "hitbox-and-hurtbox",
+  "name": "Hitbox and Hurtbox",
+  "model": {
+    "states": [
+      {
+        "id": "idle",
+        "name": "Ready",
+        "start": true
+      },
+      {
+        "id": "startup",
+        "name": "Wind-up"
+      },
+      {
+        "id": "active",
+        "name": "Active"
+      },
+      {
+        "id": "recovery",
+        "name": "Recovery"
+      }
+    ],
+    "moves": [
+      {
+        "from": "idle",
+        "to": "startup",
+        "on": "presses attack"
+      },
+      {
+        "from": "startup",
+        "to": "active",
+        "on": "wind-up is over"
+      },
+      {
+        "from": "active",
+        "to": "recovery",
+        "on": "active time is over"
+      },
+      {
+        "from": "recovery",
+        "to": "idle",
+        "on": "recovery is over"
+      }
+    ]
+  }
+}

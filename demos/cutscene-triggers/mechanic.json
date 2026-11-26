@@ -1,0 +1,325 @@
+{
+  "format": "0.1",
+  "id": "gm:cutscene-triggers",
+  "slug": "cutscene-triggers",
+  "version": "0.1.0",
+  "name": "Cutscene Triggers",
+  "aliases": [
+    "Scene triggers",
+    "Story triggers",
+    "Trigger volumes",
+    "Cinematic triggers"
+  ],
+  "category": "narrative",
+  "summary": "A cutscene trigger is a zone that starts a scene when the player is inside and a condition holds. The scene takes control away and always ends at its length. A skip counts as finished, so results still apply, and a scene that may repeat waits until the player has left the zone.",
+  "spec": {
+    "purpose": "A trigger starts a scene at the right moment and in the right place, so the story takes the stage exactly when the player has reached it, and never twice by accident or half done.",
+    "state": [
+      {
+        "name": "playing",
+        "type": "boolean",
+        "description": "A scene is running, and the player has no control while it is."
+      },
+      {
+        "name": "elapsed",
+        "type": "number",
+        "description": "How long the running scene has gone on, in seconds."
+      },
+      {
+        "name": "played",
+        "type": "number",
+        "description": "How many scenes have ended, by running out or by a skip. This is the only thing a saved game keeps."
+      },
+      {
+        "name": "needLeave",
+        "type": "boolean",
+        "description": "The scene ended while the player stood in the zone, so the player must step out before it can start again."
+      },
+      {
+        "name": "outcome",
+        "type": "text",
+        "description": "What this tick did: nothing, started, finished or skipped. Finished and skipped both mean: apply the scene's results now."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "length",
+        "unit": "s",
+        "default": 6,
+        "min": 1,
+        "max": 120,
+        "why": "How long the scene runs. A scene always ends at this time, so the player always gets control back."
+      },
+      {
+        "name": "skipAfter",
+        "unit": "s",
+        "default": 1,
+        "min": 0,
+        "max": 10,
+        "why": "How far into the scene a skip is accepted. It keeps a player who is mashing a button from skipping a scene they never saw. Zero allows skipping at once."
+      },
+      {
+        "name": "maxPlays",
+        "unit": "plays",
+        "default": 1,
+        "min": 1,
+        "max": 5,
+        "why": "How many times the scene may play in all. One means once only. More needs the player to leave the zone and come back."
+      }
+    ],
+    "algorithm": "each tick:\n  if a scene is running:\n    elapsed = elapsed + dt\n    if elapsed >= length: the scene ends, outcome = finished\n    else if skip is pressed and elapsed >= skipAfter: the scene ends, outcome = skipped\n    when a scene ends: played = played + 1, needLeave = the player is in the zone\n    otherwise it goes on\n  else:\n    if played >= maxPlays: nothing happens, ever\n    needLeave stays on only while the player is in the zone\n    if not needLeave and the player is in the zone and the condition holds:\n      start, elapsed = 0, outcome = started\n\nthe game applies the scene's results whenever outcome is finished or skipped, and the scene ends at length at the latest",
+    "invariants": [
+      {
+        "id": "control-always-comes-back",
+        "statement": "A running scene is always shorter than its length, so the player always gets control back."
+      },
+      {
+        "id": "each-scene-counts-once",
+        "statement": "Each scene that ends adds exactly one to the count of plays, whether it ran out or was skipped, and nothing else adds to it."
+      },
+      {
+        "id": "never-over-the-limit",
+        "statement": "The count of plays never goes above the allowed number."
+      },
+      {
+        "id": "no-start-while-playing",
+        "statement": "A scene never starts while another run of it is going."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A skipped scene leaves the story half done",
+        "problem": "The scene was meant to hand the player a key and set \"met the queen\". Skipping cuts the scene off before that line, and the door can never be opened.",
+        "fix": "Tell your AI: when a scene is skipped, apply its results just as when it ends, and report both with the same answer."
+      },
+      {
+        "title": "The scene plays again at once",
+        "problem": "A scene that may repeat ends while the player is still inside the zone, and starts again in the next moment, over and over.",
+        "fix": "Tell your AI: after a scene ends with the player inside, wait until the player has left the zone before it can start again."
+      },
+      {
+        "title": "A button press skips a scene nobody saw",
+        "problem": "The player is fighting and pressing the skip key by habit when a scene starts. It disappears in the first second.",
+        "fix": "Tell your AI: accept a skip only after the scene has run for a short time, and do not remember presses that came too early."
+      },
+      {
+        "title": "The player walks out and the scene stops",
+        "problem": "The zone is a doorway. The scene starts, the player is carried or pushed out of it, and the scene stops with the story half told.",
+        "fix": "Tell your AI: once a scene has begun, only its own length or a skip may end it, never where the player is or what the condition says."
+      },
+      {
+        "title": "The save remembers a scene that was never finished",
+        "problem": "The game saves in the middle of a scene and stores \"played\". After loading, the story acts as if the scene was seen, though the player only saw half.",
+        "fix": "Tell your AI: count a scene as played only when it ends or is skipped, and save that count, so a save made during a scene plays it again."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "entering-the-zone-starts-the-scene",
+        "given": "A player outside the zone and a condition that holds",
+        "when": "the player steps into the zone",
+        "then": "the scene starts, the player has no control, and the game is told it has started"
+      },
+      {
+        "id": "a-missing-condition-waits-and-starts-when-it-holds",
+        "given": "A player in the zone and a condition that does not hold yet",
+        "when": "two seconds pass, then the condition starts to hold",
+        "then": "nothing happens in the meantime, the scene starts as soon as the condition holds, and a player outside the zone never starts it"
+      },
+      {
+        "id": "the-scene-ends-after-its-length",
+        "given": "A scene of 6 seconds",
+        "when": "it has run for 5.5 seconds, then 1 more",
+        "then": "it is still running at 5.5 seconds, it has ended after the extra second, it counts as played once, and it will not play again"
+      },
+      {
+        "id": "the-finishing-tick-says-finished-once",
+        "given": "A scene is running and the player stays in the zone",
+        "when": "it runs out and time goes on",
+        "then": "the game hears \"finished\" exactly once and nothing else after it"
+      },
+      {
+        "id": "a-once-only-scene-never-starts-again",
+        "given": "A once-only scene that has played",
+        "when": "the player leaves the zone and comes back",
+        "then": "nothing starts, and the count of plays stays at one"
+      },
+      {
+        "id": "a-skip-that-comes-too-early-is-ignored",
+        "given": "A scene that accepts a skip after 1 second",
+        "when": "the player presses skip in the first half second, and later stops pressing",
+        "then": "the scene goes on, and the early press is not remembered"
+      },
+      {
+        "id": "a-skip-ends-the-scene-and-counts-as-played",
+        "given": "A scene that has run for 1.5 seconds",
+        "when": "the player presses skip",
+        "then": "the scene ends, the game hears \"skipped\", the scene counts as played once, and a once-only scene is done"
+      },
+      {
+        "id": "a-repeatable-scene-needs-the-player-to-leave-first",
+        "given": "A scene that may play twice has just ended while the player stands in the zone",
+        "when": "the player stays for three seconds, then steps out, then back in",
+        "then": "nothing starts while the player stays, the scene is ready again after the step out, and it starts on the way back in"
+      },
+      {
+        "id": "a-repeatable-scene-stops-after-its-last-play",
+        "given": "A scene that may play twice has played once",
+        "when": "it plays a second time",
+        "then": "the count of plays is two, the scene is done, and it never starts again"
+      },
+      {
+        "id": "leaving-the-zone-does-not-stop-the-scene",
+        "given": "A scene is running",
+        "when": "the player leaves the zone and the condition turns false",
+        "then": "the scene runs on to its end and counts as played once"
+      },
+      {
+        "id": "a-big-time-step-never-starts-and-ends-in-one-tick",
+        "given": "A scene of 6 seconds and a time step of 30 seconds",
+        "when": "the scene starts, and the next tick is also 30 seconds",
+        "then": "it starts in the first tick and ends in the second, never both in the same tick"
+      },
+      {
+        "id": "a-saved-game-remembers-finished-plays-only",
+        "given": "A once-only scene whose play was saved, and another saved in the middle of its run",
+        "when": "both saves are loaded and the player stands in the zone",
+        "then": "the first does not play again, and the second plays from the start"
+      },
+      {
+        "id": "a-skip-on-the-last-tick-counts-as-finished",
+        "given": "A scene about to run out",
+        "when": "the player presses skip in the tick in which it runs out",
+        "then": "the game hears \"finished\" and the scene counts once"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "armed",
+        "name": "Ready",
+        "start": true
+      },
+      {
+        "id": "playing",
+        "name": "Playing"
+      },
+      {
+        "id": "spent",
+        "name": "Must leave first"
+      },
+      {
+        "id": "done",
+        "name": "Finished for good",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "armed",
+        "to": "armed",
+        "on": "nothing to start it"
+      },
+      {
+        "from": "armed",
+        "to": "playing",
+        "on": "enters, condition met"
+      },
+      {
+        "from": "playing",
+        "to": "playing",
+        "on": "scene goes on"
+      },
+      {
+        "from": "playing",
+        "to": "done",
+        "on": "ends, no plays left"
+      },
+      {
+        "from": "playing",
+        "to": "spent",
+        "on": "ends, still inside"
+      },
+      {
+        "from": "playing",
+        "to": "armed",
+        "on": "ends, player outside"
+      },
+      {
+        "from": "spent",
+        "to": "spent",
+        "on": "still inside"
+      },
+      {
+        "from": "spent",
+        "to": "armed",
+        "on": "player leaves"
+      },
+      {
+        "from": "done",
+        "to": "done",
+        "on": "never again"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "world-state-flags",
+        "order": "Set the flags when the scene ends or is skipped, and ask for them in the condition.",
+        "note": "A scene often needs a flag to start (\"has the amulet\") and sets another when it ends (\"met the queen\"). Setting it on both finish and skip is what keeps the story whole."
+      },
+      {
+        "with": "dialogue-system",
+        "order": "Hand control to the conversation when the scene ends, not before.",
+        "note": "A scene can end in a conversation. Make sure the player is given control back once, by one of the two, and never by both."
+      },
+      {
+        "with": "ability-gates",
+        "order": "Check the gate before the scene, not during it.",
+        "note": "A scene that needs the player to hold a skill can use the same gate as a door does, so the two never disagree."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do cutscene triggers work",
+      "a": "A trigger is an area in the world plus a condition. When the player is inside and the condition holds, the scene starts, the player loses control, and the game remembers that the scene was played."
+    },
+    {
+      "q": "what happens if the player skips a cutscene",
+      "a": "Skipping must give the same result as watching to the end: the same items, the same flags, the same place for the player. Treat a skip as a fast finish, not as a cancel."
+    },
+    {
+      "q": "what do i tell my ai to add a cutscene trigger",
+      "a": "Paste this: Add a cutscene trigger zone. The scene starts when the player is inside and a flag is set, takes control, can be skipped after 1 second, and applies its results the same way when skipped. Play it once, and never start it during another scene."
+    },
+    {
+      "q": "should a cutscene be skippable",
+      "a": "Yes, almost always. Players who replay the game or lose the thread will thank you. Allow the skip after a moment, so a button press from before the scene started does not skip it."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "cutscene-triggers"
+}

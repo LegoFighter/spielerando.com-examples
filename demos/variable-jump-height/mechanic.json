@@ -1,0 +1,374 @@
+{
+  "format": "0.1",
+  "id": "gm:variable-jump-height",
+  "slug": "variable-jump-height",
+  "version": "0.1.0",
+  "name": "Variable-Height Jump",
+  "aliases": [
+    "Variable jump height",
+    "Jump cut",
+    "Short hop",
+    "Hold-to-jump-higher"
+  ],
+  "category": "movement",
+  "summary": "A variable-height jump goes higher the longer the button is held. The jump starts at full speed, and as soon as the button is let go the rise slows to a low speed. A tap gives a short hop, a long press a full jump. Check whether the button is still down, not when it is let go.",
+  "spec": {
+    "purpose": "One button gives the player a whole range of jumps, from a short hop to a full leap, just by how long they hold it. So every jump is in their hands.",
+    "state": [
+      {
+        "name": "y",
+        "type": "number",
+        "description": "Height of the body, up is positive."
+      },
+      {
+        "name": "vy",
+        "type": "number",
+        "description": "Vertical speed, up is positive."
+      },
+      {
+        "name": "grounded",
+        "type": "boolean",
+        "description": "Standing on the ground at the end of the last tick."
+      },
+      {
+        "name": "jumping",
+        "type": "boolean",
+        "description": "In the air because of a jump. Only such a rise can be cut."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "jumpSpeed",
+        "unit": "units/s",
+        "default": 12,
+        "min": 4,
+        "max": 30,
+        "why": "How hard the character pushes off. Together with gravity it sets the height of a full jump."
+      },
+      {
+        "name": "cutSpeed",
+        "unit": "units/s",
+        "default": 4,
+        "min": 0,
+        "max": 15,
+        "why": "How fast a jump may still rise once the button is let go. That sets the shortest hop."
+      },
+      {
+        "name": "gravity",
+        "unit": "units/s²",
+        "default": 32,
+        "min": 5,
+        "max": 120,
+        "why": "How fast a rise slows down, so how long the player has to decide."
+      },
+      {
+        "name": "maxFallSpeed",
+        "unit": "units/s",
+        "default": 20,
+        "min": 5,
+        "max": 60,
+        "why": "The fastest the character can fall."
+      }
+    ],
+    "algorithm": "each tick:\n  supported = grounded and the floor is at or above the body\n  fire = jump pressed this tick and supported\n\n  if supported and not fire:\n    stand on the floor, vy = 0, jumping = false\n    return\n\n  if fire: vy = jumpSpeed, jumping = true\n\n  # after the jump decision, and on the button's level:\n  if jumping and button is up and vy > cutSpeed:\n    vy = cutSpeed\n\n  move by vy * dt\n  if moving down and at or below the floor: land, vy = 0, jumping = false\n  else: vy = max(vy - gravity * dt, -maxFallSpeed)",
+    "invariants": [
+      {
+        "id": "held-reaches-full-height",
+        "statement": "A jump held to its highest point reaches the full height."
+      },
+      {
+        "id": "release-limits-the-rise",
+        "statement": "While a jump rises and the button is not held, the character never rises faster than the set limit."
+      },
+      {
+        "id": "cut-only-lowers-speed",
+        "statement": "Shortening a jump never makes it faster and never changes a fall."
+      },
+      {
+        "id": "longer-hold-never-lower",
+        "statement": "Holding the button longer never gives a lower jump."
+      },
+      {
+        "id": "only-jumps-are-cut",
+        "statement": "A rise that did not come from a jump, like being thrown up by a spring, is not shortened."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A quick tap gives a full jump",
+        "problem": "If the game looks at the button before it starts the jump, a tap that is pressed and let go in the same instant gets the full height. Nothing was rising yet when the game looked.",
+        "fix": "Tell your AI: start the jump first, then shorten it in the same step."
+      },
+      {
+        "title": "The button is already up when the jump starts",
+        "problem": "A remembered jump can start after the button was let go. If the game only watches for the moment of letting go, that moment never comes, and a quick press gives a full jump.",
+        "fix": "Tell your AI: check on every moment of the rise whether the button is still down. See jump buffering for more."
+      },
+      {
+        "title": "The short hop changes with the frame rate",
+        "problem": "If the speed is multiplied by a factor on every step the button is up, the height is different at different frame rates.",
+        "fix": "Tell your AI: limit the rise to one fixed speed, or add extra gravity that takes the time passed into account."
+      },
+      {
+        "title": "Being thrown up gets cut short",
+        "problem": "A spring or a hit from below throws the character up fast while the button is not held, and shortening the rise stops that dead.",
+        "fix": "Tell your AI: only shorten a rise that came from a jump."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "full-press-reaches-full-height",
+        "given": "Your character stands on the ground",
+        "when": "Press jump and hold until the top of the jump",
+        "then": "The jump reaches full height"
+      },
+      {
+        "id": "tap-gives-short-jump",
+        "given": "Your character stands on the ground",
+        "when": "Tap jump as quickly as you can",
+        "then": "You get a short hop, well under the full height"
+      },
+      {
+        "id": "release-mid-rise-cuts-once",
+        "given": "Your character is rising fast in a jump",
+        "when": "Let go of the button",
+        "then": "The rise slows down at once, and after that only gravity acts"
+      },
+      {
+        "id": "release-during-fall-changes-nothing",
+        "given": "Your character is falling after a jump",
+        "when": "Hold the button, then try again without holding it",
+        "then": "The fall is the same either way"
+      },
+      {
+        "id": "upward-launch-is-not-cut",
+        "given": "Your character is thrown upward by something other than a jump",
+        "when": "Do not touch the button",
+        "then": "The character keeps its speed, apart from gravity"
+      },
+      {
+        "id": "no-jump-in-the-air",
+        "given": "Your character is in the air",
+        "when": "Press jump",
+        "then": "Nothing happens"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "full",
+        "name": "Full rise"
+      },
+      {
+        "id": "slow",
+        "name": "Slow rise"
+      },
+      {
+        "id": "falling",
+        "name": "Falling"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "full",
+        "on": "press and hold"
+      },
+      {
+        "from": "ground",
+        "to": "slow",
+        "on": "quick tap"
+      },
+      {
+        "from": "ground",
+        "to": "falling",
+        "on": "walks off the edge"
+      },
+      {
+        "from": "full",
+        "to": "slow",
+        "on": "button up, or slowing"
+      },
+      {
+        "from": "slow",
+        "to": "falling",
+        "on": "reaches the top"
+      },
+      {
+        "from": "falling",
+        "to": "ground",
+        "on": "lands"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "jump-buffering",
+        "order": "Start the jump first, then keep watching whether the button is still down.",
+        "note": "The other way round, a quick press can give a full jump. See jump buffering."
+      },
+      {
+        "with": "coyote-time",
+        "order": "Start the jump first, then shorten it.",
+        "note": "A jump from the extra moment after a ledge should be just as easy to shorten as one from the ground."
+      },
+      {
+        "with": "double-jump",
+        "order": "",
+        "note": "An air jump can be shortened the same way. Decide if it should be; a fixed air jump is easier to judge."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": {
+      "year": 1985,
+      "work": "Super Mario Bros. (Nintendo)",
+      "note": "Jeremy Parish's 2013 analysis says how long the button is held sets the height and length of Mario's jump, and that starting speed also changes it. The 2016 DiGRA paper's history section reports the game as cited for player control of jump height and distance. Nothing opened here documents the behaviour in an earlier game, but no systematic check of earlier games was possible.",
+      "sources": [
+        {
+          "title": "Anatomy of Super Mario: X. Super-sized (Jeremy Parish, The Anatomy of Games, 2013-08-07; archived mirror)",
+          "url": "https://www.quaddicted.com/webarchive/www.anatomyofgames.com_20170315/index.html%3Fp=8457.html",
+          "accessed": "2026-11-02"
+        },
+        {
+          "title": "You Say Jump, I Say How High? Operationalising the Game Feel of Jumping (Fasterholdt, Pichlmair, Holmgard, DiGRA/FDG 2016)",
+          "url": "https://dl.digra.org/index.php/dl/article/download/771/771",
+          "accessed": "2026-11-02"
+        }
+      ]
+    },
+    "timeline": [
+      {
+        "year": 1985,
+        "work": "Super Mario Bros. (Nintendo)",
+        "note": "Jeremy Parish's 2013 analysis says how long the button is held sets the height and length of Mario's jump, and that starting speed also changes it. The 2016 DiGRA paper's history section reports the game as cited for player control of jump height and distance. Nothing opened here documents the behaviour in an earlier game, but no systematic check of earlier games was possible.",
+        "sources": [
+          {
+            "title": "Anatomy of Super Mario: X. Super-sized (Jeremy Parish, The Anatomy of Games, 2013-08-07; archived mirror)",
+            "url": "https://www.quaddicted.com/webarchive/www.anatomyofgames.com_20170315/index.html%3Fp=8457.html",
+            "accessed": "2026-11-02"
+          },
+          {
+            "title": "You Say Jump, I Say How High? Operationalising the Game Feel of Jumping (Fasterholdt, Pichlmair, Holmgard, DiGRA/FDG 2016)",
+            "url": "https://dl.digra.org/index.php/dl/article/download/771/771",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 1988,
+        "work": "Super Mario Bros. / Duck Hunt instruction booklet (Nintendo of America)",
+        "note": "The official booklet tells players that holding the button longer gives a higher jump. The booklet itself could not be opened; the wording is taken from a MarioWiki user page that quotes and cites it, which is a weak route to a primary document.",
+        "sources": [
+          {
+            "title": "User:KamekSans/Projects/Lists of Jump Profiles/List of Jump Profiles (1981-1989) (Super Mario Wiki user page)",
+            "url": "https://www.mariowiki.com/User:KamekSans/Projects/Lists_of_Jump_Profiles/List_of_Jump_Profiles_(1981-1989)",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2010,
+        "work": "Adam Saltsman, 'Tuning Canabalt'",
+        "note": "A developer's technical write-up explains a held-button jump driven by a timer that also depends on running speed. It is a public account of how such a jump can be built, with the reasoning given by its author.",
+        "sources": [
+          {
+            "title": "Tuning Canabalt (Adam Saltsman, Game Developer/Gamasutra blog, 2010-09-29)",
+            "url": "https://www.gamedeveloper.com/design/tuning-canabalt",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2010,
+        "work": "Super Mario Bros. development notes, printed in Nintendo's 25th Anniversary Collection book",
+        "note": "Undated pre-release planning notes became public when Nintendo printed them, and a December 2010 blog post on GlitterBerri reproduces them. In the English translation, jump height depends on Mario's speed when the button is pressed. The blog says the Japanese original also mentions button input, and contains unresolved placeholders. These notes show planning, not what shipped.",
+        "sources": [
+          {
+            "title": "Mario Development Notes (GlitterBerri, 2010-12-19)",
+            "url": "https://glitterberri.com/super-mario-bros/mario-development-notes/",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2014,
+        "work": "Yoann Pignole, 'Platformer controls: how to avoid limpness and rigidity feelings'",
+        "note": "A developer blog post contrasts a fixed jump with one that can be cut short, argues the difference matters in jump-focused games, and names Super Meat Boy, Mario and Sonic as examples.",
+        "sources": [
+          {
+            "title": "Platformer controls: how to avoid limpness and rigidity feelings (Yoann Pignole, Game Developer, 2014-01-03)",
+            "url": "https://www.gamedeveloper.com/design/platformer-controls-how-to-avoid-limpness-and-rigidity-feelings",
+            "accessed": "2026-11-02"
+          }
+        ]
+      },
+      {
+        "year": 2016,
+        "work": "Kyle Pittman, 'Math for Game Programmers: Building a Better Jump' (GDC 2016 talk)",
+        "note": "A GDC talk on building jump trajectories from designer-facing inputs. Its session overview lists height that varies with player input among the non-parabolic cases it covers. Only the overview was read, not the talk.",
+        "sources": [
+          {
+            "title": "Math for Game Programmers: Building A Better Jump (Kyle Pittman, Minor Key Games, GDC Vault, GDC 2016)",
+            "url": "https://gdcvault.com/play/1023148/Math-for-Game-Programmers-Building",
+            "accessed": "2026-11-02"
+          }
+        ]
+      }
+    ],
+    "notes": "Super Mario Bros. is the earliest documented case here, not an established origin. Source claim: Fasterholdt, Pichlmair and Holmgard (2016) say the game 'is cited as the first game' allowing control of jump height and distance, reporting Tom Butler's 2014 Polygon feature 'The Rise of the Jump', which could not be opened. That is their report of Butler's account, not this project's claim. Parish contrasts Mario with the fixed arcs of other platformers but gives no list of checked games. No source opened here shows a pre-1985 game with hold-length jumps, and none rules one out. Pac-Land (1984) was checked as a candidate because it came up as a predecessor, but its Wikipedia article says nothing about holding the jump button. Design intent is undocumented: the Iwata Asks chapter on the original developers, read here, covers moving jump from the D-pad to a button but not hold-length height, and no Miyamoto or Tezuka statement on variable height was found. The GlitterBerri notes tie height to speed, which is a related but different dependency from hold time, so they should not be read as evidence for the hold mechanic on their own. Parish names no written sources for his description; it reads as direct play analysis, which is acceptable for an observable behaviour. Steve Swink's Game Feel analyses the Super Mario Bros. jump according to the 2016 paper, but the book could not be opened, so it is not used. Booklet page numbers are left out because results disagreed. Celeste's jump peak is also relevant, but Thorson's description of it gives a numeric gravity ratio, so it is left out under the no-constants rule."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    },
+    {
+      "engine": "godot",
+      "file": "reference.gd",
+      "test": "reference_test.gd"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do you make a variable height jump",
+      "a": "Take off at full speed. While the jump rises and the button is not held, limit the speed to a low value. Gravity then ends the rise early, so a tap gives a short hop."
+    },
+    {
+      "q": "what do i tell my ai to add variable jump height",
+      "a": "Paste this: Make the jump higher the longer the button is held. Start at full speed, and on every moment of the rise check whether the button is still down, not only the moment it is let go. If it is not down, limit the upward speed to a low value."
+    },
+    {
+      "q": "why does my short hop change with frame rate",
+      "a": "Multiplying the speed at every step depends on how many steps there are. Tell your AI to limit the rise to one fixed speed, or to add extra gravity that takes the time passed into account."
+    },
+    {
+      "q": "how high should a short hop be compared to a full jump",
+      "a": "It follows from the two speeds, because height grows with speed squared. A low speed of a third of the take-off speed gives about a ninth of the height."
+    }
+  ],
+  "provenance": {
+    "method": "Written from the public design writing listed under history and from our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": [
+      {
+        "title": "Math for Game Programmers: Building A Better Jump (Kyle Pittman, GDC 2016, session overview)",
+        "url": "https://gdcvault.com/play/1023148/Math-for-Game-Programmers-Building",
+        "accessed": "2026-11-02"
+      }
+    ]
+  },
+  "demo": "variable-jump-height"
+}

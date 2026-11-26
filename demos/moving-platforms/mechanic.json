@@ -1,0 +1,394 @@
+{
+  "format": "0.1",
+  "id": "gm:moving-platforms",
+  "slug": "moving-platforms",
+  "version": "0.1.0",
+  "name": "Moving Platforms",
+  "aliases": [
+    "Elevator platform",
+    "Lift platform",
+    "Carrying platform"
+  ],
+  "category": "movement",
+  "summary": "A moving platform travels back and forth along a path, waits at each end, and carries whoever stands on it. Move the platform first, then move the rider by the exact distance it moved, keep its feet on the top, and let a jump or step off keep the platform's speed.",
+  "spec": {
+    "purpose": "A platform that travels on its own and takes the player along. It makes the player time jumps against a moving target, and it turns a gap or a shaft into a ride.",
+    "state": [
+      {
+        "name": "x, y",
+        "type": "number",
+        "description": "The rider's place. y is the height of the feet."
+      },
+      {
+        "name": "vx, vy",
+        "type": "number",
+        "description": "The rider's own speed in the air, up is positive."
+      },
+      {
+        "name": "grounded",
+        "type": "boolean",
+        "description": "Standing on something at the end of the last tick."
+      },
+      {
+        "name": "onPlatform",
+        "type": "boolean",
+        "description": "The thing it stands on is the platform, not the solid floor."
+      },
+      {
+        "name": "s, dir, pause",
+        "type": "number",
+        "description": "How far along its path the platform is, which way it goes, and how long it still waits at the end."
+      },
+      {
+        "name": "px, py, pvx, pvy",
+        "type": "number",
+        "description": "The platform's top this tick, and how fast it moved over this tick."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "platformSpeed",
+        "unit": "units/s",
+        "default": 3,
+        "min": 0.5,
+        "max": 10,
+        "why": "How fast the platform travels. Slow enough that a player can step on and off, fast enough that waiting for it is not boring."
+      },
+      {
+        "name": "pauseTime",
+        "unit": "s",
+        "default": 0.8,
+        "min": 0,
+        "max": 3,
+        "why": "How long it waits at each end. The wait is where the player gets on and off safely. Zero makes a platform that never lets go."
+      },
+      {
+        "name": "travelX",
+        "unit": "units",
+        "default": 6,
+        "min": 0,
+        "max": 20,
+        "why": "How far the path goes across. Zero with a height makes a lift."
+      },
+      {
+        "name": "travelY",
+        "unit": "units",
+        "default": 2,
+        "min": -10,
+        "max": 10,
+        "why": "How far the path goes up. Negative goes down. Zero with a width makes a flat ride. Keep the whole path above the solid floor, or a rider stepping off at the bottom lands on the floor at once."
+      },
+      {
+        "name": "halfWidth",
+        "unit": "units",
+        "default": 1.5,
+        "min": 0.5,
+        "max": 4,
+        "why": "Half the width of the platform. It decides how far the rider can walk before stepping off."
+      },
+      {
+        "name": "walkSpeed",
+        "unit": "units/s",
+        "default": 4,
+        "min": 1,
+        "max": 10,
+        "why": "How fast the rider walks on the platform and steers in the air."
+      },
+      {
+        "name": "jumpSpeed",
+        "unit": "units/s",
+        "default": 12,
+        "min": 4,
+        "max": 30,
+        "why": "How hard the rider pushes off, counted from the platform, not from the world."
+      },
+      {
+        "name": "inheritScale",
+        "unit": "",
+        "default": 1,
+        "min": 0,
+        "max": 1,
+        "why": "How much of the platform's speed a jump or a step off keeps. One is how the real world works. Zero makes jumps feel stuck to the spot, and a rider on a fast platform lands behind it."
+      },
+      {
+        "name": "gravity",
+        "unit": "units/s²",
+        "default": 32,
+        "min": 5,
+        "max": 120,
+        "why": "How fast a rise slows down."
+      },
+      {
+        "name": "maxFallSpeed",
+        "unit": "units/s",
+        "default": 20,
+        "min": 5,
+        "max": 60,
+        "why": "The fastest the rider can fall."
+      }
+    ],
+    "algorithm": "each tick:\n  move the platform along its path for dt seconds    # first, always\n    time left over at an end goes into the wait, then into the way back\n  platformSpeed = how far the top moved this tick / dt\n\n  if the rider stands on the platform:\n    x = x + how far the platform moved sideways + walk * dt      # displacement, not speed\n    stays = x is within halfWidth of the platform's centre\n    if stays and not pressed: y = top of the platform, return    # glued, up or down\n    speed = inheritScale * platformSpeed, plus jumpSpeed upward if it stays\n    fly from the top with that speed\n  else if the rider stands on the floor: walk, or jump with jumpSpeed\n  else: fly on with the speed it has\n\nfly:\n  moved = start height + speed * dt\n  lands on the platform if x is over it, the feet were at or above its top\n    before the tick (counted from where the top was then and is now), and moved\n    is at or below the top now\n  lands on the floor if moving down and moved is at or below the floor\n  else gravity takes its part of the speed",
+    "invariants": [
+      {
+        "id": "rider-never-slides",
+        "statement": "A rider that stands still on the platform keeps the same place on it, tick after tick."
+      },
+      {
+        "id": "glued-to-the-top",
+        "statement": "A rider standing on the platform has its feet exactly on the top, whichever way the platform moves."
+      },
+      {
+        "id": "same-place-at-the-same-time",
+        "statement": "After the same total time the platform is in the same place, however the time was cut into ticks."
+      },
+      {
+        "id": "path-has-two-ends",
+        "statement": "The platform never goes beyond either end of its path."
+      },
+      {
+        "id": "caught-only-from-above",
+        "statement": "The platform catches only a rider whose feet were at or above its top before the tick."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Carried by speed instead of distance",
+        "problem": "If the rider is moved by the platform's speed before the platform has moved, or after it, it is one tick behind. It slowly slides back, or jitters when the platform turns.",
+        "fix": "Tell your AI: move the platform first, then move the rider by exactly the distance the platform just moved."
+      },
+      {
+        "title": "A platform that drops faster than gravity",
+        "problem": "A rider that only falls with gravity is left floating above a platform that sinks faster, then bangs back down onto it. It looks like the platform shakes.",
+        "fix": "Tell your AI: while the rider stands on the platform, put its feet on the top every tick instead of letting gravity pull it."
+      },
+      {
+        "title": "A jump that forgets the platform",
+        "problem": "A jump counted from the world's standstill drops the rider behind a platform that moves sideways, and a jump from a rising platform comes out weak. Jumping off a falling platform comes out strong.",
+        "fix": "Tell your AI: when the rider leaves the platform, give it the platform's speed on top of its own push."
+      },
+      {
+        "title": "A platform that rises into a falling rider",
+        "problem": "A rider falling just above a platform that rises quickly can end the tick below the top and be missed, because the check only looked at the rider's move and the old top.",
+        "fix": "Tell your AI: judge the landing against where the top was and where it is now, not against the old top alone."
+      },
+      {
+        "title": "Time lost at the turn",
+        "problem": "A tick that reaches the end of the path and just stops there loses the rest of its time. Slow frames then make the platform slower overall, and two machines drift apart.",
+        "fix": "Tell your AI: when a tick reaches an end, spend the time left on the wait and then on the way back."
+      },
+      {
+        "title": "Landing from below",
+        "problem": "A rider jumping up from under the platform gets pulled onto it, because after the move the feet are at or below the top and the check forgot to ask where they were before.",
+        "fix": "Tell your AI: catch only a rider whose feet were at or above the top before the tick."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "rider-is-carried-with-the-platform",
+        "given": "Your character stands on a platform that moves sideways",
+        "when": "The platform travels for two seconds",
+        "then": "The character keeps exactly the same place on it, with no sliding"
+      },
+      {
+        "id": "rider-follows-a-platform-going-up-and-down",
+        "given": "Your character stands on a platform that travels up and down along its path",
+        "when": "The platform runs for 20 seconds",
+        "then": "The character's feet are on the top every single tick"
+      },
+      {
+        "id": "platform-falling-faster-than-gravity-keeps-the-rider-glued",
+        "given": "Your character stands on a platform that sinks fast",
+        "when": "The platform sinks for most of a second",
+        "then": "The character stays on it and never hovers"
+      },
+      {
+        "id": "rider-walks-on-the-platform",
+        "given": "Your character stands on a moving platform",
+        "when": "Walk across it for one tick",
+        "then": "The character moves by its walking distance on the platform, on top of being carried"
+      },
+      {
+        "id": "jump-keeps-the-platforms-sideways-speed",
+        "given": "Your character stands on a platform moving sideways",
+        "when": "Jump",
+        "then": "The character leaves with the platform's sideways speed and keeps going its way"
+      },
+      {
+        "id": "jump-from-a-rising-platform-adds-its-speed",
+        "given": "Your character stands on a rising platform",
+        "when": "Jump",
+        "then": "The jump is the platform's speed stronger than from the floor"
+      },
+      {
+        "id": "jump-with-no-inherited-speed-ignores-the-platform",
+        "given": "The share of platform speed kept is set to zero",
+        "when": "Jump from a platform that moves sideways",
+        "then": "The character has no sideways speed from it"
+      },
+      {
+        "id": "stepping-off-the-edge-keeps-the-platforms-speed",
+        "given": "Your character walks to the edge of a moving platform",
+        "when": "It steps off the side",
+        "then": "The character leaves with the platform's speed"
+      },
+      {
+        "id": "landing-on-a-moving-platform-carries-the-rider",
+        "given": "Your character falls onto a moving platform",
+        "when": "It lands and the platform keeps moving",
+        "then": "The character is carried along without sliding"
+      },
+      {
+        "id": "rising-platform-catches-a-falling-rider-in-the-same-tick",
+        "given": "Your character falls just above a platform that rises quickly",
+        "when": "The platform rises past where the character would be",
+        "then": "The character lands on it"
+      },
+      {
+        "id": "rider-below-the-platform-passes-through",
+        "given": "Your character is under a rising platform, moving up",
+        "when": "The platform reaches it",
+        "then": "The character is not caught"
+      },
+      {
+        "id": "platform-waits-at-each-end",
+        "given": "A platform runs its path back and forth",
+        "when": "It reaches an end",
+        "then": "It stands still for the wait time before it goes back"
+      },
+      {
+        "id": "platform-turns-round-at-the-ends",
+        "given": "A platform runs its path back and forth",
+        "when": "It runs for a minute",
+        "then": "It reaches the far end exactly and never goes beyond either end"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the floor"
+      },
+      {
+        "id": "air",
+        "name": "In the air"
+      },
+      {
+        "id": "carried",
+        "name": "Carried along",
+        "start": true
+      },
+      {
+        "id": "resting",
+        "name": "On stopped platform"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "air",
+        "on": "jumps or falls"
+      },
+      {
+        "from": "air",
+        "to": "ground",
+        "on": "lands on floor"
+      },
+      {
+        "from": "air",
+        "to": "carried",
+        "on": "lands, platform moving"
+      },
+      {
+        "from": "air",
+        "to": "resting",
+        "on": "lands, platform stopped"
+      },
+      {
+        "from": "carried",
+        "to": "resting",
+        "on": "platform stops"
+      },
+      {
+        "from": "resting",
+        "to": "carried",
+        "on": "platform sets off"
+      },
+      {
+        "from": "carried",
+        "to": "air",
+        "on": "jumps or steps off"
+      },
+      {
+        "from": "resting",
+        "to": "air",
+        "on": "jumps or steps off"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "one-way-platforms",
+        "order": "Move the platform first, then check the catch.",
+        "note": "Most moving platforms are open from below, so the same catch rule applies, judged in the platform's own frame."
+      },
+      {
+        "with": "coyote-time",
+        "order": "Count the platform as ground the same as a ledge.",
+        "note": "A late jump just after stepping off a moving platform should still work. Keep the platform's speed for it."
+      },
+      {
+        "with": "dash",
+        "order": "",
+        "note": "A dash on a moving platform should go the way the player pushed, not the way the platform moves. Add the platform's speed on top."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "jump-buffering",
+        "issue": "A remembered jump fires on landing. On a moving platform the landing and the jump happen in one tick, and the jump must still pick up the platform's speed.",
+        "resolution": "Run the landing first, then the remembered jump, in that order, and carry on from the platform's new place."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i make a moving platform that carries the player",
+      "a": "Paste this: Add a moving platform: move the platform first, then move the player who stands on it by exactly the distance the platform moved, and put its feet on the top. A jump or a step off keeps the platform's speed."
+    },
+    {
+      "q": "why does my player slide off a moving platform",
+      "a": "The player is moved before or after the platform, so it is a tick behind. Move the platform first, then move the player by the distance the platform just moved."
+    },
+    {
+      "q": "why does my player shake on a moving platform going down",
+      "a": "Gravity pulls the player slower than the platform sinks, so it hovers and then bangs down. While the player stands on the platform, put its feet on the top every tick."
+    },
+    {
+      "q": "should a jump from a moving platform keep its speed",
+      "a": "Yes, in most games. The player already moves with the platform, so leaving it at a standstill feels like being thrown backward. A setting between none and all lets you tune it."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "moving-platforms"
+}

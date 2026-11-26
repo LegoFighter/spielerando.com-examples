@@ -1,0 +1,356 @@
+{
+  "format": "0.1",
+  "id": "gm:boss-phases",
+  "slug": "boss-phases",
+  "version": "0.1.0",
+  "name": "Boss Phases",
+  "aliases": [
+    "Boss stages",
+    "Boss phases",
+    "Health thresholds",
+    "Boss transformation"
+  ],
+  "category": "combat",
+  "summary": "Boss phases change how a boss fights as its health falls. At two set marks it moves on to the next phase, and each phase attacks a little faster. A change takes a moment in which the boss cannot be hurt. One hit never skips a phase, and healing never takes the boss back one.",
+  "spec": {
+    "purpose": "Phases turn one long fight into three shorter ones, each with something new to learn. They also give the player a clear sign of progress, so a long fight keeps its drive.",
+    "state": [
+      {
+        "name": "phase",
+        "type": "string",
+        "description": "Where the boss is: one, two, three, changing or defeated."
+      },
+      {
+        "name": "health",
+        "type": "number",
+        "description": "What is left of the boss's health, from zero to maxHealth."
+      },
+      {
+        "name": "timer",
+        "type": "number",
+        "description": "Time left in the change between phases, in seconds."
+      },
+      {
+        "name": "next",
+        "type": "string",
+        "description": "The phase the change leads to: two or three. It only matters while the boss is changing."
+      },
+      {
+        "name": "taken",
+        "type": "number",
+        "description": "What the last tick took off the boss's health."
+      },
+      {
+        "name": "ignored",
+        "type": "number",
+        "description": "Damage the last tick refused: damage during a change or after the end, and the part of a hit that was left over past a mark."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "maxHealth",
+        "unit": "units",
+        "default": 300,
+        "min": 10,
+        "max": 10000,
+        "why": "The boss's full health. Three hundred is about fifteen ordinary hits of twenty, or five for each phase, long enough for the player to learn what each phase does before it ends."
+      },
+      {
+        "name": "phase2At",
+        "unit": "",
+        "default": 0.66,
+        "min": 0.55,
+        "max": 0.9,
+        "why": "Where phase two begins, as a share of the full health. Two thirds is the first of three even parts. It is kept above the second mark so that the phases come in order."
+      },
+      {
+        "name": "phase3At",
+        "unit": "",
+        "default": 0.33,
+        "min": 0.1,
+        "max": 0.5,
+        "why": "Where phase three begins, as a share of the full health. One third is the second of three even parts. It is kept below the first mark so that the phases come in order."
+      },
+      {
+        "name": "changeTime",
+        "unit": "s",
+        "default": 2,
+        "min": 0.5,
+        "max": 6,
+        "why": "How long a change takes. Two seconds is long enough for the player to see that something new is starting and to catch a breath, and short enough not to break the fight."
+      },
+      {
+        "name": "speedBonus",
+        "unit": "",
+        "default": 0.25,
+        "min": 0,
+        "max": 1,
+        "why": "How much faster each phase attacks than the one before, as a share. A quarter is clear to feel but not unfair. Phase three ends up at one and a half times the speed of phase one."
+      }
+    ],
+    "algorithm": "each tick:\n  damage and healing count only if they are above zero\n\n  defeated: ignore everything\n  changing: ignore everything; when changeTime has run out, the boss is in the next phase\n  phase one, two or three:\n    floor = the next mark (phase one: maxHealth * phase2At, phase two: maxHealth * phase3At, phase three: 0)\n    if damage >= health - floor:       # reaches the mark, exactly or beyond\n      health = floor                   # what is left over is thrown away\n      phase three: defeated\n      else: changing for changeTime, leading to the next phase\n    else: health -= damage, then health = min(maxHealth, health + healing)\n\nattack speed: 1 in phase one, 1 + speedBonus in two, 1 + 2 * speedBonus in three, 0 while changing or down",
+    "invariants": [
+      {
+        "id": "health-in-range",
+        "statement": "The boss's health is never below zero or above its full health, and it is zero exactly when the boss is defeated."
+      },
+      {
+        "id": "no-skipped-phase",
+        "statement": "The boss goes through phase one, a change, phase two, a change and phase three in that order, however big the hits are."
+      },
+      {
+        "id": "never-back",
+        "statement": "The boss never returns to an earlier phase, and a mark it has passed never starts another change."
+      },
+      {
+        "id": "nothing-during-a-change",
+        "statement": "Nothing takes health off the boss, or gives it back, while it changes or after it is defeated."
+      },
+      {
+        "id": "stays-above-the-next-mark",
+        "statement": "In a phase, a hit never takes the boss's health below the next mark, so the change always comes first."
+      },
+      {
+        "id": "hit-before-healing",
+        "statement": "When a hit and healing arrive in the same moment, the hit counts first."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "One big hit skips a phase",
+        "problem": "A strong hit takes the boss from full health to well below the second mark in one go. The game jumps straight to phase three, and the player never sees phase two.",
+        "fix": "Tell your AI: a hit cannot take the boss's health below the next mark while it is in this phase. Stop it at the mark and start the change."
+      },
+      {
+        "title": "The change plays again on every hit",
+        "problem": "The game decides the phase by asking whether the health is below the mark. The boss is below it for the rest of the phase, so every hit starts the change again.",
+        "fix": "Tell your AI: decide from the phase the boss is in, not from the health alone. A mark starts a change only once, when the boss is in the phase before it."
+      },
+      {
+        "title": "Damage during the change",
+        "problem": "The boss can be hit while it changes. Players save their strongest attack for that moment, or the hits push the boss across the next mark before the new phase has begun.",
+        "fix": "Tell your AI: while the boss changes, ignore all damage and all healing, and say so with a clear sign on the screen."
+      },
+      {
+        "title": "Healing takes the boss back a phase",
+        "problem": "A boss that heals itself rises above a mark again. The game moves it back to the earlier phase, or starts the same change a second time when it falls.",
+        "fix": "Tell your AI: phases only go forward. Healing can raise the health, but never changes the phase."
+      },
+      {
+        "title": "The rest of a big hit is carried over",
+        "problem": "A hit of 100 reaches the mark with 20 to spare, and the game takes the other 80 off the health of the next phase. The player is punished for hitting hard, and the new phase starts weaker than planned.",
+        "fix": "Tell your AI: when a hit reaches a mark, hold the health at the mark and throw the rest away. Every phase then starts at the same health."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "damage-lowers-health",
+        "given": "The boss is at full health in phase one",
+        "when": "A hit of 30 arrives",
+        "then": "Its health is 270, the hit is counted as 30 and it stays in phase one"
+      },
+      {
+        "id": "crossing-a-threshold-starts-the-change",
+        "given": "The boss is at full health",
+        "when": "A hit of 110 arrives, which reaches past the first mark",
+        "then": "The health stops exactly at the mark, the part left over is thrown away and the boss starts to change to phase two"
+      },
+      {
+        "id": "reaching-the-threshold-exactly-starts-the-change",
+        "given": "The boss is at full health",
+        "when": "A hit arrives that takes it exactly to the first mark",
+        "then": "The change starts and nothing is thrown away"
+      },
+      {
+        "id": "one-hit-cannot-skip-a-phase",
+        "given": "The boss is at full health",
+        "when": "Two enormous hits arrive, one in phase one and one in phase two",
+        "then": "It goes through both changes in order and is still alive in phase three"
+      },
+      {
+        "id": "damage-during-the-change-is-ignored",
+        "given": "The boss is changing",
+        "when": "A hit of 50 arrives",
+        "then": "Its health does not change and the 50 is counted as refused"
+      },
+      {
+        "id": "change-ends-in-the-next-phase",
+        "given": "The boss is changing",
+        "when": "The change time has passed",
+        "then": "It is in the next phase, at exactly the health of the mark"
+      },
+      {
+        "id": "second-threshold-works-the-same",
+        "given": "The boss is in phase two with 150 health",
+        "when": "A hit of 60 arrives",
+        "then": "The health stops at the second mark and the boss changes to phase three"
+      },
+      {
+        "id": "last-phase-ends-at-zero",
+        "given": "The boss is in phase three with 20 health",
+        "when": "A hit of 500 arrives",
+        "then": "The boss is defeated with zero health, 20 counted as taken and the other 480 as refused"
+      },
+      {
+        "id": "healing-never-goes-back-a-phase",
+        "given": "The boss is in phase two",
+        "when": "It heals all the way back to full health",
+        "then": "It stays in phase two and no change starts"
+      },
+      {
+        "id": "staying-below-the-threshold-does-not-repeat-the-change",
+        "given": "The boss is in phase two with its health below the first mark",
+        "when": "Small hits keep arriving",
+        "then": "It stays in phase two and no new change starts"
+      },
+      {
+        "id": "healing-is-ignored-during-the-change",
+        "given": "The boss is changing",
+        "when": "Healing arrives",
+        "then": "Its health does not change"
+      },
+      {
+        "id": "hit-comes-before-healing",
+        "given": "The boss is in phase three with 5 health",
+        "when": "A hit of 5 and healing of 50 arrive in the same moment",
+        "then": "The boss is defeated"
+      },
+      {
+        "id": "defeated-stays-defeated",
+        "given": "The boss is defeated",
+        "when": "More hits and healing arrive",
+        "then": "Nothing changes and the boss stays defeated with zero health"
+      },
+      {
+        "id": "bad-numbers-do-nothing",
+        "given": "Damage or healing that is below zero or not a number",
+        "when": "It arrives",
+        "then": "Nothing is taken and nothing is given"
+      },
+      {
+        "id": "later-phases-attack-faster",
+        "given": "The boss in each of its phases",
+        "when": "You ask how fast it attacks",
+        "then": "It is 1, 1.25 and 1.5, and zero while it changes or after it is defeated"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "one",
+        "name": "Phase one",
+        "start": true
+      },
+      {
+        "id": "two",
+        "name": "Phase two"
+      },
+      {
+        "id": "three",
+        "name": "Phase three"
+      },
+      {
+        "id": "changing",
+        "name": "Changing"
+      },
+      {
+        "id": "defeated",
+        "name": "Defeated",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "one",
+        "to": "changing",
+        "on": "first mark reached"
+      },
+      {
+        "from": "two",
+        "to": "changing",
+        "on": "second mark reached"
+      },
+      {
+        "from": "changing",
+        "to": "two",
+        "on": "change ends"
+      },
+      {
+        "from": "changing",
+        "to": "three",
+        "on": "change ends"
+      },
+      {
+        "from": "three",
+        "to": "defeated",
+        "on": "health is gone"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "health-and-damage",
+        "order": "Let armor and the short protection work first, then pass the damage that remains to the boss.",
+        "note": "The boss uses the same health as everyone else. Phases only add the marks and the change on top of it."
+      },
+      {
+        "with": "ability-cooldowns",
+        "order": "Reset the boss's attack timers when a change ends.",
+        "note": "A new phase should open with its first new attack, not with an old one that was already about to fire."
+      },
+      {
+        "with": "threat-and-aggro",
+        "order": "Keep the threat scores through a change.",
+        "note": "A boss that forgets whom it was fighting at every phase makes the first player to act the new target, which feels random."
+      }
+    ],
+    "conflictsWith": [
+      {
+        "with": "health-regeneration",
+        "issue": "A boss that heals itself can rise above a mark it has already passed, which can start the same change over again.",
+        "resolution": "Let it heal, but decide the phase from the phase it is in, so healing never moves the boss back or starts the same change twice."
+      }
+    ],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add boss phases",
+      "a": "Paste this: Give the boss three phases. At two thirds and one third of its health it changes phase. A hit can never take its health below the next mark, so one big hit starts the change and cannot skip a phase, and what is left over is thrown away. The change takes two seconds, and the boss takes no damage and no healing in that time. Decide the phase from the phase the boss is in, never from the health alone, and never move it back. Each phase attacks a quarter faster."
+    },
+    {
+      "q": "why does my boss change phase more than once",
+      "a": "The game decides the phase by asking whether the health is below the mark, and the boss stays below it for the rest of the phase. Decide from the phase the boss is in instead, so each mark starts one change."
+    },
+    {
+      "q": "should a boss be hurt during its change",
+      "a": "No. Ignore damage and healing for the whole change and show it clearly, for example with a glow. Otherwise players save their strongest attack for that moment, or the change is skipped."
+    },
+    {
+      "q": "what happens to the damage left over past a threshold",
+      "a": "Throw it away. Hold the health at the mark so every phase starts at the same health. Carrying it over punishes the player for a strong hit and makes the phases uneven."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "boss-phases"
+}

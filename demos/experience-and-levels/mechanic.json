@@ -1,0 +1,324 @@
+{
+  "format": "0.1",
+  "id": "gm:experience-and-levels",
+  "slug": "experience-and-levels",
+  "version": "0.1.0",
+  "name": "Experience and Levels",
+  "aliases": [
+    "XP system",
+    "Leveling",
+    "Experience points",
+    "Level-up system"
+  ],
+  "category": "progression",
+  "summary": "Experience and levels turn everything a player does into steady growth. Actions earn points, and the total decides the level. Each level costs more than the one before, leftover points carry over, and one big reward can lift the player several levels. At the top level the bar simply stays full.",
+  "spec": {
+    "purpose": "Levels give the player a clear sense of getting stronger and a next goal that is always close. Rising costs keep the early levels quick and the later ones a real achievement.",
+    "state": [
+      {
+        "name": "totalXp",
+        "type": "number",
+        "description": "Everything earned so far, as a whole number. It is the only thing stored, and it stops at the points the top level needs."
+      },
+      {
+        "name": "level",
+        "type": "number",
+        "description": "The current level, from 1 up to maxLevel. It is worked out from totalXp."
+      },
+      {
+        "name": "intoLevel",
+        "type": "number",
+        "description": "Points earned inside the current level, for the first part of the bar."
+      },
+      {
+        "name": "toNext",
+        "type": "number",
+        "description": "Points still missing for the next level, or 0 at the top level."
+      },
+      {
+        "name": "levelsGained",
+        "type": "number",
+        "description": "How many levels the last gain crossed. Above 0 means a level-up, and each level crossed has its own reward."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "baseXp",
+        "unit": "points",
+        "default": 100,
+        "min": 10,
+        "max": 10000,
+        "why": "What the first level costs, and the scale for all the others. At 100, a player who earns 10 points per fight reaches level 2 after ten fights."
+      },
+      {
+        "name": "growth",
+        "unit": "",
+        "default": 1.4,
+        "min": 1,
+        "max": 3,
+        "why": "How fast the cost of a level grows. At 1.4, going from level 10 to 11 costs about 25 times the first level. At 1 the cost grows in even steps, and at 3 the late levels become huge."
+      },
+      {
+        "name": "maxLevel",
+        "unit": "",
+        "default": 30,
+        "min": 2,
+        "max": 100,
+        "why": "The top level. At the starting values it takes 140372 points to reach level 30. Points beyond that are dropped, because a bar that never fills would suggest more to come."
+      }
+    ],
+    "algorithm": "cost to go from level n to n + 1:\n  max(1, round(baseXp * n ^ growth))     # never free\n\nlevel line L(n) = total points to stand at level n:\n  L(1) = 0, L(n + 1) = L(n) + cost(n)\n\neach gain of amount points:\n  amount = 0 if amount is not a number or below 0\n  amount = round(amount)                  # whole points, an endless gain stays endless\n  totalXp = min(totalXp + amount, L(maxLevel))\n  level = the highest n <= maxLevel with L(n) <= totalXp\n  intoLevel = totalXp - L(level)\n  toNext = 0 at maxLevel, else L(level + 1) - totalXp\n  levelsGained = level now - level before",
+    "invariants": [
+      {
+        "id": "level-follows-total",
+        "statement": "The level, the points inside it and the points to the next level always agree with the total, because they are worked out from it every time."
+      },
+      {
+        "id": "never-goes-down",
+        "statement": "Experience and level never go down, whatever is passed in."
+      },
+      {
+        "id": "stays-in-range",
+        "statement": "The level stays between 1 and the top level, and the total never goes past what the top level needs."
+      },
+      {
+        "id": "split-the-same",
+        "statement": "Earning points in pieces or all at once ends on the same total and the same level."
+      },
+      {
+        "id": "levels-cost-more",
+        "statement": "Each level costs at least as much as the one before, and no level is free."
+      },
+      {
+        "id": "every-level-counted",
+        "statement": "A gain that crosses several levels reports every one of them, so none of their rewards is skipped."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A big reward gives only one level",
+        "problem": "The code checks for a level-up once per gain. A boss that gives 835 points leaves the player at level 2, and each following fight gives one more level until it catches up.",
+        "fix": "Tell your AI: after a gain, keep levelling up until the points no longer reach the next level."
+      },
+      {
+        "title": "Leftover points vanish on a level-up",
+        "problem": "The bar is emptied to zero on every level-up. A player who gets 130 points when 100 were needed loses the extra 30, and feels the game is stealing from them.",
+        "fix": "Tell your AI: store the total, and work out the progress inside a level by subtracting the level line."
+      },
+      {
+        "title": "The level and the points disagree",
+        "problem": "The level and the points are saved as two separate numbers. A bug, an edit or an old save leaves them out of step, and a player with 5000 points is shown as level 1.",
+        "fix": "Tell your AI: save only the total points, and work out the level from it every time."
+      },
+      {
+        "title": "Past the top level",
+        "problem": "Nothing stops the points at the top. The player becomes level 31 in a game that has 30, the table of level lines is read past its end, and the game crashes or shows nonsense.",
+        "fix": "Tell your AI: stop the total at the points the top level needs, and show a full bar there."
+      },
+      {
+        "title": "A penalty or a bad number ruins the total",
+        "problem": "A death penalty adds minus 50, or a bonus formula returns a value that is not a number. The level drops, or the total turns into a value that is not a number and the player is stuck for good.",
+        "fix": "Tell your AI: count a gain below zero or not a number as zero. If a penalty should exist, take points off the bar inside the current level and never below its line."
+      },
+      {
+        "title": "A level that costs nothing",
+        "problem": "A tiny base cost rounds to zero for a level. Two levels sit on the same line, and one gain skips straight past a level without its reward.",
+        "fix": "Tell your AI: round each cost to a whole number and make it at least 1."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "below-the-line-no-level",
+        "given": "A new player at level 1",
+        "when": "they earn 99 points",
+        "then": "they stay at level 1 with 99 points inside it and 1 point to go"
+      },
+      {
+        "id": "exact-line-levels-up",
+        "given": "A new player at level 1",
+        "when": "they earn exactly 100 points",
+        "then": "they reach level 2 with 0 points inside it and 264 to go"
+      },
+      {
+        "id": "leftover-carries-over",
+        "given": "A new player at level 1",
+        "when": "they earn 130 points",
+        "then": "they reach level 2 with the extra 30 points already inside it"
+      },
+      {
+        "id": "one-gain-many-levels",
+        "given": "A new player at level 1",
+        "when": "they earn 835 points in one go",
+        "then": "they reach level 4 with 5 points inside it, and the game reports 3 levels gained"
+      },
+      {
+        "id": "each-level-costs-more",
+        "given": "The starting values",
+        "when": "you look at the cost of levels 1, 2, 3 and 4",
+        "then": "they are 100, 264, 466 and 696 points"
+      },
+      {
+        "id": "the-top-level-keeps-the-bar-full",
+        "given": "A new player",
+        "when": "they earn a huge number of points, then 500 more, or an endless amount",
+        "then": "they stand at level 30 with 140372 points and 0 to go, and extra points change nothing"
+      },
+      {
+        "id": "bad-gains-change-nothing",
+        "given": "A player with 250 points",
+        "when": "they get minus 50, minus infinity, not a number or 0",
+        "then": "their points and level stay exactly the same"
+      },
+      {
+        "id": "gains-add-up-the-same-in-pieces",
+        "given": "Two new players",
+        "when": "one earns 40, 60, 130 and 5 points in turn, and the other earns 235 at once",
+        "then": "both have the same points, level and progress inside it"
+      },
+      {
+        "id": "fractions-are-rounded-once",
+        "given": "A new player",
+        "when": "they earn 0.4 points, or 99.6 points",
+        "then": "0.4 counts as 0, and 99.6 counts as 100 and reaches level 2"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "fresh",
+        "name": "No points yet",
+        "start": true
+      },
+      {
+        "id": "climbing",
+        "name": "Earning points"
+      },
+      {
+        "id": "levelup",
+        "name": "Just levelled up"
+      },
+      {
+        "id": "maxed",
+        "name": "Top level",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "fresh",
+        "to": "fresh",
+        "on": "nothing earned"
+      },
+      {
+        "from": "fresh",
+        "to": "climbing",
+        "on": "earns points"
+      },
+      {
+        "from": "fresh",
+        "to": "levelup",
+        "on": "earns enough"
+      },
+      {
+        "from": "fresh",
+        "to": "maxed",
+        "on": "earns a huge gain"
+      },
+      {
+        "from": "climbing",
+        "to": "climbing",
+        "on": "earns points"
+      },
+      {
+        "from": "climbing",
+        "to": "levelup",
+        "on": "crosses a level line"
+      },
+      {
+        "from": "climbing",
+        "to": "maxed",
+        "on": "reaches the top"
+      },
+      {
+        "from": "levelup",
+        "to": "climbing",
+        "on": "earns a bit more"
+      },
+      {
+        "from": "levelup",
+        "to": "levelup",
+        "on": "levels up again"
+      },
+      {
+        "from": "levelup",
+        "to": "maxed",
+        "on": "reaches the top"
+      },
+      {
+        "from": "maxed",
+        "to": "maxed",
+        "on": "points are dropped"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "skill-tree",
+        "order": "A level-up gives skill points, and the skill tree decides how they are spent.",
+        "note": "When one gain crosses several levels, give the skill points of every level crossed, not only of the last one."
+      },
+      {
+        "with": "health-and-damage",
+        "order": "Work out the new level first, then recalculate the maximum health from it.",
+        "note": "Decide whether a level-up also refills health. Raising the maximum without refilling can feel like a punishment."
+      },
+      {
+        "with": "loot-table",
+        "order": "Kills give points and drops. Add the points first, then roll the table, so a level-up can change what drops.",
+        "note": "If drops depend on level, use the level after the gain, and say so in the game's rules."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do experience and levels work in games",
+      "a": "Actions earn points and the points add up to a total. The total decides the level, using a table of lines. Each level needs more points than the last, and extra points carry over into the next level."
+    },
+    {
+      "q": "how much xp should each level need",
+      "a": "Start with the first level costing about 10 actions' worth of points, and let each level cost somewhat more. A growth of 1.4 makes level 10 cost about 25 times the first. Test by playing: no level should take much longer than the one before feels fair."
+    },
+    {
+      "q": "should dying cost experience",
+      "a": "Be careful. Losing levels hurts a lot and can make players quit. A softer choice is to lose points inside the current level only, never below its line, so the level is always kept."
+    },
+    {
+      "q": "what do i tell my ai to add experience and levels",
+      "a": "Paste this: Add experience points. Save only the total. Going from level n to n+1 costs 100 times n to the power 1.4, rounded. Work out the level from the total each time, carry leftover points over, allow several level-ups at once, and stop at level 30."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "experience-and-levels"
+}

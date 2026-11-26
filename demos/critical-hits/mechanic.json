@@ -1,0 +1,261 @@
+{
+  "format": "0.1",
+  "id": "gm:critical-hits",
+  "slug": "critical-hits",
+  "version": "0.1.0",
+  "name": "Critical Hits",
+  "aliases": [
+    "Crits",
+    "Critical strikes",
+    "Crit chance",
+    "Lucky hits"
+  ],
+  "category": "combat",
+  "summary": "A critical hit is a hit that now and then does extra damage. Every hit gets one roll, and the hit is a crit when the roll falls below the crit chance. Bonuses from gear are added up before the chance and the multiplier are capped, and a crit always does at least one point more than a normal hit.",
+  "spec": {
+    "purpose": "Crits add a little luck to every hit, so fights are not exactly the same twice, and they give gear that raises the chance or the damage a clear meaning. Used with care they add excitement without deciding a fight on their own.",
+    "state": [
+      {
+        "name": "hits",
+        "type": "number",
+        "description": "How many hits have counted so far."
+      },
+      {
+        "name": "crits",
+        "type": "number",
+        "description": "How many of those were crits."
+      },
+      {
+        "name": "lastDamage",
+        "type": "number",
+        "description": "What the last hit did, in whole points. Zero when the last input was no hit at all."
+      },
+      {
+        "name": "lastWasCrit",
+        "type": "boolean",
+        "description": "Whether the last hit was a crit."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "critChance",
+        "unit": "",
+        "default": 0.1,
+        "min": 0,
+        "max": 1,
+        "why": "The base chance that a hit crits, from 0 to 1. One in ten is often enough to be noticed within a fight and rare enough to feel like luck. Gear that adds to it has room to matter."
+      },
+      {
+        "name": "critMultiplier",
+        "unit": "",
+        "default": 2,
+        "min": 1.25,
+        "max": 4,
+        "why": "How many times the normal damage a crit does. Double is easy to see and easy to balance: with a one in ten chance, crits add a tenth to the average damage."
+      },
+      {
+        "name": "chanceCap",
+        "unit": "",
+        "default": 0.75,
+        "min": 0.1,
+        "max": 1,
+        "why": "The highest the chance can get after all bonuses. Three in four keeps a miss possible, so a build that stacks the chance does not turn crits into the normal hit."
+      },
+      {
+        "name": "maxMultiplier",
+        "unit": "",
+        "default": 4,
+        "min": 1.25,
+        "max": 10,
+        "why": "The highest the multiplier can get after all bonuses. Without a top, a few pieces of gear can make one hit finish any fight."
+      }
+    ],
+    "algorithm": "for each hit that counts (damage above zero):\n  chance = clamp(critChance + bonusChance, 0, chanceCap)\n  multiplier = clamp(critMultiplier + bonusMultiplier, 1, maxMultiplier)    # bonuses are added, never multiplied\n  normal = max(1, round(damage))\n  crit = guaranteed or roll < chance        # below, not at or below\n  if crit: damage = max(normal + 1, round(normal * multiplier))\n  else: damage = normal\n  hits += 1, crits += 1 if crit\n\na hit of zero, below zero or no number at all changes nothing and uses no roll",
+    "invariants": [
+      {
+        "id": "crit-iff-roll-below-chance",
+        "statement": "A hit is a crit exactly when its roll is below the chance after bonuses and the cap, or when it is a guaranteed one."
+      },
+      {
+        "id": "crit-is-always-more",
+        "statement": "A crit always does at least one point more than the same hit without a crit."
+      },
+      {
+        "id": "bonuses-stay-capped",
+        "statement": "The chance never goes above its cap or below zero, and the multiplier never goes above its cap or below one."
+      },
+      {
+        "id": "whole-damage",
+        "statement": "Every hit that counts does whole points of damage, and at least one."
+      },
+      {
+        "id": "counters-only-grow",
+        "statement": "The counters only go up, by one per counted hit, and the crits never outnumber the hits."
+      },
+      {
+        "id": "same-roll-same-result",
+        "statement": "The same hit with the same roll always gives the same result."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "A chance above one hundred percent",
+        "problem": "Gear adds chance on top of chance until it passes one hundred percent, or a penalty pushes it below zero. Nothing is wrong with the roll, but the numbers on the screen stop making sense.",
+        "fix": "Tell your AI: add up all the bonuses first, then keep the chance between zero and the cap."
+      },
+      {
+        "title": "Multipliers that multiply each other",
+        "problem": "Three pieces of gear that each say a crit does one and a half times more are multiplied together, and a crit does far more than any of them promises.",
+        "fix": "Tell your AI: add the bonuses together first and add the sum to the base multiplier. Then cap the result."
+      },
+      {
+        "title": "A crit that does the same as a normal hit",
+        "problem": "On a hit of 1 or 2 points, a multiplier of 1.25 rounds away to nothing. The player sees the crit flash and the number does not change.",
+        "fix": "Tell your AI: round the damage to whole points, then make the crit at least one point more than the normal hit."
+      },
+      {
+        "title": "Rolling the dice again and again",
+        "problem": "A hit with an animation of many frames rolls on every frame, or the game rolls again when the damage is shown. The player keeps getting new chances for the same hit, and the real crit rate is far above the one on the page.",
+        "fix": "Tell your AI: roll once when the hit lands, keep that roll with the hit and use it everywhere. Pass the roll in from outside, so the same roll always gives the same result."
+      },
+      {
+        "title": "A roll that lands exactly on the chance",
+        "problem": "The game counts a roll that equals the chance as a crit. At a chance of zero, a roll of exactly zero then crits, and the chance is never really zero.",
+        "fix": "Tell your AI: a hit is a crit only when the roll is below the chance, not when it equals it. A roll is a number from zero up to, but not including, one."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "roll-below-chance-is-a-crit",
+        "given": "A crit chance of one in ten and a hit of 10",
+        "when": "The roll is 0.05",
+        "then": "The hit does 20 and is counted as a crit"
+      },
+      {
+        "id": "roll-at-or-above-chance-is-a-normal-hit",
+        "given": "A crit chance of one in ten and a hit of 10",
+        "when": "The roll is exactly 0.1, or higher",
+        "then": "The hit does 10 and is not a crit"
+      },
+      {
+        "id": "crit-multiplies-the-damage",
+        "given": "A multiplier of 2.5",
+        "when": "A hit of 30 crits, and a hit of 7 crits",
+        "then": "They do 75 and 18"
+      },
+      {
+        "id": "crit-is-always-at-least-one-more",
+        "given": "A multiplier of 1.25",
+        "when": "A hit of 1 crits, and a hit of 2 crits",
+        "then": "They do 2 and 3, never the same as a normal hit"
+      },
+      {
+        "id": "chance-zero-never-crits",
+        "given": "A crit chance of zero",
+        "when": "Any roll comes, including exactly zero",
+        "then": "The hit is never a crit"
+      },
+      {
+        "id": "chance-is-capped",
+        "given": "A base chance of one in ten, a bonus of 0.9 and a cap of 0.75",
+        "when": "The roll is 0.74, and then 0.76",
+        "then": "The first is a crit and the second is not"
+      },
+      {
+        "id": "bonus-multiplier-adds-not-multiplies",
+        "given": "A multiplier of 2 and a bonus of 1 from gear",
+        "when": "A hit of 10 crits",
+        "then": "It does 30, as a multiplier of 3"
+      },
+      {
+        "id": "multiplier-is-capped",
+        "given": "A multiplier of 2, a cap of 4 and a bonus of 10",
+        "when": "A hit of 10 crits",
+        "then": "It does 40"
+      },
+      {
+        "id": "guaranteed-hit-always-crits",
+        "given": "A crit chance of zero",
+        "when": "A guaranteed hit lands with a high roll",
+        "then": "It is a crit anyway"
+      },
+      {
+        "id": "no-damage-no-roll-spent",
+        "given": "A hit of zero, below zero or no number at all",
+        "when": "It arrives",
+        "then": "Nothing is counted and nothing is done"
+      },
+      {
+        "id": "same-roll-same-result",
+        "given": "The same hit and the same roll twice",
+        "when": "Both are worked out",
+        "then": "Both give the same result"
+      },
+      {
+        "id": "share-of-crits-matches-the-chance",
+        "given": "A crit chance of one in ten and twenty thousand hits with fair rolls",
+        "when": "You count the crits",
+        "then": "About one hit in ten crits"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "health-and-damage",
+        "order": "Work out the crit first, then give the result to the armor and the health.",
+        "note": "A crit that multiplies the damage after armor makes armor weaker against crits. Decide which one you want, and say so on the page of the game."
+      },
+      {
+        "with": "bad-luck-protection",
+        "order": "Roll first, then let the protection change the result.",
+        "note": "A long run of hits with no crit feels bad. Protection can raise the chance with each miss, so luck evens out without the player seeing it."
+      },
+      {
+        "with": "combo-system",
+        "order": "",
+        "note": "Each hit of a combo gets its own roll. A combo that rolls once for all its hits makes every crit a feast or a famine."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "what do i tell my ai to add critical hits",
+      "a": "Paste this: Add critical hits: each hit gets one roll from zero up to but not including one, passed in from outside. It is a crit when the roll is below the chance, which starts at one in ten and is capped at three in four. A crit does double damage, rounded to whole points, and always at least one point more than a normal hit. Add bonuses from gear together before capping, never multiply them."
+    },
+    {
+      "q": "how high should the crit chance be",
+      "a": "Start with about one in ten. That is often enough to notice within a fight and rare enough to feel like luck. Raise it only with gear, and keep a cap below one, or crits become the normal hit."
+    },
+    {
+      "q": "should crit bonuses add up or multiply",
+      "a": "Add them up. Add all the bonuses together, add the sum to the base multiplier, and cap the result. Multiplying them makes a few pieces of gear far stronger than any one of them promises."
+    },
+    {
+      "q": "why do my crits feel too frequent or too rare",
+      "a": "Check how many times the game rolls for one hit. If it rolls once per frame or once per number shown, the real rate is far above the one you set. Roll once when the hit lands."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "critical-hits"
+}

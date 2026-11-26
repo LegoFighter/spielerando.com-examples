@@ -1,0 +1,53 @@
+{
+  "slug": "ability-gates",
+  "name": "Ability Gates",
+  "model": {
+    "states": [
+      {
+        "id": "locked",
+        "name": "Locked",
+        "start": true
+      },
+      {
+        "id": "ready",
+        "name": "Ready to open"
+      },
+      {
+        "id": "opening",
+        "name": "Opening"
+      },
+      {
+        "id": "open",
+        "name": "Open",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "locked",
+        "to": "ready",
+        "on": "ability gained"
+      },
+      {
+        "from": "ready",
+        "to": "locked",
+        "on": "ability lost"
+      },
+      {
+        "from": "ready",
+        "to": "opening",
+        "on": "player tries"
+      },
+      {
+        "from": "ready",
+        "to": "open",
+        "on": "tries, opens at once"
+      },
+      {
+        "from": "opening",
+        "to": "open",
+        "on": "opening is done"
+      }
+    ]
+  }
+}

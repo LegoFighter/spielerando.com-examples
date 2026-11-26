@@ -1,0 +1,91 @@
+{
+  "slug": "jump-buffering",
+  "name": "Jump Buffering",
+  "model": {
+    "states": [
+      {
+        "id": "ground",
+        "name": "On the ground",
+        "start": true
+      },
+      {
+        "id": "rising",
+        "name": "Rising"
+      },
+      {
+        "id": "grace",
+        "name": "Extra moment"
+      },
+      {
+        "id": "kept",
+        "name": "Press kept"
+      },
+      {
+        "id": "falling",
+        "name": "Falling"
+      }
+    ],
+    "moves": [
+      {
+        "from": "ground",
+        "to": "rising",
+        "on": "press"
+      },
+      {
+        "from": "ground",
+        "to": "grace",
+        "on": "walks off the edge"
+      },
+      {
+        "from": "grace",
+        "to": "rising",
+        "on": "press in time"
+      },
+      {
+        "from": "grace",
+        "to": "falling",
+        "on": "extra moment runs out"
+      },
+      {
+        "from": "grace",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "rising",
+        "to": "falling",
+        "on": "reaches the top"
+      },
+      {
+        "from": "rising",
+        "to": "kept",
+        "on": "press kept past the top"
+      },
+      {
+        "from": "falling",
+        "to": "kept",
+        "on": "press in the air"
+      },
+      {
+        "from": "falling",
+        "to": "ground",
+        "on": "lands"
+      },
+      {
+        "from": "kept",
+        "to": "rising",
+        "on": "lands, jump starts"
+      },
+      {
+        "from": "kept",
+        "to": "falling",
+        "on": "kept press runs out"
+      },
+      {
+        "from": "kept",
+        "to": "ground",
+        "on": "runs out as it lands"
+      }
+    ]
+  }
+}

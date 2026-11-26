@@ -1,0 +1,81 @@
+{
+  "slug": "stamina-system",
+  "name": "Stamina System",
+  "model": {
+    "states": [
+      {
+        "id": "full",
+        "name": "Bar full",
+        "start": true
+      },
+      {
+        "id": "spend",
+        "name": "Spending"
+      },
+      {
+        "id": "wait",
+        "name": "Short wait"
+      },
+      {
+        "id": "refill",
+        "name": "Refilling"
+      },
+      {
+        "id": "worn",
+        "name": "Worn out"
+      }
+    ],
+    "moves": [
+      {
+        "from": "full",
+        "to": "spend",
+        "on": "sprint or big move"
+      },
+      {
+        "from": "spend",
+        "to": "spend",
+        "on": "keeps spending"
+      },
+      {
+        "from": "spend",
+        "to": "wait",
+        "on": "stops spending"
+      },
+      {
+        "from": "spend",
+        "to": "worn",
+        "on": "bar is empty"
+      },
+      {
+        "from": "wait",
+        "to": "spend",
+        "on": "spends again"
+      },
+      {
+        "from": "wait",
+        "to": "refill",
+        "on": "wait is over"
+      },
+      {
+        "from": "refill",
+        "to": "spend",
+        "on": "spends again"
+      },
+      {
+        "from": "refill",
+        "to": "full",
+        "on": "bar is full"
+      },
+      {
+        "from": "worn",
+        "to": "worn",
+        "on": "spending refused"
+      },
+      {
+        "from": "worn",
+        "to": "refill",
+        "on": "recovery level reached"
+      }
+    ]
+  }
+}

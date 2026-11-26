@@ -1,0 +1,321 @@
+{
+  "format": "0.1",
+  "id": "gm:pressure-plate-puzzles",
+  "slug": "pressure-plate-puzzles",
+  "version": "0.1.0",
+  "name": "Pressure Plate Puzzles",
+  "aliases": [
+    "Pressure plates",
+    "Floor switches",
+    "Weight plates",
+    "Step-on switches"
+  ],
+  "category": "world",
+  "summary": "A pressure plate sinks while enough weight rests on it, and a door or bridge opens when every plate is down at once. The player, a crate or a creature can weigh a plate down. A plate lifts only after a short delay, and the door stays open a little longer.",
+  "spec": {
+    "purpose": "Plates turn the level itself into a puzzle: the player has to work out what to put where, and how many things it takes, before the way ahead opens.",
+    "state": [
+      {
+        "name": "plates",
+        "type": "list",
+        "description": "One entry per plate: pressed (it is down) and releaseLeft (seconds it will stay down once its load is gone)."
+      },
+      {
+        "name": "open",
+        "type": "boolean",
+        "description": "The door, bridge or other target is open."
+      },
+      {
+        "name": "holdLeft",
+        "type": "number",
+        "description": "Seconds the target will stay open although not every plate is down."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "pressWeight",
+        "unit": "units",
+        "default": 1,
+        "min": 0.5,
+        "max": 10,
+        "why": "The weight a plate needs to go down. With the player at 1, a plate of 1 takes anyone, 2 takes a crate or two creatures, and a small light thing alone does nothing."
+      },
+      {
+        "name": "releaseDelay",
+        "unit": "s",
+        "default": 0.3,
+        "min": 0,
+        "max": 1.5,
+        "why": "How long a plate stays down after the weight leaves. It keeps the plate from fluttering when something moves across its edge."
+      },
+      {
+        "name": "holdTime",
+        "unit": "s",
+        "default": 1.5,
+        "min": 0,
+        "max": 30,
+        "why": "How long the target stays open after the plates stopped all being down. About the time to walk from the last plate to the door. Zero makes the door follow the plates exactly."
+      }
+    ],
+    "algorithm": "each step, for every plate:\n  if load >= pressWeight: pressed = true, releaseLeft = releaseDelay\n  else if pressed: releaseLeft = max(0, releaseLeft - dt), pressed = releaseLeft > 0\n\nallDown = there is at least one plate and every plate is pressed\nif allDown: open = true, holdLeft = holdTime\nelse if open: holdLeft = max(0, holdLeft - dt), open = holdLeft > 0\n\nload = the weights lying on a plate, added up",
+    "invariants": [
+      {
+        "id": "target-needs-every-plate",
+        "statement": "The target is open only while every plate is down, or while its hold time is still running."
+      },
+      {
+        "id": "plate-needs-weight-or-delay",
+        "statement": "A plate is down only while enough weight is on it, or within the short delay after the weight left."
+      },
+      {
+        "id": "no-plates-no-opening",
+        "statement": "A puzzle with no plates never opens its target."
+      },
+      {
+        "id": "hold-never-exceeds-setting",
+        "statement": "The hold time left never goes above what you set or below zero."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The plate flutters on its edge",
+        "problem": "A crate or a player slides across the edge of a plate. The weight counts, then does not, then counts again, and the plate and the door click on and off.",
+        "fix": "Tell your AI: when the weight leaves, keep the plate down for a short delay, and put it back to the full delay whenever weight returns."
+      },
+      {
+        "title": "Two light things do nothing",
+        "problem": "A plate needs weight 1, and two small creatures of 0.5 stand on it. The code looks at them one by one, so neither is heavy enough and the plate stays up.",
+        "fix": "Tell your AI: add up everything on a plate first, and compare only the total."
+      },
+      {
+        "title": "No plates means open",
+        "problem": "A puzzle with no plates yet, or one whose plates were all removed, counts as solved because nothing is missing. The door stands open from the first moment.",
+        "fix": "Tell your AI: the target opens only if there is at least one plate and every plate is down."
+      },
+      {
+        "title": "A saved game disagrees with the floor",
+        "problem": "The save remembers that a plate was down, but the crate that held it was not saved where it was. The plate stays down with nothing on it, or the door opens with no one to hold it.",
+        "fix": "Tell your AI: do not save which plates are down. Work it out again from what lies on each plate in the first step after loading."
+      },
+      {
+        "title": "The door shuts before the player gets there",
+        "problem": "The player steps on the last plate, steps off to run to the door, and the door closes the moment the plate lifts.",
+        "fix": "Tell your AI: keep the target open for a hold time after the plates stop all being down, and restart that time whenever they are all down again."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "a-plate-needs-enough-weight",
+        "given": "A plate that needs a weight of 1",
+        "when": "you put a weight of 0.99 on it, then 1, then 5",
+        "then": "it stays up for 0.99 and goes down for 1 and for 5"
+      },
+      {
+        "id": "small-weights-add-up",
+        "given": "A plate that needs a weight of 1",
+        "when": "two things of 0.5 each stand on it",
+        "then": "the plate goes down, and things with no weight add nothing"
+      },
+      {
+        "id": "every-plate-opens-the-target",
+        "given": "A puzzle with three plates",
+        "when": "all three have enough weight on them",
+        "then": "the target opens"
+      },
+      {
+        "id": "one-missing-plate-keeps-it-shut",
+        "given": "A puzzle with three plates",
+        "when": "only two have weight on them, for any length of time",
+        "then": "the target stays shut"
+      },
+      {
+        "id": "a-quick-step-off-does-not-lift-the-plate",
+        "given": "A plate with a weight on it",
+        "when": "the weight leaves for less than the delay, and comes back, again and again",
+        "then": "the plate stays down the whole time"
+      },
+      {
+        "id": "the-plate-lifts-after-the-delay",
+        "given": "A plate with a weight on it",
+        "when": "the weight leaves and stays away past the delay",
+        "then": "the plate comes up"
+      },
+      {
+        "id": "the-target-stays-open-for-the-hold-time",
+        "given": "A puzzle that was solved and then broken",
+        "when": "the plates stay up",
+        "then": "the target stays open for the hold time and then shuts"
+      },
+      {
+        "id": "the-hold-starts-again-when-solved-again",
+        "given": "A solved puzzle that was broken and fixed again",
+        "when": "it is broken a second time",
+        "then": "the target gets its full hold time again"
+      },
+      {
+        "id": "no-plates-never-opens",
+        "given": "A puzzle with no plates",
+        "when": "you wait, with any weights around",
+        "then": "the target never opens"
+      },
+      {
+        "id": "no-wait-means-the-target-follows-the-plates",
+        "given": "A delay and a hold time of zero",
+        "when": "a plate lifts",
+        "then": "the target shuts in the same moment"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "idle",
+        "name": "Waiting",
+        "start": true
+      },
+      {
+        "id": "partial",
+        "name": "Some plates down"
+      },
+      {
+        "id": "open",
+        "name": "Open"
+      },
+      {
+        "id": "grace",
+        "name": "Closing soon"
+      }
+    ],
+    "moves": [
+      {
+        "from": "idle",
+        "to": "idle",
+        "on": "no plate is down"
+      },
+      {
+        "from": "idle",
+        "to": "partial",
+        "on": "a plate goes down"
+      },
+      {
+        "from": "idle",
+        "to": "open",
+        "on": "all plates at once"
+      },
+      {
+        "from": "partial",
+        "to": "partial",
+        "on": "some plates stay down"
+      },
+      {
+        "from": "partial",
+        "to": "idle",
+        "on": "the last plate lifts"
+      },
+      {
+        "from": "partial",
+        "to": "open",
+        "on": "the last plate is down"
+      },
+      {
+        "from": "open",
+        "to": "open",
+        "on": "all plates held"
+      },
+      {
+        "from": "open",
+        "to": "partial",
+        "on": "a plate lifts, no wait"
+      },
+      {
+        "from": "open",
+        "to": "idle",
+        "on": "all lift, no wait"
+      },
+      {
+        "from": "open",
+        "to": "grace",
+        "on": "a plate lifts"
+      },
+      {
+        "from": "grace",
+        "to": "grace",
+        "on": "the wait runs"
+      },
+      {
+        "from": "grace",
+        "to": "open",
+        "on": "all plates down again"
+      },
+      {
+        "from": "grace",
+        "to": "partial",
+        "on": "wait ends, plate down"
+      },
+      {
+        "from": "grace",
+        "to": "idle",
+        "on": "the wait ends"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "doors-keys-and-switches",
+        "order": "Let the plates decide when the door is wanted open, and let the door handle the swing and the doorway.",
+        "note": "The plates' open signal can drive the same lever input as any other switch."
+      },
+      {
+        "with": "moving-platforms",
+        "order": "Let the platform report its weight to the plate and keep the plate out of the platform's movement.",
+        "note": "A plate on a moving platform needs the load worked out again at every step, or it keeps pressing after the platform has gone."
+      },
+      {
+        "with": "world-state-flags",
+        "order": "Save a solved puzzle as one flag and stop reading the plates once it is set.",
+        "note": "Otherwise the player has to hold the plates down again after every reload."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do pressure plate puzzles work in games",
+      "a": "A plate on the floor sinks while enough weight rests on it. A door or bridge opens when every plate is down at once, so the player has to find enough things to stand on them, or a way to hold one down."
+    },
+    {
+      "q": "how long should a door stay open after a pressure plate is released",
+      "a": "Start with about a second and a half. That is the time to walk from the last plate to the door. Use zero for puzzles where the player has to keep standing on the plate."
+    },
+    {
+      "q": "why does my pressure plate flicker",
+      "a": "Something sits on its edge and the weight counts one moment and not the next. Keep the plate down for about 0.3 seconds after the weight leaves, and restart that wait whenever weight returns."
+    },
+    {
+      "q": "what do i tell my ai to add pressure plates",
+      "a": "Paste this: Add pressure plates. A plate goes down when the weights on it add up to 1, and comes up 0.3 seconds after the weight is gone. The door opens only when there is at least one plate and every plate is down, and stays open 1.5 seconds longer."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "pressure-plate-puzzles"
+}

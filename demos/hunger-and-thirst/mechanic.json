@@ -1,0 +1,311 @@
+{
+  "format": "0.1",
+  "id": "gm:hunger-and-thirst",
+  "slug": "hunger-and-thirst",
+  "version": "0.1.0",
+  "name": "Hunger and Thirst",
+  "aliases": [
+    "Survival needs",
+    "Hunger system",
+    "Thirst meter",
+    "Food and water"
+  ],
+  "category": "resources",
+  "summary": "Hunger and thirst are two needs that drain with time and are refilled by eating and drinking. When one is empty, the character takes harm for every second it stays empty. The harm is counted by exact time, so a long sleep and many short moments cost the same.",
+  "spec": {
+    "purpose": "Hunger and thirst give the world a clock and make food and water worth finding. They push the player to leave safe ground and plan the trip.",
+    "state": [
+      {
+        "name": "food",
+        "type": "number",
+        "description": "The hunger level, from zero (starving) to maxNeed (full)."
+      },
+      {
+        "name": "water",
+        "type": "number",
+        "description": "The thirst level, from zero (parched) to maxNeed (quenched)."
+      },
+      {
+        "name": "damage",
+        "type": "number",
+        "description": "The harm the last tick caused through empty needs, to hand to the health rules."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "maxNeed",
+        "unit": "units",
+        "default": 100,
+        "min": 10,
+        "max": 1000,
+        "why": "The full level of each need. The size mostly sets how precise eating can be, since the drain is set per second."
+      },
+      {
+        "name": "foodDrain",
+        "unit": "units/s",
+        "default": 0.08,
+        "min": 0.001,
+        "max": 5,
+        "why": "How fast hunger grows at normal effort. At 0.08 a full stomach lasts about 21 minutes, so a meal every session feels right. It is never zero, or hunger would never matter."
+      },
+      {
+        "name": "waterDrain",
+        "unit": "units/s",
+        "default": 0.15,
+        "min": 0.001,
+        "max": 5,
+        "why": "How fast thirst grows at normal effort. At 0.15 water lasts about 11 minutes, so thirst comes first and sends the player toward a river before food becomes a worry."
+      },
+      {
+        "name": "lowFraction",
+        "unit": "",
+        "default": 0.2,
+        "min": 0.01,
+        "max": 0.9,
+        "why": "The share of the full level at which a need counts as low. It is the moment to warn the player, while there is still time to act."
+      },
+      {
+        "name": "starveDamage",
+        "unit": "health/s",
+        "default": 1,
+        "min": 0,
+        "max": 20,
+        "why": "The harm per second for each empty need. 1 a second takes 100 seconds to kill a full bar of 100, enough time to find something. Zero turns the harm off."
+      }
+    ],
+    "algorithm": "each tick:\n  effort = effort if it is a number, never below 0, else 1\n  food  = min(maxNeed, food  + eaten)       # a number above 0, else nothing\n  water = min(maxNeed, water + drunk)\n\n  for each need with a drain per second r = drain * effort:\n    secondsEmpty = dt                         if the need is already 0\n                 = max(0, dt - level / r)     if r > 0\n                 = 0                          otherwise\n  damage = starveDamage * (food seconds empty + water seconds empty)\n\n  food  = max(0, food  - foodDrain  * effort * dt)\n  water = max(0, water - waterDrain * effort * dt)",
+    "invariants": [
+      {
+        "id": "needs-stay-in-range",
+        "statement": "Neither need ever drops below zero or rises above the full level."
+      },
+      {
+        "id": "damage-only-from-empty-needs",
+        "statement": "Harm appears only when a need is empty, and never when the harm setting is zero."
+      },
+      {
+        "id": "damage-follows-real-time",
+        "statement": "The harm for a stretch of time is the same whether it passes as one long moment or as many short ones."
+      },
+      {
+        "id": "eating-comes-before-the-drain",
+        "statement": "A meal in the same moment a need runs out stops the harm for that moment."
+      },
+      {
+        "id": "bad-amounts-do-nothing",
+        "statement": "Eating or drinking a negative amount, or a broken value, changes nothing."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "Damage that depends on the frame rate",
+        "problem": "A fixed 1 damage is dealt on every frame a need is empty. At 120 frames a second the character dies twice as fast as at 60, and a slow computer almost never dies.",
+        "fix": "Tell your AI: multiply the damage by the time that passed, so it is per second."
+      },
+      {
+        "title": "A long sleep skips the hunger",
+        "problem": "The player sleeps through the night, which the game skips in one long step. Either nothing drains, or the need hits zero and the character dies without a single second of warning.",
+        "fix": "Tell your AI: work out how many seconds of the step a need was empty, and count harm only for those. Show the warning when waking up."
+      },
+      {
+        "title": "Eating more than fits",
+        "problem": "A feast adds 80 to a stomach that is at 95. The level shows 175, and the player is safe from hunger for far longer than the design intended.",
+        "fix": "Tell your AI: cap the level at full. If you want food to count more, make a bigger maximum on purpose."
+      },
+      {
+        "title": "A need that goes below zero",
+        "problem": "After a long step the level reads minus 40. The bar draws backwards, and the first meal only brings it back to zero while the player is still starving.",
+        "fix": "Tell your AI: never let a level go below zero."
+      },
+      {
+        "title": "Eating in the same moment as starving",
+        "problem": "A need is at zero and the player eats in the very same moment. If the harm is counted first, the meal arrives too late and the character is hurt anyway.",
+        "fix": "Tell your AI: apply eating and drinking first, then the drain and the harm."
+      },
+      {
+        "title": "Food that drains the need",
+        "problem": "A bad recipe gives a food value of minus 20, or a formula returns not-a-number. The need drops, or turns into not-a-number and never recovers.",
+        "fix": "Tell your AI: count eating and drinking only when it is a real number above zero. If poison should hurt, make it a separate effect."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "needs-drain-with-time",
+        "given": "Both needs are full at 100",
+        "when": "100 seconds go by at normal effort",
+        "then": "food is 92, water is 85, and no harm was done"
+      },
+      {
+        "id": "thirst-comes-before-hunger",
+        "given": "Both needs are full",
+        "when": "time goes by and nothing is eaten or drunk",
+        "then": "water runs low well before food does"
+      },
+      {
+        "id": "eating-and-drinking-stop-at-full",
+        "given": "Food is at 90 and water at 95",
+        "when": "you eat 50 and drink 50",
+        "then": "both stop at exactly 100"
+      },
+      {
+        "id": "an-empty-need-hurts-by-the-second",
+        "given": "Food is at zero",
+        "when": "one second goes by, and in another case half a second",
+        "then": "the harm is 1, and in the other case 0.5"
+      },
+      {
+        "id": "two-empty-needs-hurt-twice-as-much",
+        "given": "Food and water are both at zero",
+        "when": "one second goes by",
+        "then": "the harm is 2"
+      },
+      {
+        "id": "only-the-time-spent-empty-counts",
+        "given": "Food is at 0.5, which lasts 6.25 seconds",
+        "when": "10 seconds go by in one step",
+        "then": "the harm counts only the last 3.75 seconds"
+      },
+      {
+        "id": "eating-in-time-saves-you",
+        "given": "Food is at zero",
+        "when": "you eat 10 in the moment a second goes by",
+        "then": "no harm is done"
+      },
+      {
+        "id": "effort-makes-needs-drain-faster",
+        "given": "Both needs are full",
+        "when": "ten seconds go by at double effort, and in another case at zero effort",
+        "then": "the loss is twice as big, and with zero effort nothing is lost"
+      },
+      {
+        "id": "a-long-sleep-costs-the-same-as-waiting-it-out",
+        "given": "Food is at 20 and water at 10",
+        "when": "600 seconds pass once as one step and once as 600 steps of one second",
+        "then": "the levels and the total harm are the same"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "fine",
+        "name": "Needs met",
+        "start": true
+      },
+      {
+        "id": "low",
+        "name": "Running low"
+      },
+      {
+        "id": "empty",
+        "name": "Starving"
+      }
+    ],
+    "moves": [
+      {
+        "from": "fine",
+        "to": "fine",
+        "on": "time passes"
+      },
+      {
+        "from": "fine",
+        "to": "low",
+        "on": "a need runs low"
+      },
+      {
+        "from": "fine",
+        "to": "empty",
+        "on": "a need runs out"
+      },
+      {
+        "from": "low",
+        "to": "low",
+        "on": "still low"
+      },
+      {
+        "from": "low",
+        "to": "fine",
+        "on": "eats or drinks"
+      },
+      {
+        "from": "low",
+        "to": "empty",
+        "on": "a need runs out"
+      },
+      {
+        "from": "empty",
+        "to": "empty",
+        "on": "still starving"
+      },
+      {
+        "from": "empty",
+        "to": "low",
+        "on": "eats or drinks"
+      },
+      {
+        "from": "empty",
+        "to": "fine",
+        "on": "eats and drinks well"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "health-and-damage",
+        "order": "Hand the damage from here to health and let health apply it.",
+        "note": "Decide whether this harm goes through armor and protection time. Usually it should not, or protection time would hide it."
+      },
+      {
+        "with": "inventory-system",
+        "order": "Let food and water be items, and call the eat and drink amounts from their use.",
+        "note": "Items that spoil or weigh something give the needs a reason to keep moving."
+      },
+      {
+        "with": "crafting-system",
+        "order": "Crafting turns raw finds into meals and clean water, and this mechanic only counts the amount eaten.",
+        "note": "Cooking that raises the value of food gives players something to do about hunger besides eating it raw."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do hunger and thirst work in survival games",
+      "a": "Two levels slowly fall over time. Eating and drinking raise them. When one hits zero, the character takes harm every second until it is raised again."
+    },
+    {
+      "q": "how fast should hunger and thirst drain",
+      "a": "Start with a full stomach lasting about 20 minutes and a full water supply about 10. Thirst should come first. Slower than that and the player forgets about it, faster and it feels like a chore."
+    },
+    {
+      "q": "should starvation kill the player instantly",
+      "a": "No. Give a warning when a need runs low and let the harm build up per second, so the player has time to find something. Sudden deaths feel unfair."
+    },
+    {
+      "q": "what do i tell my ai to add hunger and thirst",
+      "a": "Paste this: Add hunger and thirst, each from 0 to 100. Hunger falls 0.08 a second and thirst 0.15. Eating and drinking apply first and stop at 100. An empty need costs 1 health per second, counted by exact time, also across long skips."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "hunger-and-thirst"
+}

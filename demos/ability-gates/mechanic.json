@@ -1,0 +1,323 @@
+{
+  "format": "0.1",
+  "id": "gm:ability-gates",
+  "slug": "ability-gates",
+  "version": "0.1.0",
+  "name": "Ability Gates",
+  "aliases": [
+    "Ability locks",
+    "Lock and key",
+    "Ability walls",
+    "Gated progress"
+  ],
+  "category": "progression",
+  "summary": "An ability gate is a door, wall or gap that opens only for a player who owns the right ability. A failed try bumps a counter, and after a few bumps the gate says what is missing. A good try starts the opening, and an open gate stays open. A world check finds gates that can never open.",
+  "spec": {
+    "purpose": "Gates turn what the player can do into a map of where they can go. A place seen early becomes a reason to come back later, and every new ability opens up something that was always there.",
+    "state": [
+      {
+        "name": "gate",
+        "type": "Gate",
+        "description": "The gate itself: its name, the abilities it asks for, and whether it needs all of them or just one. It does not change during play."
+      },
+      {
+        "name": "owned",
+        "type": "string[]",
+        "description": "The abilities the player has, each listed once."
+      },
+      {
+        "name": "status",
+        "type": "'closed' | 'opening' | 'open'",
+        "description": "Whether the gate is shut, on its way open, or open. Only open lets the player through."
+      },
+      {
+        "name": "left",
+        "type": "number",
+        "description": "Seconds until the opening is done. Zero when the gate is not opening."
+      },
+      {
+        "name": "bumps",
+        "type": "number",
+        "description": "Failed tries since the last good one."
+      },
+      {
+        "name": "hint",
+        "type": "string[]",
+        "description": "What the gate tells the player is missing. Empty until enough tries have failed."
+      },
+      {
+        "name": "outcome",
+        "type": "'ok' | 'ignored' | 'refused'",
+        "description": "What the last action did, so the screen can show a bump or a sound."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "openTime",
+        "unit": "s",
+        "default": 0.6,
+        "min": 0,
+        "max": 5,
+        "why": "How long the gate takes to open after a good try. Under half a second feels like a switch, and over two seconds the player starts to wonder if anything happened. Zero opens it at once."
+      },
+      {
+        "name": "hintAfter",
+        "unit": "tries",
+        "default": 2,
+        "min": 1,
+        "max": 10,
+        "why": "How many failed tries it takes before the gate shows what is missing. At 1 the gate gives everything away at once, and at 10 a stuck player gets frustrated before any help comes."
+      }
+    ],
+    "algorithm": "satisfied(owned):\n  if the gate asks for nothing: true\n  mode all: every needed ability is owned\n  mode any: at least one is owned\n\ntry:\n  if the gate is not closed: ignored\n  if not satisfied: bumps = bumps + 1; refused\n    if bumps >= hintAfter: hint = what is missing, else no hint\n  else: bumps = 0; no hint\n    if openTime > 0: status = opening; left = openTime\n    else: status = open\n\ntick(dt):\n  if status is opening: left = left - max(dt, 0), and at zero or below status = open\n\ngain / lose an ability: change owned; if the gate is closed, recompute the hint\n\nfindSoftlocks(world), repeat until nothing changes:\n  open every gate that the abilities owned so far satisfy\n  pick up every ability that lies in the open or behind an open gate\n  what is left over can never be reached",
+    "invariants": [
+      {
+        "id": "only-open-lets-through",
+        "statement": "The player passes a gate only when it is fully open, never while it is still opening."
+      },
+      {
+        "id": "opens-only-with-the-needs",
+        "statement": "A gate starts opening only on a try made while the player owns what it asks for."
+      },
+      {
+        "id": "open-stays-open",
+        "statement": "Once a gate is open it stays open, even if the player later loses the ability."
+      },
+      {
+        "id": "opening-always-finishes",
+        "statement": "A gate that has started opening always finishes, whatever happens to the abilities meanwhile."
+      },
+      {
+        "id": "hint-names-only-what-is-missing",
+        "statement": "The hint lists only what the player still lacks, and it appears only after enough failed tries."
+      },
+      {
+        "id": "abilities-are-listed-once",
+        "statement": "An ability is never owned twice."
+      },
+      {
+        "id": "world-check-finds-dead-ends",
+        "statement": "Every ability that lies in the open is found reachable, and anything that depends only on itself is reported as unreachable."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "The ability sits behind its own gate",
+        "problem": "The wall needs the smash ability, and the smash ability is hidden behind that wall. The game can never be finished, and nobody notices until a player is stuck for good.",
+        "fix": "Tell your AI: play the world forward from the start, opening every gate you can and collecting every ability you can reach. List whatever is left over, and fix it before the game ships."
+      },
+      {
+        "title": "A misspelled ability can never be owned",
+        "problem": "A gate asks for 'smahs' instead of 'smash'. No ability has that name, so the gate never opens, and nothing says why.",
+        "fix": "Tell your AI: when you check the world, treat a gate that asks for an unknown ability as a problem and report it by name."
+      },
+      {
+        "title": "Walking through a half-open gate",
+        "problem": "The gate is sliding open, and the player slips through the gap, or is already counted as through, before it is really open.",
+        "fix": "Tell your AI: the player may pass only once the gate is fully open, and not while it is still opening."
+      },
+      {
+        "title": "Losing the ability closes an open gate",
+        "problem": "The player opens a gate with a temporary power, the power runs out, and the gate slams shut. Anything the player carried through is now cut off from the way back.",
+        "fix": "Tell your AI: an open gate stays open for good. The ability is checked once, at the moment of the try."
+      },
+      {
+        "title": "A second try restarts the opening",
+        "problem": "The player presses the button again while the gate is opening, and the timer starts over. A player who mashes the button keeps the gate shut.",
+        "fix": "Tell your AI: ignore every try while the gate is opening or open."
+      },
+      {
+        "title": "The hint asks for what the player already has",
+        "problem": "The gate shows a hint, the player finds the missing ability, and the hint still lists it. The player thinks the pickup did not count.",
+        "fix": "Tell your AI: recompute the hint whenever the player gains or loses an ability, and list only what is still missing."
+      },
+      {
+        "title": "A broken clock skips or freezes the opening",
+        "problem": "A pause, a hiccup or a bad time value makes a gate open in one jump, or run backwards and never finish.",
+        "fix": "Tell your AI: count only time that is a real number and not below zero, and treat anything else as no time at all."
+      },
+      {
+        "title": "A gate that asks for nothing",
+        "problem": "A gate with an empty list of abilities is treated as impossible, because nobody owns 'nothing'. It never opens.",
+        "fix": "Tell your AI: a gate that asks for nothing opens for everyone."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "locked-gate-bumps",
+        "given": "The player owns nothing and the gate asks for smash",
+        "when": "the player tries the gate",
+        "then": "the try is refused, the gate stays shut, one bump is counted and no hint is shown yet"
+      },
+      {
+        "id": "gate-opens-with-the-ability",
+        "given": "The player owns smash and the opening takes 0.6 seconds",
+        "when": "the player tries the gate",
+        "then": "the gate starts opening with 0.6 seconds left"
+      },
+      {
+        "id": "opening-takes-time-and-only-then-lets-you-through",
+        "given": "A gate has started opening",
+        "when": "0.5 seconds pass, and then 0.1 more",
+        "then": "the player cannot pass after 0.5 seconds and can pass after 0.6"
+      },
+      {
+        "id": "hint-comes-after-a-few-bumps-and-names-only-what-is-missing",
+        "given": "A gate asks for smash and swim, the player owns smash, and the hint comes after 2 tries",
+        "when": "the player tries twice",
+        "then": "the first try shows no hint, and the second shows only swim"
+      },
+      {
+        "id": "all-of-needs-every-ability",
+        "given": "A gate asks for smash and swim, and needs both",
+        "when": "the player owns only smash and tries, then gets swim and tries again",
+        "then": "the first try is refused and the second opens the gate"
+      },
+      {
+        "id": "any-of-needs-just-one",
+        "given": "A gate that wants smash or swim, and either will do",
+        "when": "the player owns only swim and tries",
+        "then": "the gate opens"
+      },
+      {
+        "id": "open-gate-stays-open",
+        "given": "A gate is open",
+        "when": "the player loses the ability that opened it",
+        "then": "the gate is still open and the player can still pass"
+      },
+      {
+        "id": "gate-with-no-needs-opens-for-anyone",
+        "given": "A gate that asks for no ability at all",
+        "when": "a player with nothing tries it",
+        "then": "the gate opens"
+      },
+      {
+        "id": "opening-finishes-even-if-the-ability-is-lost",
+        "given": "A gate is opening",
+        "when": "the player loses the ability and 0.7 seconds pass",
+        "then": "the gate still finishes and is open"
+      },
+      {
+        "id": "opens-at-once-with-an-open-time-of-zero",
+        "given": "The opening time is set to zero",
+        "when": "the player tries with the right ability",
+        "then": "the gate is open right away"
+      },
+      {
+        "id": "unreachable-ability-is-found",
+        "given": "A world where the smash ability lies behind a wall that needs smash",
+        "when": "you run the world check",
+        "then": "it reports that smash and the wall can never be reached"
+      },
+      {
+        "id": "a-world-that-can-be-finished-has-no-softlock",
+        "given": "A world where one ability lies in the open and the others lie behind gates that build on it",
+        "when": "you run the world check",
+        "then": "it reports nothing"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "locked",
+        "name": "Locked",
+        "start": true
+      },
+      {
+        "id": "ready",
+        "name": "Ready to open"
+      },
+      {
+        "id": "opening",
+        "name": "Opening"
+      },
+      {
+        "id": "open",
+        "name": "Open",
+        "end": true
+      }
+    ],
+    "moves": [
+      {
+        "from": "locked",
+        "to": "ready",
+        "on": "ability gained"
+      },
+      {
+        "from": "ready",
+        "to": "locked",
+        "on": "ability lost"
+      },
+      {
+        "from": "ready",
+        "to": "opening",
+        "on": "player tries"
+      },
+      {
+        "from": "ready",
+        "to": "open",
+        "on": "tries, opens at once"
+      },
+      {
+        "from": "opening",
+        "to": "open",
+        "on": "opening is done"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "double-jump",
+        "order": "Give the player the ability first, then place the gate that needs it somewhere they have already been.",
+        "note": "A jump that reaches a high ledge is the classic gate key. Check the heights with your numbers, so the gate is really out of reach without the ability and really within reach with it."
+      },
+      {
+        "with": "skill-tree",
+        "order": "Decide whether abilities come from the tree or from the world, and check the world only against abilities the player can really get.",
+        "note": "If a tree can refund a rank, a gate may need an ability the player no longer has. An open gate stays open, but a closed one can become a dead end."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i make a door that opens with an ability",
+      "a": "Give the door a list of the abilities it asks for and check the player's list when they try it. If the player has them, open the door and keep it open for good. Tell your AI to open it only on a try, never on every frame."
+    },
+    {
+      "q": "how do i avoid getting the player stuck behind a locked gate",
+      "a": "Play the world forward from the start: open every gate you can, take every ability you can reach, and repeat. Whatever is left over is a dead end. Ask your AI to run this check whenever you change the map."
+    },
+    {
+      "q": "should a locked door tell the player what it needs",
+      "a": "Not at the first bump, because discovering it is part of the fun. After two failed tries show what is missing, so a stuck player gets help without having to guess."
+    },
+    {
+      "q": "what do i tell my ai to add gates that need abilities",
+      "a": "Paste this: Add gates that open only when the player owns the needed abilities. A gate may need all of its abilities or just one. After a good try it opens in about 0.6 seconds, stays open for good, and counts as passable only when fully open. After two failed tries it names what is missing. Then check the whole map for gates that can never be opened."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "ability-gates"
+}

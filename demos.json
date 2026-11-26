@@ -1,0 +1,3357 @@
+[
+  {
+    "slug": "ability-cooldowns",
+    "name": "Ability Cooldowns",
+    "summary": "A cooldown keeps a strong move from being used all the time without making it cost a resource. The player waits, plans and uses it at the right moment.",
+    "try": "Send one bee, wait until the next is halfway back on the dotted line, then send the second: the one on its way does not jump back to the hive. Press with no bee left and nothing flies. Walk into the flowers mid-way and watch it speed up.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "send a bee"
+      }
+    ],
+    "states": {
+      "ready": "All ready",
+      "recharging": "Recharging",
+      "empty": "No charge"
+    }
+  },
+  {
+    "slug": "ability-gates",
+    "name": "Ability Gates",
+    "summary": "Gates turn what the player can do into a map of where they can go. A place seen early becomes a reason to come back later, and every new ability opens up something that was always there.",
+    "try": "Push the wall twice with bare hands: the second bump brings the bubble. Take the mallet and the bubble goes, because nothing is missing now. Strike, then keep pressing while it crumbles: it does not start over. Let the mallet run out on the far side: the wall stays rubble.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "take, push, strike"
+      }
+    ],
+    "states": {
+      "locked": "Locked",
+      "ready": "Ready to open",
+      "opening": "Opening",
+      "open": "Open"
+    }
+  },
+  {
+    "slug": "achievements",
+    "name": "Achievements",
+    "summary": "Achievements give the player extra goals beside the main one and a reason to try things the story never asks for. The pop-up makes a small win feel seen, and the list of goals shows what is still left to do.",
+    "try": "Catch one drop: its medal pops up once, and catching more never brings it back. Catch five in a row without letting one fall: the secret medal and the crown light up together on the board, but their pop-ups wait their turn. Press new game to start over with an empty board.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "new game"
+      }
+    ],
+    "states": {
+      "quiet": "Quiet",
+      "showing": "Pop-up showing",
+      "backlog": "Pop-ups waiting",
+      "complete": "All done"
+    }
+  },
+  {
+    "slug": "action-points",
+    "name": "Action Points",
+    "summary": "Action points make a turn a puzzle of choices. The player has a few points and many things to do, so every move, attack or item use has to earn its place.",
+    "try": "Walk to the log and try to clear it: refused, because you already walked today. End the day and clear it first thing: all your points go. Take it back, and only what you spent returns, not 6.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "one stone, 1 point"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "take honey, clear the log"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "take back"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "end the day"
+      }
+    ],
+    "states": {
+      "fresh": "Fresh turn",
+      "mid": "Mid turn",
+      "out": "Out of points"
+    }
+  },
+  {
+    "slug": "ambient-barks",
+    "name": "Ambient Barks",
+    "summary": "Barks make a world feel lived in. Characters comment on what happens around them, and the player hears something alive between the big story moments, without the same few lines becoming a nuisance.",
+    "try": "Shake a hive while she is talking or while the grey bar runs: the shake is dropped, and no late answer comes after the silence. Stay close and watch the die: a red roll starts a short wait, a green one a line. The bee is in both lists, so once she has said it, it is greyed in both.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "shake a hive"
+      }
+    ],
+    "states": {
+      "ready": "Ready to talk",
+      "speaking": "Speaking",
+      "cooldown": "Staying quiet"
+    }
+  },
+  {
+    "slug": "ammo-and-reload",
+    "name": "Ammo and Reload",
+    "summary": "Ammo makes shooting a series of small decisions: fire now or save rounds, reload now or risk running dry in the middle of a fight.",
+    "try": "Start a refill and walk off before the bar is full: the bottle and the can keep exactly what they had. Squirt until both are empty and press again: only a puff. Each cloud you stand under puts 20 into the can; once it holds 120, what does not fit shows in red.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk, stops a refill"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "squirt, hold to keep on"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "refill the bottle"
+      }
+    ],
+    "states": {
+      "ready": "Ready to fire",
+      "reloading": "Reloading",
+      "empty": "Weapon empty",
+      "dry": "Out of ammo"
+    }
+  },
+  {
+    "slug": "area-of-effect",
+    "name": "Area of Effect",
+    "summary": "An area of effect lets one attack hit a crowd, punishes standing together and gives the player a way to answer many enemies. The warning, the falloff and the cover rules are what make it readable and fair instead of a surprise from nowhere.",
+    "try": "Put the cross right on a beetle and another one at the very edge of the ring, then throw: the one in the middle shows 30, the one at the edge about 12. Throw so the rock is between the pot and a beetle, and that beetle only takes a quarter.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right",
+          "up",
+          "down"
+        ],
+        "en": "aim"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "throw the pot"
+      }
+    ],
+    "states": {
+      "warning": "Warning",
+      "active": "Active",
+      "over": "Over"
+    }
+  },
+  {
+    "slug": "autosave",
+    "name": "Autosave",
+    "summary": "Autosave means a crash, a dead battery or a closed window costs the player a minute of play and not an evening. The player never has to think about saving, and the game never freezes at a bad moment to do it.",
+    "try": "Pour again while the bee is still flying: the chest gets the old number, and a second save follows, because your new honey was not in the first. Lock the chest and watch each failed try wait longer. Keep pouring without a pause: after 60 seconds it saves anyway.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "pour honey"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "walk out (quit)"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "lock or unlock the chest"
+      }
+    ],
+    "states": {
+      "clean": "Nothing to save",
+      "dirty": "Changes waiting",
+      "saving": "Writing",
+      "retrying": "Waiting to retry"
+    }
+  },
+  {
+    "slug": "bad-luck-protection",
+    "name": "Bad Luck Protection",
+    "summary": "A pure chance can hand some players a hundred misses in a row while others win at once. A rising chance and a certain last try give every player a fair worst case, and the rare prize still feels like luck.",
+    "try": "Hold the button and watch the marker: the number over it stays at 2% through 40 misses, then climbs. If the marker reaches the star, that strike finds the gem whatever the dice say, and not one strike later. A lucky find on the way resets it too.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "strike, hold to keep on"
+      }
+    ],
+    "states": {
+      "normal": "Base chance",
+      "rising": "Chance rising",
+      "guaranteed": "Next try sure"
+    }
+  },
+  {
+    "slug": "block-and-guard",
+    "name": "Block and Guard",
+    "summary": "Guarding gives the player a way to take a hit instead of avoiding it, and the parry rewards good timing. The meter and the break keep it from being a way to stand still forever.",
+    "try": "Raise the shield just before a wasp arrives and you get a white 0 and a star. Raise it early and hold: every sting costs a third of the blue bar. Keep holding when it breaks: the shield stays down until you let go and press again. Turn to face the wasp from behind.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "turn around"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "hold up the shield"
+      }
+    ],
+    "states": {
+      "open": "Guard down",
+      "parry": "Parry window",
+      "guard": "Guarding",
+      "lowering": "Lowering",
+      "broken": "Guard broken"
+    }
+  },
+  {
+    "slug": "boss-phases",
+    "name": "Boss Phases",
+    "summary": "Phases turn one long fight into three shorter ones, each with something new to learn. They also give the player a clear sign of progress, so a long fight keeps its drive.",
+    "try": "Throw the heavy rock at full health: the bar stops right at the first mark and a grey 8 shows what was thrown away. Throw pebbles while the beetle flashes: they show grey and do nothing. Watch it eat in the second phase: the bar rises past the mark, and it stays amber.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "throw a pebble"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "throw the heavy rock"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "duck"
+      }
+    ],
+    "states": {
+      "one": "Phase one",
+      "two": "Phase two",
+      "three": "Phase three",
+      "changing": "Changing",
+      "defeated": "Defeated"
+    }
+  },
+  {
+    "slug": "branching-choices",
+    "name": "Branching Choices",
+    "summary": "Choices make the reader a part of the story. The player feels that what they pick matters when later scenes remember it, when some paths close and others open, and when a bad pick can be taken back without leaving the story in a broken state.",
+    "try": "Pick the grey tower first: it shakes, and the row of places at the top stays as it was. Take the key, then press back: the key mark empties and the key lies in the forest again. Jump into the pit: no bubble is left, and only going back gets you out.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "choose"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "take the choice"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "go back"
+      }
+    ],
+    "states": {
+      "choosing": "Several choices",
+      "single": "One way on",
+      "stuck": "Dead end",
+      "ended": "Story ends"
+    }
+  },
+  {
+    "slug": "camera-dead-zone",
+    "name": "Camera Dead Zone",
+    "summary": "A camera glued to the character shakes with every step and makes small moves feel like earthquakes. A box in the middle lets the character move around calmly, such as fighting, aiming or jumping on the spot, and the world only scrolls when it needs to.",
+    "try": "Step back and forth and hop inside the box: the meadow does not move at all. Walk on until it scrolls, then stop: she stays on the edge of the box, not in the middle. Dash: she runs ahead of the camera but never past the red line.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "hop"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "dash"
+      }
+    ],
+    "states": {
+      "resting": "At rest",
+      "following": "Following",
+      "pinned": "Held at edge"
+    }
+  },
+  {
+    "slug": "camera-look-ahead",
+    "name": "Camera Look-Ahead",
+    "summary": "A camera centred on the character wastes half the screen on where the player has already been. Showing more of the way ahead gives the player time to react to enemies, gaps and turns, and makes fast movement fair.",
+    "try": "Walk right and watch the beetles come into view early. Tap left for an instant: the camera does not swing. Walk left for real and it turns round. Stop and count: the look stays a little over half a second, then glides back to the middle.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "hop"
+      }
+    ],
+    "states": {
+      "centred": "Centred",
+      "leading": "Looking ahead",
+      "holding": "Holding the look",
+      "returning": "Coming back"
+    }
+  },
+  {
+    "slug": "charge-attack",
+    "name": "Charge Attack",
+    "summary": "A charge attack lets the player trade time and safety for power: a stronger strike for anyone willing to stand still, slowed down and open to being hit.",
+    "try": "Tap at the 10 and it breaks. Tap at the 25: a grey 10, nothing breaks. Hold until the number over your hat shows 25. At the 40, keep holding after the bar is full: the number stays at 40. Start a hold while the wasp comes, and see what a sting does.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "hold to charge, let go"
+      }
+    ],
+    "states": {
+      "ready": "Ready",
+      "charging": "Charging",
+      "full": "Fully charged",
+      "recovery": "Recovering",
+      "staggered": "Staggered"
+    }
+  },
+  {
+    "slug": "charge-jump",
+    "name": "Charge Jump",
+    "summary": "A jump the player shapes with the button itself: a tap for a small hop, a long hold for a big leap. It makes a jump a decision, because a big one costs time before it starts.",
+    "try": "Tap to hop onto the near stone, hold a little longer for the far ones. Stand on the lily pad and keep charging: when it goes under, the charge is gone and no jump comes out of the water. Hold through a landing: nothing charges until you press again.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk, aim"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "hold to charge, let go"
+      }
+    ],
+    "states": {
+      "ready": "Ready",
+      "charging": "Charging",
+      "full": "Fully charged",
+      "air": "In the air"
+    }
+  },
+  {
+    "slug": "checkpoints",
+    "name": "Checkpoints",
+    "summary": "Checkpoints keep a death from costing the whole level. The player risks only the stretch since the last marker, so a hard part can be tried again and again without walking the same easy part each time.",
+    "try": "Pick up a gem, then let the beetle catch you before the next flag: the gem number goes back to 0 and the gem lies in the cave again. Touch flag 2, walk back to flag 1 and die: you come back at 2. Right after coming back, walk into the beetle: nothing happens until the blinking stops.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "jump"
+      }
+    ],
+    "states": {
+      "fresh": "No marker yet",
+      "saved": "Marker active",
+      "respawning": "Down, waiting"
+    }
+  },
+  {
+    "slug": "clue-journal",
+    "name": "Clue Journal",
+    "summary": "The player solves a mystery by thinking, not by walking into the right room. The journal remembers what was found, checks what the player connects and helps when they are stuck, without ever giving the answer away.",
+    "try": "Press the seal before anything is worked out: it shakes and no red pip is added. Connect three pairs that do not fit and watch which two pictures blink. Connect the boots and the cloak twice: the second time nothing is counted, neither a find nor a miss.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk, move the frame"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "pick up, connect"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "open the journal"
+      }
+    ],
+    "states": {
+      "empty": "No clues yet",
+      "gathering": "Gathering clues",
+      "hinted": "Hint shown",
+      "ready": "Ready to close",
+      "solved": "Solved"
+    }
+  },
+  {
+    "slug": "combo-system",
+    "name": "Combo System",
+    "summary": "Combos reward timing: the same button does more for a player who presses it at the right moment.",
+    "try": "Press once, wait for the green bar, press again: the lamps go 1, 2, 3, 4 and the numbers climb by 3. Then hammer the button as fast as you can: still only one lamp per whack, never faster. Press during the rest after the fourth: the key shows over her hat with a red cross, and nothing happens.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "whack the rug"
+      }
+    ],
+    "states": {
+      "idle": "At rest",
+      "attack": "Attack",
+      "link": "Link window",
+      "finisher": "Finisher",
+      "recovery": "Recovery"
+    }
+  },
+  {
+    "slug": "cover-system",
+    "name": "Cover System",
+    "summary": "Cover turns a fight into a choice between safety and shooting: the player hides to survive, then pays with exposure each time they peek to hit back.",
+    "try": "Crouch behind the bale and watch its bar take the seeds while your own bar stays full. Tap peek once: you stay up for almost half a second, long enough to be hit. Keep crouching when the bale falls apart: you are in the open. Step round to its right side and the bale guards you from the left.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "hold to take cover"
+      },
+      {
+        "buttons": [
+          "up"
+        ],
+        "en": "peek out"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "throw a pebble"
+      }
+    ],
+    "states": {
+      "open": "In the open",
+      "entering": "Stepping in",
+      "covered": "Behind cover",
+      "peeking": "Peeking"
+    }
+  },
+  {
+    "slug": "coyote-time",
+    "name": "Coyote Time",
+    "summary": "Players judge a ledge by eye and often press jump a moment too late. Without coyote time they fall and feel the game ignored them. With it, they get the jump they meant.",
+    "try": "Walk off the left ledge without jumping and press jump just after the edge. While the bar is there you still jump, and the star counts it. Wait until the bar is gone and the same press does nothing.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "jump"
+      }
+    ],
+    "states": {
+      "ground": "On the ground",
+      "rising": "Rising",
+      "grace": "Extra moment",
+      "falling": "Falling"
+    }
+  },
+  {
+    "slug": "crafting-system",
+    "name": "Crafting System",
+    "summary": "Crafting gives the things players gather a use, and lets them decide what to make from what they have.",
+    "try": "Cut a log while you hold 97 planks: refused, and the log stays, because 4 more would not fit. Make a handle first and try again. Try the pick with only 2 stones: the handle is not taken. Fetch a stone and it works.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "pick a recipe"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "craft"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "fetch a stone"
+      }
+    ],
+    "states": {}
+  },
+  {
+    "slug": "critical-hits",
+    "name": "Critical Hits",
+    "summary": "Crits add a little luck to every hit, so fights are not exactly the same twice, and they give gear that raises the chance or the damage a clear meaning. Used with care they add excitement without deciding a fight on their own.",
+    "try": "Swat a few beetles with nothing on: the gold is a tenth of the strip and most marks land past it. Pick up all three gems: the gold stops at the red line, not past it. Pick up the stars: 20 becomes 30, then 40, and the third star changes nothing. Walk past a beetle and swat it from behind.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk, pick up"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "swat"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "put everything back"
+      }
+    ],
+    "states": {}
+  },
+  {
+    "slug": "crop-farming",
+    "name": "Crop Farming",
+    "summary": "Farming gives the player a slow, caring loop with a reward at the end. Planting is a small bet on the future, watering is the attention it asks for, and harvest day is the payoff that brings the player back.",
+    "try": "Water the bare bed and plant a moment later: the seed starts in wet soil. Pick before the fruit is red: nothing happens. Plant on a growing crop: the seed bag keeps its seed. Water once, then go home: the plants grow only for the part of your absence the soil stayed wet.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "plant"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "water"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "pick or pull out"
+      },
+      {
+        "buttons": [
+          "up"
+        ],
+        "en": "go home a while"
+      }
+    ],
+    "states": {
+      "empty": "Bare soil",
+      "growing": "Growing",
+      "ripe": "Ready to pick",
+      "wilted": "Wilted"
+    }
+  },
+  {
+    "slug": "crouch-slide",
+    "name": "Crouch Slide",
+    "summary": "A slide turns running speed into a short, committed move: the character gets under low gaps, keeps momentum through a turn of play and makes a fast approach feel different from a slow one.",
+    "try": "Run and press down: she slides off at 7.5, the red number over her hat. Walk up slowly and press down: she only crouches. Let go of down under a bench: she stays low and only stands up past its end. Tap down again and again: the speed never climbs above 9.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "run"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "crouch, slide"
+      }
+    ],
+    "states": {
+      "upright": "Upright",
+      "sliding": "Sliding",
+      "crouched": "Crouched",
+      "air": "In the air"
+    }
+  },
+  {
+    "slug": "currency-wallet",
+    "name": "Currency Wallet",
+    "summary": "A wallet turns effort into choices. The player earns coins, weighs what to buy, and feels the cost of each choice, so shops, rewards and prices all have a number to work with.",
+    "try": "Buy the hive for 4000 and sell it straight back: 2000 come back, not 4000. Try the gem with less than 5000: nothing is taken. Sell two crates in a row and watch the purse stop at 9999 while the rest waits on the cart until you have spent some.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "go to the cart or a good"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "sell honey, take coins, buy"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "sell back"
+      }
+    ],
+    "states": {
+      "empty": "Empty",
+      "some": "Some coins",
+      "full": "At the limit"
+    }
+  },
+  {
+    "slug": "cutscene-triggers",
+    "name": "Cutscene Triggers",
+    "summary": "A trigger starts a scene at the right moment and in the right place, so the story takes the stage exactly when the player has reached it, and never twice by accident or half done.",
+    "try": "Press skip the moment the bars close in: nothing happens, the key is still grey. Press again once it lights up: the scene ends and the jar still arrives. Stay on the grey patch after a scene: it does not start again until you step off and back on.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "skip the scene"
+      }
+    ],
+    "states": {
+      "armed": "Ready",
+      "playing": "Playing",
+      "spent": "Must leave first",
+      "done": "Finished for good"
+    }
+  },
+  {
+    "slug": "daily-rewards",
+    "name": "Daily Rewards",
+    "summary": "A small gift for coming back gives the player a reason to open the game every day, and a streak makes each new day worth protecting.",
+    "try": "Take the gift, then take it again before you sleep: the second time pays nothing. Take one every day up to the chest, and on the eighth day the pots start over while the streak keeps counting. Sleep through one day and it is forgiven; sleep through two and the flowers wilt.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "take the gift"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "sleep until morning"
+      }
+    ],
+    "states": {
+      "ready": "Can claim",
+      "claimed": "Claimed today",
+      "finale": "Prize taken",
+      "lapsed": "Streak lost"
+    }
+  },
+  {
+    "slug": "damage-types",
+    "name": "Damage Types",
+    "summary": "Damage types make choices matter before a fight and during it: the right weapon against the right enemy does much more, and the wrong one does little, which gives a reason to carry more than one of everything.",
+    "try": "Throw the stick at the grey beetle: 8, because armour takes 5 and it resists the rest. Throw the spark: 30. Throw the flame at the amber one: it heals by 10. Throw frost at the pale blue one: a 0, not even the 1 every other throw does. Find each beetle's weak spot in as few throws as you can.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "choose what to throw"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "throw"
+      }
+    ],
+    "states": {}
+  },
+  {
+    "slug": "dash",
+    "name": "Dash",
+    "summary": "A short, fast burst in one direction that the player triggers at will. It gives a quick escape, a gap crossing or a burst of speed, and the cooldown and the air limit stop it from replacing ordinary movement.",
+    "try": "Walk off the first ledge and dash right away while falling: she flies level and makes it. Dash, then press again at once: the red cross shows the press did nothing. Dash off the second ledge and press while you fall: the square is dark and nothing happens until you land.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk, aim"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "dash"
+      }
+    ],
+    "states": {
+      "ready": "Ready",
+      "dashing": "Dashing",
+      "cooling": "Cooling down",
+      "spent": "None left"
+    }
+  },
+  {
+    "slug": "day-night-cycle",
+    "name": "Day-Night Cycle",
+    "summary": "A world that changes with the hour feels alive: shops open and close, danger comes with the dark, and the player plans around the time. One clock drives all of it, so light, events and sleep can never disagree.",
+    "try": "Try to sleep at noon: a red cross, nothing changes. Sleep at 22:00: the clock jumps to 06:00, the day count goes up, and the jars on the stall are one more, because the midnight on the way still counted. Sleep at 03:00: no extra day. Pause before 9 and the stall stays shut until you go on.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "sleep"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "pause or go on"
+      }
+    ],
+    "states": {
+      "day": "Day",
+      "dusk": "Dusk",
+      "night": "Night",
+      "dawn": "Dawn"
+    }
+  },
+  {
+    "slug": "dialogue-system",
+    "name": "Dialogue System",
+    "summary": "Dialogue lets the player talk to the world, and what they say and do changes what comes next.",
+    "try": "Talk without the key: only the question mark and the arrow are there. Ask, and on the way back to the lock the question mark is gone. Fetch the key from the bush on the left and talk again: now the key is one of the answers, and it opens the gate.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk, choose"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "talk, go on, answer"
+      }
+    ],
+    "states": {
+      "line": "Says a line",
+      "ended": "Ended",
+      "stuck": "Stuck",
+      "choices": "Waits for answer"
+    }
+  },
+  {
+    "slug": "difficulty-settings",
+    "name": "Difficulty Settings",
+    "summary": "Players come with very different skill and patience. A choice they make themselves lets a newcomer finish the game and gives an expert a real challenge, without building two games.",
+    "try": "Swat a beetle down to half, then turn the dial: its bar stays at half while its numbers grow or shrink. Watch the bites: 5, 10 or 15. Lock the dial on hard and try to turn it back to relaxed: it does not move, and the beetles keep biting hard.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "turn the dial"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "swat"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "lock the dial"
+      }
+    ],
+    "states": {
+      "relaxed": "Relaxed",
+      "normal": "Normal",
+      "hard": "Hard",
+      "locked": "Locked in"
+    }
+  },
+  {
+    "slug": "dodge-roll",
+    "name": "Dodge Roll",
+    "summary": "A quick roll that makes the character untouchable for part of it. It lets the player slip through an attack by timing, not by blocking, and the open start and end of the roll are what keep it a risk instead of a free pass.",
+    "try": "Roll into a beetle as it comes close: the blue part of the bar meets it and the shield counts. Roll from far off: the roll is nearly over when it arrives, and it bites in the red end or in the wait after. Press roll while she is still rolling: nothing changes.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk, aim"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "roll"
+      }
+    ],
+    "states": {
+      "ready": "Ready",
+      "startup": "Open start",
+      "evading": "Protected",
+      "recovery": "Open end",
+      "tired": "Waiting",
+      "hurt": "Hurt"
+    }
+  },
+  {
+    "slug": "doors-keys-and-switches",
+    "name": "Doors, Keys and Switches",
+    "summary": "Doors give a level its shape: some ways are open, some need a key found elsewhere, and some wait for a lever. The player learns where to go next from what is shut.",
+    "try": "Push the gate before you have the key: it shakes and the key count stays 0. Pull the lever, then pull it back: the padlock is still there. Open the gate with the key, press again while it rises: it keeps rising. Stand under it until the bar runs out: it stays up until you step away.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "push gate, pull lever"
+      }
+    ],
+    "states": {
+      "locked": "Locked",
+      "closed": "Closed",
+      "opening": "Swinging open",
+      "open": "Open",
+      "closing": "Swinging shut"
+    }
+  },
+  {
+    "slug": "double-jump",
+    "name": "Double Jump",
+    "summary": "A second jump gives the player control in the air: a way to fix a misjudged jump, reach further or recover from a fall.",
+    "try": "Under the high firefly, jump and press again at the top: you reach it. Press twice quickly instead: the second jump starts lower and you fall short, and a third press does nothing. Walk off the wall without jumping: the square at the top is still lit and your jump in the air still works.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "jump"
+      }
+    ],
+    "states": {
+      "ground": "On the ground",
+      "ready": "Air jump left",
+      "spent": "None left"
+    }
+  },
+  {
+    "slug": "dynamic-difficulty",
+    "name": "Dynamic Difficulty",
+    "summary": "Players struggle and coast at different times. Nudging the challenge toward what each player can handle keeps a stuck player in the game and a strong player interested, without asking them to pick a setting.",
+    "try": "Swat every wasp: after six the level goes one step up and the needle jumps back to the middle. Let five in a row through: nothing happens yet, the sixth brings it down. Win two, lose one, again and again: the needle stays in the green and the level stays put. Take a break and the pips empty, but the level stays.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "swat"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "take a break"
+      }
+    ],
+    "states": {
+      "settling": "Gathering results",
+      "watching": "Watching",
+      "easiest": "At the easiest",
+      "hardest": "At the hardest"
+    }
+  },
+  {
+    "slug": "enemy-patrol-and-chase",
+    "name": "Enemy Patrol and Chase",
+    "summary": "A patrolling enemy gives the player something to read, sneak past, lure or fight. The pause before the chase, the search and the walk home are what make the enemy feel alive instead of like a trap that always knows where you are.",
+    "try": "Walk up behind the beetle: it does not turn until you are 2 away. Let it see you from the edge of the grass and crouch while the yellow mark shows: it goes back to its walk. Let it chase you, then crouch in the grass: it stops right next to you and gives up. Hide in the middle grass and let it walk past to reach the jar.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "crouch"
+      }
+    ],
+    "states": {
+      "patrol": "Patrolling",
+      "noticing": "Noticing",
+      "chasing": "Chasing",
+      "searching": "Searching",
+      "returning": "Walking home"
+    }
+  },
+  {
+    "slug": "enemy-wave-spawner",
+    "name": "Enemy Wave Spawner",
+    "summary": "Waves give a fight a rhythm of pressure and relief. The player gets time to breathe, spend and prepare, then faces a harder round, and the game can grow in difficulty without anyone placing enemies by hand.",
+    "try": "Calm the first wasps as soon as they leave the nest: the wave goes on until all of its wasps are out, even when none is left flying. Then do nothing for a while: after the time limit the next wave comes anyway, and once 12 wasps buzz around the hives, the rest wait in the nest.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "puff smoke"
+      }
+    ],
+    "states": {
+      "resting": "Break",
+      "spawning": "Enemies arriving",
+      "fighting": "Wave under way",
+      "won": "All waves cleared"
+    }
+  },
+  {
+    "slug": "equipment-slots",
+    "name": "Equipment Slots",
+    "summary": "Slots turn a pile of gear into a set of choices: one helmet, one weapon, a pair of rings. The player decides what to wear, and the game always knows what is worn and where everything else is.",
+    "try": "Put on the iron helmet: it works even in a full chest, the cap takes its place. Take the big sword: refused, nothing moves. Put on a ring to free a place, then the big sword: sword and shield both go into the chest. The number at the top only counts what she wears.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right",
+          "up",
+          "down"
+        ],
+        "en": "move the frame"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "put on, take off"
+      }
+    ],
+    "states": {}
+  },
+  {
+    "slug": "experience-and-levels",
+    "name": "Experience and Levels",
+    "summary": "Levels give the player a clear sense of getting stronger and a next goal that is always close. Rising costs keep the early levels quick and the later ones a real achievement.",
+    "try": "Gather four flowers of 30: the first jar takes 100, and the 20 over are already in the second jar. Take a comb: two jars are sealed at once and the rest stays in the third. At the top, gather one more flower: the number does not move and the honey runs over.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "start over"
+      }
+    ],
+    "states": {
+      "fresh": "No points yet",
+      "climbing": "Earning points",
+      "levelup": "Just levelled up",
+      "maxed": "Top level"
+    }
+  },
+  {
+    "slug": "faction-reputation",
+    "name": "Faction Reputation",
+    "summary": "Reputation makes the world remember. The player's choices change how doors, prices and words are given, so siding with one group has a price, and helping everyone is not free.",
+    "try": "Send jars only east: the west flag turns orange, then red, and its doors shut. Bring the west up to friendly, then send one jar east: its needle dips past the border and the flag stays green; one more and it drops. Let a season pass and watch both needles slide back toward the middle.",
+    "controls": [
+      {
+        "buttons": [
+          "left"
+        ],
+        "en": "a jar to the west"
+      },
+      {
+        "buttons": [
+          "right"
+        ],
+        "en": "a jar to the east"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "let a season pass"
+      }
+    ],
+    "states": {
+      "hostile": "Hostile",
+      "wary": "Wary",
+      "neutral": "Neutral",
+      "friendly": "Friendly",
+      "allied": "Allied"
+    }
+  },
+  {
+    "slug": "fast-travel",
+    "name": "Fast Travel",
+    "summary": "Walking the same long road again and again is dull. Fast travel gives the player a way back to places they know, for a price that keeps the world meaningful, and without letting it become an escape button.",
+    "try": "Pick a grey place you have not been to: the trip is refused and the coins stay. Walk to the lake and travel home: the price is the ceiling of 40, however far. Press travel again during the fade or while the bar runs down: refused, paid only once. Stand among the wasps: refused until you walk out.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right",
+          "up",
+          "down"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "pick a place"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "travel there"
+      }
+    ],
+    "states": {
+      "ready": "Ready",
+      "fading": "On the way",
+      "cooling": "Waiting",
+      "blocked": "In a fight"
+    }
+  },
+  {
+    "slug": "fuel-gauge",
+    "name": "Fuel Gauge",
+    "summary": "Fuel turns every flight or drive into a trip with a budget. The player plans how far to go, where to refill, and when to push on, so reaching a pump or a pickup feels like a real relief.",
+    "try": "Hold the gas until the lamp blinks and feel the cart slow down. Let it run dry before the can, keep holding the gas as you roll onto it: the tank fills, but nothing moves until you start the engine. At the pump the tank stops at 60.",
+    "controls": [
+      {
+        "buttons": [
+          "right"
+        ],
+        "en": "gas"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "start the engine"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "stop the engine"
+      }
+    ],
+    "states": {
+      "off": "Engine off",
+      "run": "Running",
+      "reserve": "On reserve",
+      "dry": "Tank empty"
+    }
+  },
+  {
+    "slug": "gathering-nodes",
+    "name": "Gathering Nodes",
+    "summary": "Nodes put the materials of the world in places the player can find, learn and come back to. They turn walking around into a small hunt, and the limit on pickings and the wait for the node to return keep the world from running dry or being drained in a minute.",
+    "try": "Reach in with bare hands: the cross comes at once, not after the hold. Take the tool, hold and let go just before the bar is full: it starts again from empty. Take one piece and walk away: it grows back. Pick the tree clean and keep holding: nothing comes until the bar has run out.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "hold to gather"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "hands or hive tool"
+      }
+    ],
+    "states": {
+      "full": "Full",
+      "worn": "Partly picked",
+      "depleted": "Used up"
+    }
+  },
+  {
+    "slug": "glide",
+    "name": "Glide",
+    "summary": "A glide lets the player cross gaps that a jump cannot, and gives time to aim a landing. It rewards planning, and it forgives a jump that was a little too short.",
+    "try": "Walk off the cliff, then press and hold: the leaf opens and you drift. Let go for a moment and press again: the bar at the top has not grown back. Hold the button already before the edge: nothing opens, because only a new press starts a glide.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk, steer"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "glide while held"
+      }
+    ],
+    "states": {
+      "ground": "On the ground",
+      "air": "In the air",
+      "glide": "Gliding",
+      "spent": "Glide used up"
+    }
+  },
+  {
+    "slug": "grappling-hook",
+    "name": "Grappling Hook",
+    "summary": "A hook lets the player cross gaps and pick their own route. It trades the safety of the ground for speed and reach, so catching an anchor has to feel reliable and the pull has to feel the same every time.",
+    "try": "Stand at the start and throw right at the ring on the post: too far, and the hook comes back. Walk a few steps closer and throw up and right until the hook catches a ring: the rope pulls you up to it. Keep holding the button after it lets go: nothing is thrown until you press again.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk, aim"
+      },
+      {
+        "buttons": [
+          "up",
+          "down"
+        ],
+        "en": "aim up or down"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "throw, hold to pull"
+      }
+    ],
+    "states": {
+      "ready": "Hook ready",
+      "flying": "Hook flying",
+      "pulling": "Pulling in",
+      "retracting": "Hook returning"
+    }
+  },
+  {
+    "slug": "grid-backpack",
+    "name": "Grid Backpack",
+    "summary": "Shape turns carrying into a puzzle. The player decides what to take, and also how to pack it, so a full bag is a question of fitting things together, not only of counting them.",
+    "try": "Pick up the hive and push it down: it flashes red and stays. Push it one cell right, onto two of its own cells: it moves, and the box hops in. Then pick up the tall sword at the right edge and turn it: it would stick out, so it is refused.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right",
+          "up",
+          "down"
+        ],
+        "en": "move the frame, or push"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "pick up, let go"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "turn"
+      }
+    ],
+    "states": {}
+  },
+  {
+    "slug": "grid-building-placement",
+    "name": "Grid Building Placement",
+    "summary": "Placement turns a click into a choice about space: where to put the farm, how to leave room to walk, what to squeeze in. The preview tells the player the answer before they commit.",
+    "try": "Pick the shed and slide the pointer slowly across a cell: the outline stays put and then jumps a whole cell, centred on the pointer. Push one corner onto a rock and it turns red at that one cell. Press build on red and the coins stay as they are.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right",
+          "up",
+          "down"
+        ],
+        "en": "move the pointer"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "next building, turn"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "build, or take down"
+      }
+    ],
+    "states": {
+      "idle": "Nothing picked",
+      "ready": "Preview fits",
+      "blocked": "Preview blocked"
+    }
+  },
+  {
+    "slug": "ground-pound",
+    "name": "Ground Pound",
+    "summary": "A slam gives the player a heavy, committed move: a short wait, a fast drop and a landing with weight. It trades a moment of safety for force and a way to hit what is below.",
+    "try": "Walk off the ledge and press down right away: a long drop, a big number and the planks break. Walk off and land first, then step off the planks and press down: a small number and a small wave. Press down just above the ground: nothing happens, she simply lands.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "slam"
+      }
+    ],
+    "states": {
+      "ground": "On the ground",
+      "air": "In the air",
+      "pause": "Pausing",
+      "slam": "Slamming",
+      "stunned": "Stunned"
+    }
+  },
+  {
+    "slug": "health-and-damage",
+    "name": "Health and Damage",
+    "summary": "Health tells the player how much more they can take. It turns every enemy and hazard into a price and gives healing a value.",
+    "try": "Stand still and let two wasps in a row reach you: only the first one counts. Duck under the next. At zero, walking does nothing any more, and only getting up brings you back, with half the bar.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "duck"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "get up"
+      }
+    ],
+    "states": {
+      "healthy": "Open to hits",
+      "protected": "Protected",
+      "down": "Down"
+    }
+  },
+  {
+    "slug": "health-regeneration",
+    "name": "Health Regeneration",
+    "summary": "Self-healing lets the player take a risk, retreat and recover, instead of hunting for medical kits. It rewards stepping out of the fight, and the wait stops it from making every hit free.",
+    "try": "Cut one comb, walk back and watch the clock by the heart: let the bee that follows you catch you and the clock jumps back to full. Stand still for 4 seconds and the bar starts to climb, slowly at first. Stay at the nest until zero: waiting does not bring you back.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "cut comb, hold"
+      }
+    ],
+    "states": {
+      "full": "Healthy",
+      "wait": "Waiting",
+      "heal": "Healing",
+      "down": "Down"
+    }
+  },
+  {
+    "slug": "hitbox-and-hurtbox",
+    "name": "Hitbox and Hurtbox",
+    "summary": "Fights feel fair when what hurts matches what the player sees. Keeping the shape of an attack apart from the shape of a body lets you tune each without changing how the characters look.",
+    "try": "Swing at a beetle sitting right in the box: one of its two lights goes out, never both, though it sits in the red box the whole time. Swing a moment too early, with the beetle still outside, and it walks in during the dashed part: it still counts. Turn round in the middle of a swing: the box stays where it was.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "turn round"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "swing the paddle"
+      }
+    ],
+    "states": {
+      "idle": "Ready",
+      "startup": "Wind-up",
+      "active": "Active",
+      "recovery": "Recovery"
+    }
+  },
+  {
+    "slug": "hotbar",
+    "name": "Hotbar",
+    "summary": "A hotbar gives the player instant access to a handful of things without opening the bag. It must feel the same every time: the same key always picks the same slot, and the wheel never lands somewhere surprising.",
+    "try": "On slot 1, step left: you land on slot 7, not on nothing. Use the torch until it shows 0 and press again: nothing is spent, and the slot stays. Wait for the bee with a torch: it lights up where it was. Carry a shortcut onto another one and the two trade places.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "step along the belt"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "use"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "carry it one slot on"
+      }
+    ],
+    "states": {}
+  },
+  {
+    "slug": "hunger-and-thirst",
+    "name": "Hunger and Thirst",
+    "summary": "Hunger and thirst give the world a clock and make food and water worth finding. They push the player to leave safe ground and plan the trip.",
+    "try": "Eat three apples in a row: food stops at 100. Let the water run out and watch the hearts shrink, 1 health for every second of game time. Then drink to about 80 and nap: you wake up hurt by exactly the seconds the water was gone, about a minute, not the whole ten.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "drink, eat an apple"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "nap in the tent"
+      }
+    ],
+    "states": {
+      "fine": "Needs met",
+      "low": "Running low",
+      "empty": "Starving"
+    }
+  },
+  {
+    "slug": "idle-income",
+    "name": "Idle Income",
+    "summary": "Money that grows while the player sleeps gives them something to come back to, and each return feels like opening a small gift.",
+    "try": "Try to buy a hive with too few coins: nothing happens. Go inside and watch the tub: it fills, then stops at 8 hours while the clock keeps going. Come back early instead, after 2 hours, and the welcome is a quarter of the most. From bed you cannot buy anything.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "buy a hive"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "go in, come out"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "start a new farm"
+      }
+    ],
+    "states": {
+      "present": "Playing",
+      "away": "Away",
+      "full": "Cap reached"
+    }
+  },
+  {
+    "slug": "inventory-system",
+    "name": "Inventory System",
+    "summary": "A place for what the player carries, with limits that force choices and rules that never lose or copy an item.",
+    "try": "Pick up the 9 coins and put them on the stack of 20: nothing moves, because it is full, and nothing is lost. Split a stack and watch its total stay put. When the backpack is full, a red number shows what the bee had to take back.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right",
+          "up",
+          "down"
+        ],
+        "en": "move the frame"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "pick up, put down"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "split in half"
+      }
+    ],
+    "states": {}
+  },
+  {
+    "slug": "invincibility-frames",
+    "name": "Invincibility Frames",
+    "summary": "Protection after a hit gives the player time to get away, and it stops a character standing in a hazard from losing all its health in a fraction of a second. Done wrong it is either too short to matter or so long that danger stops feeling real.",
+    "try": "Stop on the spikes and count: the red marks in the strip come exactly one second apart, however long you stay, with grey touches in between that did nothing. Then walk under the stone while you still blink: it takes 3 hearts anyway. Wait for the bar to run out before the stone and slip under it when it is up.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      }
+    ],
+    "states": {
+      "vulnerable": "Open to hits",
+      "protected": "Protected",
+      "down": "Down"
+    }
+  },
+  {
+    "slug": "item-durability",
+    "name": "Item Durability",
+    "summary": "Durability gives items a life. The player has to decide when to use a favourite tool, when to save it, and when to pay for a repair.",
+    "try": "Chop until 4 are left and chop once more: the log still splits and the number shows -4, not -12. Chop again and nothing happens. Mend it: it fills to 92, not 100. Mend it again right away and nothing changes, because there is nothing to mend.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "split a log"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "mend the axe"
+      }
+    ],
+    "states": {
+      "sound": "Sound",
+      "worn": "Worn",
+      "broken": "Broken"
+    }
+  },
+  {
+    "slug": "item-rarity",
+    "name": "Item Rarity",
+    "summary": "Rare items give the player something to hope for, and a clear ladder of tiers lets them see at a glance how good a drop is and what it is worth.",
+    "try": "Draw a few without luck: mostly grey. Add four clovers and watch the gold part grow. Add four more: the bar stays as it is, because luck past 1 does not count, and grey swords still come. A gold sword is always 38, never weaker than a green one.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "draw a sword"
+      },
+      {
+        "buttons": [
+          "up",
+          "down"
+        ],
+        "en": "more or less luck"
+      }
+    ],
+    "states": {}
+  },
+  {
+    "slug": "item-stacking",
+    "name": "Item Stacking",
+    "summary": "Stack limits turn a bag into a set of choices: small piles for rare things, big piles for common things, and a clear answer every time an item arrives and there is not enough room.",
+    "try": "Catch the first 5 coins: the stack of 38 goes to 40 and the stack of 10 to 13, and the empty place between stays empty. Catch two swords: each takes a place of its own. When things land on the ground, tidy the basket and walk over them.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "tidy the basket"
+      }
+    ],
+    "states": {}
+  },
+  {
+    "slug": "item-upgrades",
+    "name": "Item Upgrades",
+    "summary": "Upgrades give the player something to save for and a reason to love one item, while a rising price and a limited top level keep the climb meaningful.",
+    "try": "Hammer with too little ore in the crate: the price blinks and nothing is taken. Keep trying and count the misses: the bar grows with each one and the red dots fill up. At the top level hammer once more: the crate keeps every piece.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "hammer the sword"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "dig ore"
+      }
+    ],
+    "states": {
+      "base": "Base level",
+      "upgraded": "Upgraded",
+      "maxed": "Highest level"
+    }
+  },
+  {
+    "slug": "jump-buffering",
+    "name": "Jump Buffering",
+    "summary": "Players often press jump a little before they land. Buffering keeps that press, so the character jumps as soon as it can, and fast movement flows on instead of stalling on the ground.",
+    "try": "Run right and press jump just before each landing, holding it: she hops on without a stop. Press while she is still high up: the blue bar runs out, the red cross shows the press was dropped, and she runs off the stump. Tap instead of holding: the kept jump is only a small hop.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "run"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "jump"
+      }
+    ],
+    "states": {
+      "ground": "On the ground",
+      "rising": "Rising",
+      "grace": "Extra moment",
+      "kept": "Press kept",
+      "falling": "Falling"
+    }
+  },
+  {
+    "slug": "key-items",
+    "name": "Key Items",
+    "summary": "Key items keep the story from breaking. The player can never lose, sell or fail to pick up the one thing that lets them go on.",
+    "try": "Take the orange key to the grey door: it stays shut and the key stays with you. Open the shed first instead of the gate, then start over and do it the other way round: each time the other door gets the red cross. The blue key opens the grey door and stays in the pocket.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "up"
+        ],
+        "en": "try the door"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "throw a key away"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "start over"
+      }
+    ],
+    "states": {}
+  },
+  {
+    "slug": "knockback",
+    "name": "Knockback",
+    "summary": "A hit that moves the target tells the player what happened, makes space after a fight and gives weight to strong enemies. Without the stun and the protection it is only a shove, and a fair game turns into one the player cannot escape.",
+    "try": "Step into the path of the pair of beetles: the first throws you back, the second runs into you while you blink and the shield shows it did nothing. Hold the arrows against the push: you slide the same. Let the big beetle hit you: you fly twice as fast and twice as far.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right",
+          "up",
+          "down"
+        ],
+        "en": "walk"
+      }
+    ],
+    "states": {
+      "free": "Free",
+      "launched": "Pushed away",
+      "recovering": "Protected"
+    }
+  },
+  {
+    "slug": "ladder-climbing",
+    "name": "Ladder Climbing",
+    "summary": "A ladder joins levels vertically without a jump. It must feel safe to grab, easy to leave, and never trap the character or catch it again by accident.",
+    "try": "Walk past the ladder without pressing up: you stay on the ground. Climb halfway and let go: she hangs and does not slide down. Then jump to the side while you keep holding up: she does not land back on the ladder.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "up",
+          "down"
+        ],
+        "en": "climb"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "jump"
+      }
+    ],
+    "states": {
+      "free": "Off the ladder",
+      "climbing": "Climbing",
+      "hanging": "Hanging still",
+      "leaping": "Jumped off"
+    }
+  },
+  {
+    "slug": "ledge-grab",
+    "name": "Ledge Grab",
+    "summary": "Players misjudge jumps by a hand's width all the time. A ledge grab turns a near miss into a save, and it makes every edge a place to climb.",
+    "try": "Jump beside a wall: on the way up nothing happens, at the top of the jump she drops and catches the corner. Hold still and she hangs for as long as you like. Press down: she lets go and falls without catching the same corner again.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "jump"
+      },
+      {
+        "buttons": [
+          "up"
+        ],
+        "en": "climb up"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "let go"
+      }
+    ],
+    "states": {
+      "ground": "On the ground",
+      "air": "In the air",
+      "hang": "Hanging",
+      "climb": "Climbing"
+    }
+  },
+  {
+    "slug": "lock-on-targeting",
+    "name": "Lock-on Targeting",
+    "summary": "In a fight with several enemies, the player should not have to aim by hand while dodging. Locking onto one enemy makes attacks and the camera follow it, and the rules for picking and keeping that enemy decide whether the lock feels helpful or fights the player.",
+    "try": "Lock onto the wasp that circles the tree and wait: behind the crown the sight turns orange but stays, because it comes back within 1.5 seconds. Lock the far wasp on the left and watch it fly out past the outer ring: then the sight lets go. Hold an arrow while locked: the sight moves one wasp, not all of them.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "turn, or switch wasp"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "lock on, let go"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "smoke the locked wasp"
+      }
+    ],
+    "states": {
+      "free": "No target",
+      "locked": "Locked on",
+      "losing": "Losing it"
+    }
+  },
+  {
+    "slug": "loot-table",
+    "name": "Loot Table",
+    "summary": "Random rewards with chances you control, so most drops are common, some are rare, and the odds are exact and easy to change.",
+    "try": "Open the chest twenty times and watch the bars find their marks, the star rarely. Pull the lever: the star's weight goes from 5 to 25, and every other chance on the board shrinks too, because each one is a share of the new total of 120.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "open the chest"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "pull the lever"
+      }
+    ],
+    "states": {}
+  },
+  {
+    "slug": "lore-codex",
+    "name": "Lore Codex",
+    "summary": "A codex gives the story a place to live outside the action. The player collects it at their own pace, sees how much is still missing, and comes back to a half-understood mystery later.",
+    "try": "Look at the hive carving, open the book and read: the yellow mark goes. Look at the same carving again: it only glows grey, and its page gets no new mark. Find the hive's next piece: the mark comes back, for that one piece only. Read the hive after its third piece and watch the star.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk, pick a story"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "open the book"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "look, read"
+      }
+    ],
+    "states": {
+      "hidden": "Still hidden",
+      "new": "Unread pieces",
+      "read": "All read",
+      "done": "Complete"
+    }
+  },
+  {
+    "slug": "mana-pool",
+    "name": "Mana Pool",
+    "summary": "A mana pool makes strong spells a choice about when, not just whether. The player spends in bursts and then has to play without magic while it comes back.",
+    "try": "Open three buds in a row and try a fourth with less than 30: it fizzles and the pool keeps what it had. Walk, then stand still, and watch the pool fill faster. Try the whole garden at 99: nothing; at 100 every bud opens and the pool is empty.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "open a bud, 30"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "open the garden, 100"
+      }
+    ],
+    "states": {
+      "full": "Pool full",
+      "refill": "Refilling",
+      "cast": "Just cast",
+      "empty": "Pool empty"
+    }
+  },
+  {
+    "slug": "mastery-by-use",
+    "name": "Mastery by Use",
+    "summary": "Mastery by use makes a character grow in the way the player plays. Swing a sword often and you get better with the sword, and the game never asks the player to choose from a menu what they have already shown.",
+    "try": "Puff at the hive marked 9 as fast as you can: the numbers fall towards 0.1 and the bar at the top right turns red. Stand still for two seconds and the full 1 is back. The hive marked 6 gives nothing and leaves her bar alone, and 12 gives no more than 9.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "puff smoke"
+      }
+    ],
+    "states": {
+      "fresh": "Learning well",
+      "worn": "Worn down",
+      "mastered": "Mastered"
+    }
+  },
+  {
+    "slug": "meta-progression",
+    "name": "Meta-Progression",
+    "summary": "Meta-progression turns a lost run into a step forward. The player always leaves with something, so failing feels like progress and each new run starts a little stronger.",
+    "try": "Go through the gate and give up at once: the board shows 0, because a run that did nothing pays nothing. Pick some flowers and give up, then do the same and reach the hive: you get half, then one and a half times. Buy the heart and the next run's bar is longer.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk, choose"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "buy, go, puff smoke"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "give up, back to shed"
+      }
+    ],
+    "states": {
+      "hub": "Between runs",
+      "run": "Run going",
+      "summary": "Run summary"
+    }
+  },
+  {
+    "slug": "minimap-and-fog-of-war",
+    "name": "Minimap and Fog of War",
+    "summary": "Exploring means not knowing. Fog keeps the world unknown until the player has been there, remembers what they found, and gives the minimap something honest to draw: only what the player knows, as they last saw it.",
+    "try": "Walk through the door to the jar and come back: the map still shows the door open, and it turns shut only when it is in sight again, with a mark where the map was wrong. Start a new run and the cellar is black again; read the scroll and the jar appears dim through the walls.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right",
+          "up",
+          "down"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "read the map scroll"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "new run"
+      }
+    ],
+    "states": {
+      "unseen": "Never seen",
+      "visible": "In sight",
+      "remembered": "Remembered"
+    }
+  },
+  {
+    "slug": "moving-platforms",
+    "name": "Moving Platforms",
+    "summary": "A platform that travels on its own and takes the player along. It makes the player time jumps against a moving target, and it turns a gap or a shaft into a ride.",
+    "try": "Ride along and jump without pressing left or right: you land on the plank again, not in the pond behind it. Step off at the high end, then try to jump back on while it moves away: it catches you even though it is sinking.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "jump"
+      }
+    ],
+    "states": {
+      "ground": "On the floor",
+      "air": "In the air",
+      "carried": "Carried along",
+      "resting": "On stopped platform"
+    }
+  },
+  {
+    "slug": "multiple-endings",
+    "name": "Multiple Endings",
+    "summary": "Different endings make a story worth playing twice. The player must feel that their deeds led to the end they got, and must never reach a finish that looks like a mistake: no ending, the wrong one because of a hidden rule, or one that changes after it was shown.",
+    "try": "Fill both bars to 6 without the flower: the slot shows the heart, because a tie goes to kindness. Cross the bridge, then help the beetle behind it: the bars do not move. Drive off the big nest past the bridge and see the stings end your walk with the grey heart, locked ending or not.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "help a beetle"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "drive off a nest"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "search the bush"
+      }
+    ],
+    "states": {
+      "playing": "Story goes on",
+      "locked": "Ending locked in",
+      "ended": "Story over"
+    }
+  },
+  {
+    "slug": "npc-daily-schedules",
+    "name": "NPC Daily Schedules",
+    "summary": "Characters with a routine make a world feel lived in, and they give the player a reason to plan: find the baker before noon, wait for the guard to leave, catch someone at the tavern.",
+    "try": "Walk to her path and hold talk while she is on her way: she stops at once and the clock keeps running past six. Let go and watch her hurry with dust at her heels. Talk only a moment and she walks on at her normal pace. Sleep, and she is at home again, not halfway down the street.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "talk (hold)"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "sleep until dawn"
+      }
+    ],
+    "states": {
+      "working": "At a place",
+      "walking": "Walking",
+      "hurrying": "Hurrying",
+      "talking": "Talking"
+    }
+  },
+  {
+    "slug": "one-way-platforms",
+    "name": "One-Way Platforms",
+    "summary": "A ledge that is open from below and solid from above. It lets the player climb through platforms by jumping, stand on them, and drop back down on purpose, so a level can stack floors without walls and ceilings getting in the way.",
+    "try": "Stand under a plank and jump: you pass through it and land on top. Hold down on a plank: nothing happens. Now press jump while you hold down: you drop through and land on whatever is below, not on the plank you just left.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "jump"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "with jump: drop through"
+      }
+    ],
+    "states": {
+      "ground": "On the ground",
+      "platform": "On the platform",
+      "air": "In the air",
+      "dropping": "Dropping through"
+    }
+  },
+  {
+    "slug": "oxygen-meter",
+    "name": "Oxygen Meter",
+    "summary": "Oxygen puts a clock on every dive. The player weighs how much farther to swim against how much air is left, so deep water feels risky without a sudden death.",
+    "try": "Wade into the shallows on the left: your feet are wet, the bubbles stay. Bob your head under for a moment and up again: still nothing, that is the grace. Stay down past the orange bubbles and count: one heart a second, and the first only a full second after the last bubble.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "swim, wade"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "dive"
+      },
+      {
+        "buttons": [
+          "up"
+        ],
+        "en": "swim up"
+      }
+    ],
+    "states": {
+      "air": "In the air",
+      "dive": "Holding breath",
+      "low": "Running low",
+      "drown": "Drowning"
+    }
+  },
+  {
+    "slug": "parry",
+    "name": "Parry",
+    "summary": "A parry rewards close attention. Reading an enemy's attack and answering it at the last moment feels better than running away from it, and it turns defence into the start of an attack.",
+    "try": "Raise the shield as the ram reaches the line: 0, the beetle reels, and your strike takes 20 instead of 10. Raise it a moment early and let go: the grey pause is still running when the ram arrives, and a second press in it does nothing, so the full 20 land. Hold it up all the time: every ram costs 6.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "shield: tap or hold"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "strike"
+      }
+    ],
+    "states": {
+      "ready": "Ready",
+      "parrying": "Parry window",
+      "guarding": "Guarding",
+      "recovering": "Recovering",
+      "riposte": "Counter chance"
+    }
+  },
+  {
+    "slug": "perk-choices",
+    "name": "Perk Choices",
+    "summary": "Perk choices make every level-up a small decision instead of a gift. Because the hand is partly luck, no two runs build the same character, and the player has to work with what shows up.",
+    "try": "Take the shield and the spikes lose their lock; take it three times and it never shows on a card again. Ask for a new hand: cards you were not shown come in and the die drops by one; when too few are left, old cards fill the gaps. Leave a hand open and watch the stack grow.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "choose a card"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "take it, open next"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "new hand"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "turn the hand down"
+      }
+    ],
+    "states": {
+      "idle": "No choice open",
+      "choosing": "Hand shown",
+      "waiting": "Choice waiting",
+      "full": "Nothing left"
+    }
+  },
+  {
+    "slug": "pressure-plate-puzzles",
+    "name": "Pressure Plate Puzzles",
+    "summary": "Plates turn the level itself into a puzzle: the player has to work out what to put where, and how many things it takes, before the way ahead opens.",
+    "try": "Put one jar on a plate and walk away: the number under it stays red and the plate comes up. Bring the second jar and it stays down. With all three lamps lit, step off the last plate and run: the bar over the door runs out just after you could reach it. Hop off and on quickly and the plate does not even come up.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "pick up, put down"
+      }
+    ],
+    "states": {
+      "idle": "Waiting",
+      "partial": "Some plates down",
+      "open": "Open",
+      "grace": "Closing soon"
+    }
+  },
+  {
+    "slug": "prestige-reset",
+    "name": "Prestige Reset",
+    "summary": "A prestige reset turns a run that has slowed down into a fresh start that is faster than the last one. The player gives up a lot, gets something lasting, and the game can go on for much longer without running out of numbers.",
+    "try": "Press up early: the board shows +0 in red and a second press changes nothing. Harvest past 1000, press up twice, and watch the hives go while the long bar stays where it was. Then reset again at once: nothing is paid twice. With 2 stars the first harvest of the new run brings 12 instead of 10.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "harvest honey"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "set up a hive"
+      },
+      {
+        "buttons": [
+          "up"
+        ],
+        "en": "start over, press twice"
+      }
+    ],
+    "states": {
+      "fresh": "Fresh run",
+      "building": "Building up",
+      "ready": "Worth a reset"
+    }
+  },
+  {
+    "slug": "procedural-dungeons",
+    "name": "Procedural Dungeons",
+    "summary": "A new dungeon every run keeps a game fresh without a level designer for every floor. A seed makes it repeatable, so a player can share a run and you can replay a bug, and a check makes sure no dungeon is ever impossible to finish.",
+    "try": "Press dig again on any floor and watch: the same rooms drop in the same order and the stairs end up in the same place. Go down to the third floor, which wants the stairs 85 steps away on a map this size: try after try fails, the counter climbs to 20, and then the plain row of rooms appears instead of the game hanging.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right",
+          "up",
+          "down"
+        ],
+        "en": "walk to the stairs"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "dig again, same seed"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "next floor down"
+      }
+    ],
+    "states": {
+      "placing": "Placing rooms",
+      "linking": "Joining rooms",
+      "checking": "Checking",
+      "ready": "Ready"
+    }
+  },
+  {
+    "slug": "projectiles",
+    "name": "Projectiles",
+    "summary": "Shots let the player hit what is far away, and give the enemy something to dodge. A shot you can see coming, that always hits what it touches, feels fair, and that is what this page is about.",
+    "try": "Aim at the near wasp: the pebble stops at the first wasp it touches and flies no further. Aim steep: the pebble climbs, and when its bar is empty it is gone in a puff before it comes down. Press the sling again while a pebble flies: nothing, there is one pebble at a time.",
+    "controls": [
+      {
+        "buttons": [
+          "up",
+          "down"
+        ],
+        "en": "aim higher, lower"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "fling"
+      }
+    ],
+    "states": {
+      "ready": "Ready",
+      "flying": "In flight",
+      "spent": "Hit",
+      "landed": "On the ground",
+      "fizzled": "Out of time"
+    }
+  },
+  {
+    "slug": "quest-log",
+    "name": "Quest Log",
+    "summary": "A quest log tells the player what they are doing and how far they are. It has to be right at every moment: the numbers count what the player did, finished quests stay finished, the tracker never points at something that is over, and a long list of tasks stays small enough to manage.",
+    "try": "Drive off wasps before you take a quest: nothing counts. Take the wood quest and fetch six logs: it stops at 5. Give up the first quest when it reads 2 of 3: it is back to 0, and the arrow in the log moves to the next quest you are working on.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "take, hand in, act"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "give up a quest"
+      }
+    ],
+    "states": {
+      "open": "Not taken",
+      "active": "In progress",
+      "ready": "Ready to report",
+      "done": "Finished",
+      "failed": "Failed"
+    }
+  },
+  {
+    "slug": "recipe-discovery",
+    "name": "Recipe Discovery",
+    "summary": "A recipe the player found by experimenting feels like an earned discovery, and a hint after a run of misses keeps a stuck player from giving up or opening a guide.",
+    "try": "Put in water and herb, then herb and water: both find the same blue bottle. Stir a recipe you already found: the red dots stay as they are. Put five things in and stir: the pot turns them away with a red cross, and no dot lights up.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "pick an ingredient"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "put it in the pot"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "stir"
+      }
+    ],
+    "states": {
+      "blank": "Nothing found",
+      "hinted": "Hint showing",
+      "growing": "Some found",
+      "complete": "All found"
+    }
+  },
+  {
+    "slug": "relationship-meters",
+    "name": "Relationship Meters",
+    "summary": "A meter for how much a character likes the player turns many small deeds into one feeling the whole game can react to: a warmer shop, a closed door, a friend who shows up when it counts.",
+    "try": "Throw three flowers on one day: the first gives 8, the second only 7, the third 0, and the small bar under the meter is empty. One wasp takes 20 at once, no limit. Turn her away at -30, then throw two flowers: at -22 she still shows her back, and only at -15 does she face you again.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "throw a flower"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "send a wasp"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "sleep a night"
+      }
+    ],
+    "states": {
+      "neutral": "Neutral",
+      "friendly": "Friendly",
+      "unfriendly": "Unfriendly"
+    }
+  },
+  {
+    "slug": "room-camera",
+    "name": "Room Camera",
+    "summary": "Showing one whole room at a time gives the designer full control of what the player sees, makes puzzles and ambushes fair, and removes the need for the camera to guess. The player always knows where the edges are.",
+    "try": "Walk around inside a room: the picture does not move. Stop right on a border and step a little back and forth: the camera stays put, and the map at the top shows you in the next room before it goes. Go through a door: no slide across the middle room, just a fade.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "up"
+        ],
+        "en": "go through a door"
+      }
+    ],
+    "states": {
+      "settled": "Settled",
+      "sliding": "Sliding",
+      "cutting": "Fading"
+    }
+  },
+  {
+    "slug": "season-track",
+    "name": "Season Track",
+    "summary": "A season gives playing a clear shape: a visible ladder to climb, a deadline that makes today matter, and a reason to come back until the end.",
+    "try": "Take tier 5 before tier 1: order does not matter. Go up to the gem lane before buying it and nothing is paid; buy it late and every tier you reached is open on it at once. Wait past day 56 and take a coin while the sky is dusk; at night nothing pays.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "choose a tier"
+      },
+      {
+        "buttons": [
+          "up",
+          "down"
+        ],
+        "en": "gem lane, coin lane"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "take the reward"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "buy the gem lane"
+      }
+    ],
+    "states": {
+      "running": "Season running",
+      "top": "Top reached",
+      "claiming": "Claim window",
+      "closed": "Closed"
+    }
+  },
+  {
+    "slug": "set-bonuses",
+    "name": "Set Bonuses",
+    "summary": "A set gives the player a reason to collect and plan. Chasing the last piece, or choosing between a set and a single stronger item, makes gear a real decision.",
+    "try": "Put all four grey pieces on, then put the brown boots straight over the grey ones: the armor goes at once, the speed stays. Put the red ring on the hand and on the finger: still one red piece. Take a piece off and see its step go dark.",
+    "controls": [
+      {
+        "buttons": [
+          "up",
+          "down"
+        ],
+        "en": "pick a place"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "put the next piece on"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "take it off"
+      }
+    ],
+    "states": {
+      "none": "No set bonus",
+      "partial": "Some bonuses",
+      "full": "Set complete"
+    }
+  },
+  {
+    "slug": "shop-buy-and-sell",
+    "name": "Shop (Buy and Sell)",
+    "summary": "A shop turns coins into things the player wants and things the player no longer needs back into coins, without ever letting the player print money.",
+    "try": "Buy a rope and sell it, again and again: every round costs 8 coins, never less. Try the lantern with less than 50 in the purse: it stays on the shelf and no coin moves. Buy it, then try to buy a second one: the shelf is empty, so nothing happens.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "pick a thing"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "buy one"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "sell one back"
+      }
+    ],
+    "states": {}
+  },
+  {
+    "slug": "skill-tree",
+    "name": "Skill Tree",
+    "summary": "A skill tree lets players decide what their character becomes, and each choice opens up later ones. That gives them something to plan for.",
+    "try": "Buy smoke twice and calming, then try to give smoke back: it is refused, and the line to calming flashes red. Buy a third rank of smoke and that one can go back. Give calming back first and smoke can follow. The reset in the corner returns every point.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right",
+          "up",
+          "down"
+        ],
+        "en": "move the frame"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "buy a rank, reset"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "give a rank back"
+      }
+    ],
+    "states": {
+      "locked": "Locked",
+      "open": "Can be bought",
+      "owned": "Bought"
+    }
+  },
+  {
+    "slug": "sprint",
+    "name": "Sprint",
+    "summary": "A sprint lets the player choose between careful and fast movement. It adds a second gear to the same controls, so the player decides when speed is worth it.",
+    "try": "Hold sprint while standing still: nothing happens. Hold it while walking: the bar climbs to the second mark. Let go: it sinks back to the first, not at once. Sprint until your breath is gone: the sprint ends by itself. Run into the fence: the bar drops to zero.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "sprint (hold)"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "jump"
+      }
+    ],
+    "states": {
+      "still": "Standing",
+      "walk": "Walking",
+      "sprint": "Sprinting",
+      "slowing": "Slowing down"
+    }
+  },
+  {
+    "slug": "stagger-and-poise",
+    "name": "Stagger and Poise",
+    "summary": "Poise lets a big enemy shrug off light hits and a light enemy fall over at a touch. Heavy weapons then feel heavy, attacks need a choice of when to commit, and a fight has moments where the enemy is open.",
+    "try": "Tap three times and wait: the bar stays low for 2 seconds, then fills. Tap three times and a fourth right away: it breaks. Sweep the beetle away while it lies there. As soon as it stands, tap again: the 0 shows the brace, and the bar does not move.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "tap"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "heavy swing"
+      }
+    ],
+    "states": {
+      "steady": "Full poise",
+      "worn": "Worn down",
+      "staggered": "Staggered",
+      "braced": "Braced"
+    }
+  },
+  {
+    "slug": "stamina-system",
+    "name": "Stamina System",
+    "summary": "Stamina makes every action cost something right now, so the player paces themselves and each sprint or dodge becomes a real choice.",
+    "try": "Sprint the whole way and watch the bar run dry: she slows to a walk and the wasps sting until the bar reaches the mark. Next time ease off before a rock and keep 30 for the leap; with 29 she cannot leap and has to climb while the wasps close in.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "sprint, hold"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "leap over a rock"
+      }
+    ],
+    "states": {
+      "full": "Bar full",
+      "spend": "Spending",
+      "wait": "Short wait",
+      "refill": "Refilling",
+      "worn": "Worn out"
+    }
+  },
+  {
+    "slug": "status-effects",
+    "name": "Status Effects",
+    "summary": "Status effects give attacks a lasting result beyond the damage: a hit can leave the target hurt, slowed or helpless for a while, which lets fights be won by setting things up.",
+    "try": "Stand in the spores for two puffs: the drop gets a second pip and the numbers turn from 3 to 6, still once a second. Walk through the honey and out: you stay slow until its bar is empty. Wait under the cloud: after the stun the blue ring is there and the next bolt passes. Drink while stunned: the poison goes, the stars stay.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "drink water"
+      }
+    ],
+    "states": {
+      "clear": "No effects",
+      "afflicted": "Under effects",
+      "stunned": "Stunned",
+      "resisting": "Stun protected"
+    }
+  },
+  {
+    "slug": "storage-chest",
+    "name": "Storage Chest",
+    "summary": "A chest gives the player a safe place for things they cannot carry, so the bag can stay small and still feel fair, and so a trip back to the same spot has a reason.",
+    "try": "Try to move the gems while the chest is locked or shut: nothing moves. Open it and put in the gems, then the ropes: two go in and a red 2 shows the two that stayed with you. Shut it, lock it, open it again: the chest still holds the same 8.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "pick a stack"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "move it across"
+      },
+      {
+        "buttons": [
+          "up"
+        ],
+        "en": "lift or shut the lid"
+      },
+      {
+        "buttons": [
+          "down"
+        ],
+        "en": "turn the key"
+      }
+    ],
+    "states": {
+      "locked": "Locked",
+      "closed": "Closed",
+      "open": "Open",
+      "full": "Open and full"
+    }
+  },
+  {
+    "slug": "swimming",
+    "name": "Swimming",
+    "summary": "Water changes how a character moves and adds a clock to staying down. It gives the player a place that is slower, safer from some enemies and dangerous in its own way, and it has to feel different from walking at once.",
+    "try": "Dive and let go of every button: she drifts back up and stops right at the surface. Stay down until the bubbles are gone and watch the health bar. Then come up for just a moment and dive again: with only a few bubbles back, the next dive is short.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk, swim"
+      },
+      {
+        "buttons": [
+          "up",
+          "down"
+        ],
+        "en": "swim up, dive"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "jump out"
+      }
+    ],
+    "states": {
+      "dry": "Out of water",
+      "floating": "At the surface",
+      "diving": "Under water",
+      "drowning": "Drowning"
+    }
+  },
+  {
+    "slug": "tech-tree",
+    "name": "Tech Tree",
+    "summary": "A tech tree gives the player a long goal to plan toward. Choosing what to research next, and waiting for it, makes each unlock feel earned and shapes how the player plays in between.",
+    "try": "Queue the frames and three more: the coins only drop when one starts. Queue the extractor before the frames are done: it may wait behind them, but the cart cannot jump ahead of what it needs. Cancel a project half done: you get less than you paid, and the work is gone.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right",
+          "up",
+          "down"
+        ],
+        "en": "move the frame"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "add to the queue"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "cancel"
+      }
+    ],
+    "states": {
+      "idle": "Nothing queued",
+      "researching": "Researching",
+      "stalled": "Waiting for money"
+    }
+  },
+  {
+    "slug": "threat-and-aggro",
+    "name": "Threat and Aggro",
+    "summary": "Threat lets a team of players share a fight on purpose: one holds the enemy's attention while the others do their work. Players can read why the enemy chose someone, and can change it.",
+    "try": "Hit once and stop: the pink one's column climbs past the dashed line, the beetle turns and goes for her. Taunt: it comes back to you at once and stays for 3 seconds, however hard she hits. Keep hitting during the taunt, and when it ends the beetle stays with you.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "hit"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "taunt"
+      }
+    ],
+    "states": {
+      "idle": "No target",
+      "locked": "Locked on",
+      "turning": "Turning",
+      "taunted": "Taunted"
+    }
+  },
+  {
+    "slug": "timed-dialogue-choices",
+    "name": "Timed Dialogue Choices",
+    "summary": "A countdown makes a conversation tense: the player has to answer on instinct, and saying nothing becomes a choice with a cost. It only works if the time feels fair, which means enough time to read, a clock that never runs while the player cannot act, and a way for players who need longer to get it.",
+    "try": "Watch the bar while the neighbour is still talking: it stays full. Pause in the middle of the clock and wait: the number does not move, and the answers cannot be picked. Let the long question run out: no answer is marked, so the beekeeper says nothing.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "choose an answer"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "answer"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "pause the game"
+      }
+    ],
+    "states": {
+      "idle": "No question yet",
+      "reading": "Line is spoken",
+      "open": "Answers open",
+      "urgent": "Time running low",
+      "paused": "Paused",
+      "chosen": "Player answered",
+      "timedout": "Time ran out"
+    }
+  },
+  {
+    "slug": "turn-based-combat",
+    "name": "Turn-Based Combat",
+    "summary": "Turn-based combat gives the player time to think. Every action is a decision, made in full view of what it will do.",
+    "try": "Before the start, swap who stands in front: the row at the top stays the same, because speed decides. Knock the wasp out in the first round: in the next round it is crossed out and the bee goes first. Raise the shield just before the beetle's turn: its blow of 6 comes through as 3, and the shield is gone when your turn comes. Only wait, again and again: every round still ends.",
+    "controls": [
+      {
+        "buttons": [
+          "up",
+          "down"
+        ],
+        "en": "choose action"
+      },
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "choose enemy, swap places"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "start, act"
+      }
+    ],
+    "states": {
+      "setup": "Line-up",
+      "first": "First turn",
+      "turn": "Later turn",
+      "won": "One side wins",
+      "draw": "Draw"
+    }
+  },
+  {
+    "slug": "turn-order-initiative",
+    "name": "Turn Order by Initiative",
+    "summary": "A fight with several fighters needs a fair and readable answer to who goes next. A score from speed and a little luck makes fast fighters act earlier without making the order the same every fight, and a fixed order per round lets the player plan ahead.",
+    "try": "On your turn, wait: your card goes to the end of the row and the next one acts. Try to wait again: it is refused. Call the bee in the middle of a round: its score is the highest, yet it gets no turn until the next round, and nobody acts twice.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "begin, strike"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "wait"
+      },
+      {
+        "buttons": [
+          "up"
+        ],
+        "en": "call the bee"
+      }
+    ],
+    "states": {
+      "before": "Before the fight",
+      "first": "First turn",
+      "later": "Later turn",
+      "over": "Fight over"
+    }
+  },
+  {
+    "slug": "variable-jump-height",
+    "name": "Variable-Height Jump",
+    "summary": "One button gives the player a whole range of jumps, from a short hop to a full leap, just by how long they hold it. So every jump is in their hands.",
+    "try": "Stand under the thorns and tap the button: you hop to the firefly and miss the branch. Hold it and your hat hits the thorns. At the high firefly, let go halfway up and watch the arc flatten out at once.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "jump: tap or hold"
+      }
+    ],
+    "states": {
+      "ground": "On the ground",
+      "full": "Full rise",
+      "slow": "Slow rise",
+      "falling": "Falling"
+    }
+  },
+  {
+    "slug": "vehicle-drift",
+    "name": "Vehicle Drift",
+    "summary": "Drifting makes turning a skill instead of a steering wheel: the player trades speed for a tighter turn and a long, controlled slide. It is the difference between a vehicle that feels like it is on rails and one that feels like it has weight.",
+    "try": "Pull the handbrake while you stand still or roll slowly: nothing happens. At speed, hold it and steer into a bend: the nose swings round and the white line lags behind it. Let go and the line snaps back in line with the nose, not at once but within a few frames.",
+    "controls": [
+      {
+        "buttons": [
+          "up",
+          "down"
+        ],
+        "en": "throttle, brake"
+      },
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "steer"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "handbrake (hold)"
+      }
+    ],
+    "states": {
+      "grip": "Gripping",
+      "drift": "Drifting",
+      "regain": "Regaining grip"
+    }
+  },
+  {
+    "slug": "wall-jump",
+    "name": "Wall Jump",
+    "summary": "A jump off a wall lets the player climb between walls, rescue a fall and reach places no ground jump reaches, with the wall as the one thing to push against.",
+    "try": "Jump against the tall cliff and press jump again while you touch it: you fly off the other way. Kick off and hold straight back toward the wall: you still leave it until the bar is gone. Jump on the floor right next to a wall: just a normal jump, no kick.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "move"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "jump, kick off a wall"
+      }
+    ],
+    "states": {
+      "ground": "On the ground",
+      "air": "In the air",
+      "wall": "At a wall",
+      "kicked": "Kicked off"
+    }
+  },
+  {
+    "slug": "wall-slide",
+    "name": "Wall Slide",
+    "summary": "A slow slide down a wall gives the player time to look, aim and choose, and it turns a wall from a dead end into a place to stop and think.",
+    "try": "Step off the ledge and keep pressing toward the cliff: you land softly and get a star. Step off again and let go: you fall at full speed and land hard. Mid-slide, flick the other way for an instant: you keep sliding.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk, press on the wall"
+      }
+    ],
+    "states": {
+      "ground": "On the ground",
+      "air": "In the air",
+      "slide": "Sliding"
+    }
+  },
+  {
+    "slug": "weapon-switching",
+    "name": "Weapon Switching",
+    "summary": "Carrying several weapons gives the player choices in the middle of a fight, and the time a swap takes makes each choice cost something.",
+    "try": "Strike and switch at once: the strike happens, then the change starts. Mash strike while she draws: nothing until the weapon is up. Throw the bomb, then step through the slots: the empty one is skipped. Step twice quickly: she goes two weapons on, not one.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "previous, next weapon"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "strike"
+      }
+    ],
+    "states": {
+      "ready": "Weapon ready",
+      "lowering": "Putting away",
+      "raising": "Drawing",
+      "bare": "Empty hands"
+    }
+  },
+  {
+    "slug": "weather-system",
+    "name": "Weather System",
+    "summary": "Weather gives a world a mood and a rhythm. It changes how the world looks and sounds, and it can change play: rain slows a fire, a storm closes a pass, a clear sky is a good time to travel.",
+    "try": "Keep the hive open and nap until rain comes: the frame at the top moves one step, and the sky darkens over a moment instead of all at once. Shut the hive while it rains and the bees come home; leave it open into a storm and the bees that are out are blown away. Nap again and again: the frame never jumps from sun to storm.",
+    "controls": [
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "open or shut the hive"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "nap for an hour"
+      }
+    ],
+    "states": {
+      "clear": "Clear sky",
+      "cloudy": "Clouds",
+      "rain": "Rain",
+      "storm": "Storm"
+    }
+  },
+  {
+    "slug": "weight-limit",
+    "name": "Weight Limit",
+    "summary": "Weight makes carrying a choice without a fixed number of slots. The player can take one more thing and move slower, or leave something behind, and the cost is easy to feel and easy to read.",
+    "try": "Pick up the honey and walk: full speed. Add the rocks: the bar passes the mark and the number at the top drops below 100. Take the gems: four come along, six stay. Put the rocks down again and feel her speed come back.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "pick up"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "put the last thing down"
+      }
+    ],
+    "states": {
+      "light": "Light load",
+      "burdened": "Burdened",
+      "full": "At the limit"
+    }
+  },
+  {
+    "slug": "wind-rigged-tree",
+    "name": "Wind-Rigged Tree",
+    "summary": "Trees that move like trees: the trunk sways, the crown follows and twigs tremble. The game works out the movement as it runs, so it needs no ready-made animation, and the tree stays small enough for that.",
+    "try": "Turn the wind from nothing to full in one go: the crown leans further but keeps the same slow rhythm. In full wind watch a twig at the edge and then the trunk: the twig swings and trembles, the trunk barely moves, and the roots never do. Grow the next tree, then go back: the first one comes back branch for branch.",
+    "controls": [
+      {
+        "buttons": [
+          "up",
+          "down"
+        ],
+        "en": "more wind, less wind"
+      },
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk with the basket"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "grow the next tree"
+      },
+      {
+        "buttons": [
+          "b"
+        ],
+        "en": "back to the last tree"
+      }
+    ],
+    "states": {}
+  },
+  {
+    "slug": "world-state-flags",
+    "name": "World State Flags",
+    "summary": "One shared memory lets any part of the game react to what the player did, without the parts knowing about each other, so choices and progress can change the world in many places at once.",
+    "try": "Greet the older beekeeper twice: the second time no new line appears in the list at the top. Pull the rusty lever: a red question mark, no lamp, no line. Pick up the fourth key: the pips stay at 3. Pull the good lever again: the bridge rises and the door shuts too.",
+    "controls": [
+      {
+        "buttons": [
+          "left",
+          "right"
+        ],
+        "en": "walk"
+      },
+      {
+        "buttons": [
+          "a"
+        ],
+        "en": "greet, pick up, pull"
+      }
+    ],
+    "states": {}
+  }
+]

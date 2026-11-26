@@ -1,0 +1,325 @@
+{
+  "format": "0.1",
+  "id": "gm:checkpoints",
+  "slug": "checkpoints",
+  "version": "0.1.0",
+  "name": "Checkpoints",
+  "aliases": [
+    "Respawn point",
+    "Save point",
+    "Restart marker"
+  ],
+  "category": "world",
+  "summary": "A checkpoint is a marker in the level that remembers how far the player got. Touch one and it becomes the place to come back to after a death. Only a marker further along replaces the old one, and what was picked up since the last marker is lost with the death.",
+  "spec": {
+    "purpose": "Checkpoints keep a death from costing the whole level. The player risks only the stretch since the last marker, so a hard part can be tried again and again without walking the same easy part each time.",
+    "state": [
+      {
+        "name": "checkpoint",
+        "type": "number",
+        "description": "The marker to come back to, by its number in the level. -1 means the start of the level."
+      },
+      {
+        "name": "respawnLeft",
+        "type": "number",
+        "description": "Time left until the character comes back, in seconds. Above zero means the character is down."
+      },
+      {
+        "name": "graceLeft",
+        "type": "number",
+        "description": "Time left in which hits do nothing, in seconds."
+      },
+      {
+        "name": "banked",
+        "type": "number",
+        "description": "Pickups that are safe, because they were collected before the active marker."
+      },
+      {
+        "name": "pickups",
+        "type": "number",
+        "description": "Pickups collected since the active marker. A death takes them."
+      },
+      {
+        "name": "deaths",
+        "type": "number",
+        "description": "How many times the character has died."
+      },
+      {
+        "name": "respawned",
+        "type": "boolean",
+        "description": "True on the one tick the character comes back. The game puts the character at the marker on that tick."
+      }
+    ],
+    "parameters": [
+      {
+        "name": "respawnDelay",
+        "unit": "s",
+        "default": 1.2,
+        "min": 0.1,
+        "max": 5,
+        "why": "How long the player waits between dying and coming back. Long enough to see what happened, short enough that trying again feels quick. It is never zero, because a death with no pause looks like a glitch."
+      },
+      {
+        "name": "graceTime",
+        "unit": "s",
+        "default": 1.5,
+        "min": 0,
+        "max": 5,
+        "why": "How long hits do nothing after coming back. Without it the character can come back right next to the thing that just killed it and die again before the player can move. Falling out of the world still counts."
+      }
+    ],
+    "algorithm": "each tick:\n  if respawnLeft > 0:\n    respawnLeft = respawnLeft - dt\n    if respawnLeft is used up: respawnLeft = 0, graceLeft = graceTime, pickups = 0, respawned = true\n    stop; touches, hits and pickups do not count while down\n\n  graceLeft = max(0, graceLeft - dt)\n  if fell or (hit and graceLeft = 0):\n    respawnLeft = respawnDelay, graceLeft = 0, deaths = deaths + 1\n    stop; a marker or pickup on this tick does not count\n\n  gained = max(0, pickups this tick)\n  if touched marker n and n > checkpoint:\n    checkpoint = n, banked = banked + pickups + gained, pickups = 0\n  else:\n    pickups = pickups + gained",
+    "invariants": [
+      {
+        "id": "only-forward",
+        "statement": "The active marker only ever moves further along the level, never back."
+      },
+      {
+        "id": "no-pickup-from-nothing",
+        "statement": "Safe pickups plus loose pickups never add up to more than the player really collected."
+      },
+      {
+        "id": "banked-never-shrinks",
+        "statement": "Safe pickups never go down, whatever happens."
+      },
+      {
+        "id": "back-with-nothing-loose",
+        "statement": "When the character comes back, the pickups since the last marker are gone."
+      },
+      {
+        "id": "one-death-at-a-time",
+        "statement": "While the character is down, nothing counts as a second death."
+      },
+      {
+        "id": "fall-always-kills",
+        "statement": "Falling out of the world always counts as a death, even during the protected time."
+      }
+    ],
+    "edgeCases": [
+      {
+        "title": "An earlier marker sends the player back",
+        "problem": "The player walks back past an old marker and touches it. If every touch counts, the next death sends them back to a spot they left long ago.",
+        "fix": "Tell your AI: give every marker a number in the order of the level, and only accept a marker with a higher number than the active one."
+      },
+      {
+        "title": "The same marker pays out twice",
+        "problem": "Touching the active marker again banks the loose pickups a second time, or restores things that were already used, so the player can farm it.",
+        "fix": "Tell your AI: touching the marker that is already active does nothing."
+      },
+      {
+        "title": "Dying and touching on the same moment",
+        "problem": "The player touches a marker on the very tick the character dies. If the marker counts, the player respawns at a place they never reached alive.",
+        "fix": "Tell your AI: check for death first. If the character dies on a tick, a marker or pickup on that tick does not count."
+      },
+      {
+        "title": "Coming back next to the danger",
+        "problem": "The marker sits close to a trap or an enemy. The character comes back, is hit before the player can react, and dies again in a loop.",
+        "fix": "Tell your AI: after coming back, ignore hits for a short time. Keep the fall check on, so a marker at the edge of a pit cannot trap the player."
+      },
+      {
+        "title": "Pickups come back after a death",
+        "problem": "Everything in the level resets on a death, so a coin collected before the marker can be collected again. Or the opposite: the coin counts but also reappears.",
+        "fix": "Tell your AI: keep a count of safe pickups at each marker, and put back only the pickups collected after it."
+      },
+      {
+        "title": "A slow frame skips the wait",
+        "problem": "A slow moment gives one very long tick. If the wait is counted in ticks, the character comes back far too early or the wait changes with the frame rate.",
+        "fix": "Tell your AI: count the wait in seconds and subtract the real time of each tick."
+      }
+    ],
+    "conformance": [
+      {
+        "id": "touching-sets-checkpoint",
+        "given": "A character at the start of the level",
+        "when": "it touches marker number 2",
+        "then": "marker 2 is the place to come back to"
+      },
+      {
+        "id": "death-returns-to-checkpoint",
+        "given": "Marker 2 is active",
+        "when": "the character falls out of the world",
+        "then": "it waits 1.2 seconds, then comes back for exactly one tick at marker 2"
+      },
+      {
+        "id": "no-checkpoint-means-level-start",
+        "given": "No marker has been touched",
+        "when": "the character dies",
+        "then": "it comes back at the start of the level"
+      },
+      {
+        "id": "earlier-checkpoint-never-replaces-later",
+        "given": "Marker 3 is active",
+        "when": "the character touches marker 1",
+        "then": "marker 3 stays active and nothing is banked"
+      },
+      {
+        "id": "touching-again-banks-nothing",
+        "given": "Marker 1 is active and 2 pickups are banked",
+        "when": "the character picks up 3 more and touches marker 1 again",
+        "then": "the banked count stays 2 and the 3 stay loose"
+      },
+      {
+        "id": "pickups-are-banked-at-checkpoint",
+        "given": "4 loose pickups",
+        "when": "the character touches a new marker holding 1 more pickup",
+        "then": "5 are banked and none are loose"
+      },
+      {
+        "id": "pickups-since-checkpoint-are-lost",
+        "given": "4 banked and 3 loose pickups",
+        "when": "the character dies and comes back",
+        "then": "4 are still banked and none are loose"
+      },
+      {
+        "id": "dead-character-cannot-touch-checkpoint",
+        "given": "The character is down and marker 1 is active",
+        "when": "marker 4 is touched",
+        "then": "marker 1 stays active and nothing is banked"
+      },
+      {
+        "id": "grace-ignores-hits",
+        "given": "The character has just come back",
+        "when": "it is hit every tick for one second, and then once more after 1.5 seconds have passed",
+        "then": "the first hits change nothing and only the last one kills"
+      },
+      {
+        "id": "falling-kills-even-in-grace",
+        "given": "The character has just come back",
+        "when": "it falls out of the world",
+        "then": "it dies again at once"
+      },
+      {
+        "id": "death-wins-over-checkpoint-on-same-tick",
+        "given": "A character with no marker",
+        "when": "it is hit on the same tick it touches marker 2 and picks up 3",
+        "then": "it dies, marker 2 does not count and nothing is banked"
+      },
+      {
+        "id": "second-hit-while-down-counts-once",
+        "given": "The character was hit and is down",
+        "when": "more hits and a fall arrive while it waits",
+        "then": "the death count stays at 1"
+      },
+      {
+        "id": "no-grace-when-grace-time-is-zero",
+        "given": "The protected time is set to 0",
+        "when": "the character comes back and is hit at once",
+        "then": "it dies again"
+      },
+      {
+        "id": "a-long-frame-does-not-skip-the-wait",
+        "given": "The character has just died",
+        "when": "three ticks of half a second pass",
+        "then": "it comes back on the third tick and not before"
+      }
+    ]
+  },
+  "model": {
+    "states": [
+      {
+        "id": "fresh",
+        "name": "No marker yet",
+        "start": true
+      },
+      {
+        "id": "saved",
+        "name": "Marker active"
+      },
+      {
+        "id": "respawning",
+        "name": "Down, waiting"
+      }
+    ],
+    "moves": [
+      {
+        "from": "fresh",
+        "to": "saved",
+        "on": "touches a marker"
+      },
+      {
+        "from": "fresh",
+        "to": "respawning",
+        "on": "dies"
+      },
+      {
+        "from": "saved",
+        "to": "respawning",
+        "on": "dies"
+      },
+      {
+        "from": "respawning",
+        "to": "fresh",
+        "on": "back at the start"
+      },
+      {
+        "from": "respawning",
+        "to": "saved",
+        "on": "back at the marker"
+      }
+    ]
+  },
+  "related": {
+    "requires": [],
+    "combinesWith": [
+      {
+        "with": "autosave",
+        "order": "Save when a marker is touched.",
+        "note": "A marker is a calm, well-chosen moment to write the save. Touching a new marker should ask for a save."
+      },
+      {
+        "with": "health-and-damage",
+        "order": "Refill health when the character comes back.",
+        "note": "Coming back with almost no health into the same danger just repeats the death. Decide whether a marker restores health."
+      },
+      {
+        "with": "invincibility-frames",
+        "order": "Use the same protection for the protected time after coming back.",
+        "note": "Show the protection, for example by blinking, so the player knows hits do nothing for a moment."
+      },
+      {
+        "with": "world-state-flags",
+        "order": "Store what the player changed after the marker apart from what came before.",
+        "note": "Doors opened or switches flipped since the marker should go back to how they were at the marker."
+      }
+    ],
+    "conflictsWith": [],
+    "variants": []
+  },
+  "history": {
+    "earliestDocumented": null,
+    "timeline": [],
+    "notes": "Where this mechanic comes from has not been researched yet."
+  },
+  "implementations": [
+    {
+      "engine": "typescript",
+      "file": "reference.ts",
+      "test": "reference.test.ts"
+    }
+  ],
+  "proofs": [],
+  "questions": [
+    {
+      "q": "how do i add checkpoints to my game",
+      "a": "Paste this: Add checkpoints. Each marker has a number in the order of the level. Touching one with a higher number than the active one makes it the place to come back to. After a death, wait about a second, then put the character at the active marker, or at the start if there is none."
+    },
+    {
+      "q": "how far apart should checkpoints be",
+      "a": "Place one before every part that is hard to survive and one after it, so the player never has to repeat the hard part and the easy part together. As a start, aim for a marker every 30 to 60 seconds of play."
+    },
+    {
+      "q": "why do my collected coins come back after i die",
+      "a": "The level was reset without remembering what you picked up. Keep a count of safe pickups at each marker, and put back only the ones collected after it."
+    },
+    {
+      "q": "should the character be safe right after coming back",
+      "a": "Yes, for a short time, about a second and a half to start. Ignore hits but not falls, so a marker at the edge of a pit cannot trap the player."
+    }
+  ],
+  "provenance": {
+    "method": "Written from general game design knowledge and our own tests. The starting values are our own, not taken from any game.",
+    "noExtractedData": true,
+    "sources": []
+  },
+  "demo": "checkpoints"
+}
