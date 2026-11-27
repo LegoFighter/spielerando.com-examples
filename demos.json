@@ -1329,27 +1329,20 @@
     "slug": "grappling-hook",
     "name": "Grappling Hook",
     "summary": "A hook lets the player cross gaps and pick their own route. It trades the safety of the ground for speed and reach, so catching an anchor has to feel reliable and the pull has to feel the same every time.",
-    "try": "Stand at the start and throw right at the ring on the post: too far, and the hook comes back. Walk a few steps closer and throw up and right until the hook catches a ring: the rope pulls you up to it. Keep holding the button after it lets go: nothing is thrown until you press again.",
+    "try": "Throw from the start: the line ends before the ring, and the hook comes back empty. Walk right until the line reaches the ring, then press and hold: the rope pulls you up. When it lets go, press again in the air for the second ring, and you land on the far bank. Or keep the button held after it lets go: nothing is thrown until you press anew.",
     "controls": [
       {
         "buttons": [
           "left",
           "right"
         ],
-        "en": "walk, aim"
-      },
-      {
-        "buttons": [
-          "up",
-          "down"
-        ],
-        "en": "aim up or down"
+        "en": "walk, turn"
       },
       {
         "buttons": [
           "a"
         ],
-        "en": "throw, hold to pull"
+        "en": "throw, hold to be pulled"
       }
     ],
     "states": {

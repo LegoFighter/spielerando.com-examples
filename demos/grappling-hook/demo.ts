@@ -1,32 +1,34 @@
-/* Grappling hook, playable: the beekeeper crosses a river by throwing a hook at rings that hang from
-   a long branch. The hook flies along the aim, catches the first ring on its way, pulls her in while
-   the button is held and lets go near the ring with half the pull speed. Everything the hook does,
-   and the speed it gives her each tick, is this blueprint's reference code. Her body (falling,
-   landing, walking), the river and the rings are the demo's own. */
+/* Grappling hook, playable: the beekeeper crosses a river by throwing a hook at two rings that hang
+   from a long branch. The hook flies along the aim, catches the first ring on its way, pulls her in
+   while the button is held and lets go near the ring with half the pull speed. Everything the hook
+   does, and the speed it gives her each tick, is this blueprint's reference code. Her body (falling,
+   landing, walking), the river and the rings are the demo's own, and so is the aim: the game aims for
+   the player, at the nearest ring ahead of her, and draws a dotted line as long as the hook reaches.
+   Aiming by hand in eight directions made the crossing a matter of standing on the one right spot
+   (owner, 2026-11-27: "unplayable ... desktop habe ich kein Mal rüber geschafft"). */
 
 import { type Demo, TICK } from "../../kit/demo.ts";
 import { keeper, stepPhase } from "../../kit/figure.ts";
-import { sprite } from "../../kit/sprites.ts";
+import { sprite, turned } from "../../kit/sprites.ts";
 import { H, W, block, digits, dot, draw, line, panel, rect, ring, sky, water } from "../../kit/stage.ts";
 import { DEFAULT_PARAMS, type Point, type State, initialState, phase, step } from "./reference.ts";
 
 const P = DEFAULT_PARAMS;
 const UNIT = 10; // pixels for one unit: the hook's reach of 12 units is half the picture
 const BASE = 118; // the row of height 0, the banks
-const FALL = 32; // the demo's own gravity
+const FALL = 18; // the demo's own gravity: gentle, so there is time for the second throw in the air
 const WALK = 4; // units a second: the demo's own
 const HAND = 1.2; // the hook leaves from her hand, this far above her boots, units
 const NEAR = [-2, 6] as const;
 const FAR = [17.5, 26] as const;
 const BED = -3;
-const START = 1.5;
+const START = 0.6; // from here the first ring is just out of reach
 const HIVE = 22.5; // she walks into the hive here, and the next try starts on the near bank
 const BRANCH = 9.6;
-/** The rings: two on ropes from the branch, one on a post in the river. */
+/** The rings, on ropes from the branch. One swing does not reach the far bank; the second ring does. */
 const RINGS: Point[] = [
-  { x: 10, y: 7.5 },
-  { x: 15, y: 6.95 },
-  { x: 14.5, y: HAND },
+  { x: 11.2, y: 8 },
+  { x: 17, y: 6.6 },
 ];
 
 interface World {
@@ -42,8 +44,12 @@ interface World {
   crossed: number;
   splashes: number;
   splash: { x: number; left: number };
-  /** Where a throw would go now, from the arrows, as a direction. */
+  /** Where a throw would go now, as a direction of length 1: at the ring `target`, or straight ahead. */
   aim: { x: number; y: number };
+  /** The ring the game aims at, or -1. */
+  target: number;
+  /** The ring that carried her last, until she lands: the game does not aim at it again. */
+  spent: number;
   /** Throws made since this try began, for the poster's script. */
   throws: number;
   held: boolean;
@@ -52,27 +58,26 @@ interface World {
 
 const floorAt = (x: number) => (x < NEAR[1] || x >= FAR[0] ? 0 : BED);
 
-const fresh = (): World => ({ hook: initialState(P, START, HAND), x: START, y: 0, vx: 0, vy: 0, grounded: true, facing: 1, walk: 0, tick: 0, crossed: 0, splashes: 0, splash: { x: 0, left: 0 }, aim: { x: 1, y: 0 }, throws: 0, held: false, again: false });
+const fresh = (): World => ({ hook: initialState(P, START, HAND), x: START, y: 0, vx: 0, vy: 0, grounded: true, facing: 1, walk: 0, tick: 0, crossed: 0, splashes: 0, splash: { x: 0, left: 0 }, aim: { x: 1, y: 0 }, target: -1, spent: -1, throws: 0, held: false, again: false });
 
 export const demo: Demo<World> = {
   about: {
     alt: {
-      en: "A pixel art beekeeper stands on a riverbank under a long branch with rings hanging from it. Her first throw at a ring on a post is too far and the hook comes back empty. Then she throws up at a ring on the branch, is pulled to it on the rope, lets go near it and flies on, throws again at the next ring and lands on the far bank.",
-      de: "Eine Imkerin als Pixel Art steht am Flussufer unter einem langen Ast, an dem Ringe hängen. Ihr erster Wurf auf einen Ring an einem Pfosten ist zu weit, und der Haken kommt leer zurück. Dann wirft sie nach oben auf einen Ring am Ast, wird am Seil hingezogen, lässt nahe am Ring los und fliegt weiter, wirft noch einmal auf den nächsten Ring und landet am anderen Ufer.",
+      en: "A pixel art beekeeper stands on a riverbank under a long branch with two rings hanging from it. A dotted line from her hand shows how far the hook reaches. Her first throw from the start falls short of the first ring and the hook comes back empty. A few steps closer the hook catches the ring, the rope pulls her up to it and lets go, she throws again in the air at the second ring and lands on the far bank by the hive.",
+      de: "Eine Imkerin als Pixel Art steht am Flussufer unter einem langen Ast, an dem zwei Ringe hängen. Eine gepunktete Linie von ihrer Hand zeigt, wie weit der Haken reicht. Ihr erster Wurf vom Start aus reicht nicht bis zum ersten Ring, und der Haken kommt leer zurück. Ein paar Schritte näher fängt der Haken den Ring, das Seil zieht sie hinauf und lässt los, sie wirft in der Luft noch einmal auf den zweiten Ring und landet am anderen Ufer beim Bienenstock.",
     },
     caption: {
-      en: "The hook flies 40 units a second and reaches 12. Once it holds a ring it pulls her at 14, always 14 whatever her speed was, and near the ring it lets go with half of that. It has to fly back before it can be thrown again, and only a new press throws it.",
-      de: "Der Haken fliegt 40 Einheiten pro Sekunde und reicht 12 weit. Hält er einen Ring, zieht er sie mit 14, immer 14, egal wie schnell sie vorher war, und nahe am Ring lässt er mit der Hälfte davon los. Er muss erst zurückfliegen, bevor er wieder geworfen werden kann, und nur ein neuer Druck wirft ihn.",
+      en: "The hook flies 40 units a second and reaches 12: the dotted line is exactly that long. Once it holds a ring it pulls her at 14, always 14 whatever her speed was, and near the ring it lets go with half of that. It has to fly back before it can be thrown again, and only a new press throws it. The game aims for you, at the ring with the arrow over it.",
+      de: "Der Haken fliegt 40 Einheiten pro Sekunde und reicht 12 weit: Die gepunktete Linie ist genau so lang. Hält er einen Ring, zieht er sie mit 14, immer 14, egal wie schnell sie vorher war, und nahe am Ring lässt er mit der Hälfte davon los. Er muss erst zurückfliegen, bevor er wieder geworfen werden kann, und nur ein neuer Druck wirft ihn. Das Spiel zielt für dich, auf den Ring mit dem Pfeil darüber.",
     },
     try: {
-      en: "Stand at the start and throw right at the ring on the post: too far, and the hook comes back. Walk a few steps closer and throw up and right until the hook catches a ring: the rope pulls you up to it. Keep holding the button after it lets go: nothing is thrown until you press again.",
-      de: "Stell dich an den Anfang und wirf nach rechts auf den Ring am Pfosten: zu weit, und der Haken kommt zurück. Geh ein paar Schritte näher und wirf nach rechts oben, bis der Haken einen Ring fängt: Das Seil zieht dich hinauf. Halt den Knopf nach dem Loslassen weiter: Nichts wird geworfen, bis du neu drückst.",
+      en: "Throw from the start: the line ends before the ring, and the hook comes back empty. Walk right until the line reaches the ring, then press and hold: the rope pulls you up. When it lets go, press again in the air for the second ring, and you land on the far bank. Or keep the button held after it lets go: nothing is thrown until you press anew.",
+      de: "Wirf vom Start aus: Die Linie endet vor dem Ring, und der Haken kommt leer zurück. Geh nach rechts, bis die Linie den Ring erreicht, dann drück und halte: Das Seil zieht dich hinauf. Wenn es loslässt, drück in der Luft noch einmal für den zweiten Ring, und du landest am anderen Ufer. Oder halt den Knopf nach dem Loslassen weiter: Nichts wird geworfen, bis du neu drückst.",
     },
   },
   controls: [
-    { buttons: ["left", "right"], en: "walk, aim", de: "gehen, zielen" },
-    { buttons: ["up", "down"], en: "aim up or down", de: "nach oben, unten zielen" },
-    { buttons: ["a"], en: "throw, hold to pull", de: "werfen, halten zieht" },
+    { buttons: ["left", "right"], en: "walk, turn", de: "gehen, umdrehen" },
+    { buttons: ["a"], en: "throw, hold to be pulled", de: "werfen, halten zieht" },
   ],
   posterTicks: 279,
 
@@ -81,10 +86,27 @@ export const demo: Demo<World> = {
   step(w, input) {
     const tick = w.tick + 1;
     const across = (input.held.right ? 1 : 0) - (input.held.left ? 1 : 0);
-    const upDown = (input.held.up ? 1 : 0) - (input.held.down ? 1 : 0);
-    // the aim: the arrows, or straight ahead if none are held
-    const aimX = across !== 0 || upDown !== 0 ? across : w.facing;
-    const hook = step(w.hook, { x: w.x, y: w.y + HAND, aimX, aimY: upDown, hold: input.held.a, blocked: false, anchors: RINGS }, P, TICK);
+    const facing = across !== 0 ? across : w.facing;
+    // the aim is the game's: at the nearest ring ahead of her that did not just carry her, else straight ahead.
+    // Whether the hook gets there, and what it catches on the way, is the reference's business.
+    const hand = { x: w.x, y: w.y + HAND };
+    let target = -1;
+    let nearest = Infinity;
+    RINGS.forEach((r, i) => {
+      const dx = r.x - hand.x;
+      const distance = Math.hypot(dx, r.y - hand.y);
+      if (i !== w.spent && dx * facing > 0.3 && distance < nearest) {
+        nearest = distance;
+        target = i;
+      }
+    });
+    const aim = target >= 0 ? { x: (RINGS[target].x - hand.x) / nearest, y: (RINGS[target].y - hand.y) / nearest } : { x: facing, y: 0 };
+    // The ring that just carried her is not offered to the hook until she lands. Right after letting go she is
+    // still inside its catch radius, and the reference would catch it again at once and push her at it once more:
+    // with a fixed list of rings a player who presses early hangs at the first ring (see docs/TODO.md). Which
+    // places can be caught is the game's to say, so the demo says it here.
+    const anchors = RINGS.filter((_, i) => i !== w.spent);
+    const hook = step(w.hook, { x: hand.x, y: hand.y, aimX: aim.x, aimY: aim.y, hold: input.held.a, blocked: false, anchors }, P, TICK);
     let { vx, vy, grounded } = w;
     if (hook.drive) {
       // the hook sets her speed; it never adds to it
@@ -117,11 +139,14 @@ export const demo: Demo<World> = {
       vx,
       vy,
       grounded,
-      facing: across !== 0 ? across : w.facing,
+      facing,
       walk: grounded ? stepPhase(w.walk, vx * TICK * UNIT) : w.walk,
       tick,
       splash: w.y >= 0 && y < 0 && floorAt(x) < 0 ? { x, left: 30 } : { x: w.splash.x, left: Math.max(0, w.splash.left - 1) },
-      aim: { x: aimX, y: upDown },
+      aim,
+      target,
+      // the ring whose pull just ended is spent until she stands on the ground again
+      spent: grounded ? -1 : phase(w.hook) === "pulling" && phase(hook) !== "pulling" ? RINGS.findIndex((r) => r.x === w.hook.anchorX && r.y === w.hook.anchorY) : w.spent,
       throws: w.throws + (phase(w.hook) === "ready" && phase(hook) === "flying" ? 1 : 0),
       held: input.held.a,
       again: false,
@@ -150,11 +175,9 @@ export const demo: Demo<World> = {
     water(s, px(NEAR[1]), row(0) + 3, px(FAR[0] - NEAR[1]), H - row(0) - 3, w.tick);
     block(s, px(NEAR[0]), row(0), px(NEAR[1] - NEAR[0]), H - row(0), "grass");
     block(s, px(FAR[0]), row(0), W - px(FAR[0]), H - row(0), "grass", px(FAR[0]));
-    // the post in the river
-    rect(s, px(RINGS[2].x) - 1, row(RINGS[2].y) + 3, 3, row(0) - row(RINGS[2].y) + 6, "t");
     // the rings, and their ropes from the branch
     RINGS.forEach((r, i) => {
-      if (i < 2) rect(s, px(r.x), row(BRANCH) + 4, 1, row(r.y) - row(BRANCH) - 7, "g");
+      rect(s, px(r.x), row(BRANCH) + 4, 1, row(r.y) - row(BRANCH) - 7, "g");
       const held = phase(w.hook) === "pulling" && w.hook.anchorX === r.x && w.hook.anchorY === r.y;
       ring(s, px(r.x), row(r.y), 3, held ? "o" : "m");
       dot(s, px(r.x) - 2, row(r.y) - 1, "e");
@@ -168,10 +191,14 @@ export const demo: Demo<World> = {
     const hand = { x: px(w.x), y: row(w.y + HAND) };
     const aiming = mode !== "ready";
     keeper(s, px(w.x), feet, { phase: w.walk, facing: w.facing, pose: w.grounded ? "walk" : "air", arm: aiming ? Math.PI * 0.75 : undefined });
-    // where a throw would go: three dots from her hand
+    // where a throw would go, and how far: a dotted line from her hand as long as the hook reaches, which is the
+    // blueprint's number. If its end does not get to the ring, the throw will not either.
     if (mode === "ready") {
-      const len = Math.hypot(w.aim.x, w.aim.y) || 1;
-      for (let k = 1; k <= 3; k++) dot(s, hand.x + (w.aim.x / len) * (4 + k * 3), hand.y - 6 - (w.aim.y / len) * (4 + k * 3), "k");
+      const reach = P.maxRange * UNIT;
+      for (let d = 8; d < reach; d += 5) dot(s, hand.x + w.aim.x * d, hand.y - 6 - w.aim.y * d, "n");
+      rect(s, Math.round(hand.x + w.aim.x * reach) - 1, Math.round(hand.y - 6 - w.aim.y * reach) - 1, 3, 3, "k");
+      // the ring the game aims at: an arrow over it, bobbing
+      if (w.target >= 0) draw(s, turned(sprite("arrow"), 2), px(RINGS[w.target].x) - 2, row(RINGS[w.target].y) - 12 - (Math.floor(w.tick / 15) % 2));
     }
     // the rope and the hook's tip
     if (mode !== "ready") {
@@ -199,16 +226,15 @@ export const demo: Demo<World> = {
 
   autoplay(_tick, w) {
     const mode = phase(w.hook);
-    const x = w.x;
     if (mode === "flying" || mode === "pulling") return ["a"];
     if (mode === "retracting") return [];
-    // ready from here on. At the start: a throw at the ring on the post, which is out of reach from here
-    if (w.throws === 0) return w.tick % 30 === 29 ? ["a"] : [];
-    // walk to the spot under the first ring, throw up and right, hold to be pulled
-    if (w.grounded && x < 3.7) return ["right"];
-    if (w.grounded && x < NEAR[1]) return w.held ? [] : ["up", "right", "a"];
-    // in the air, once past the first ring: a new throw straight at the second
-    if (!w.grounded && x > RINGS[0].x + 0.8 && x < RINGS[1].x - 1) return w.held ? [] : ["right", "a"];
-    return w.grounded && x >= FAR[0] ? ["right"] : [];
+    // ready from here on. At the start: a throw at the first ring, which is out of reach from here
+    if (w.throws === 0) return w.tick % 40 === 39 ? ["a"] : [];
+    // a few steps closer the line reaches the ring: throw, and hold to be pulled
+    if (w.grounded && w.x < 4) return ["right"];
+    if (w.grounded && w.x < NEAR[1]) return w.held ? [] : ["a"];
+    // in the air after the first ring let go: a new press for the second
+    if (!w.grounded && w.spent === 0) return w.held ? [] : ["a"];
+    return w.grounded && w.x >= FAR[0] ? ["right"] : [];
   },
 };
