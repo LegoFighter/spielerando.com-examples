@@ -3,7 +3,12 @@
    where an answer leads, that asking only works once and that the key answer needs the key are this
    blueprint's reference code with its EXAMPLE_GRAPH. The key under the bush, the gate that opens and the
    walk are the demo's own. Every line is a picture: a lock for the shut gate, wasps for the danger
-   behind it, an arrow through the gate for "go through". */
+   behind it, an arrow through the gate for "go through".
+
+   Where to stand to talk again is shown, not guessed: while the gate is shut the beekeeper cannot walk
+   past talking distance, so walking up to the gatekeeper ends on the right spot, and the gatekeeper's
+   bubble with three dots gets a blue frame, the same frame the chosen answer has, wherever a press
+   starts a conversation. */
 
 import { type Demo } from "../../kit/demo.ts";
 import { keeper, stepPhase } from "../../kit/figure.ts";
@@ -14,9 +19,13 @@ import { DEFAULT_PARAMS, EXAMPLE_GRAPH, type State, initialState, reduce, visibl
 const GROUND = 112;
 const GATE = 166; // the gate's left post
 const KEEPER = 150; // the gatekeeper
-const TALK_AT = 98; // where the beekeeper stands to talk
+const STOP = KEEPER - 34; // as near as the beekeeper comes while the gate is shut: talking distance
+const REACH = 42; // from this far before that spot on, the gatekeeper can be talked to
 const BUSH = 18;
-const START_X = TALK_AT;
+const START_X = 98;
+
+/** Whether a press starts a conversation from here. */
+const inReach = (x: number): boolean => x >= STOP - REACH && x <= STOP;
 
 const THROUGH = make(`
 .....g...
@@ -84,16 +93,16 @@ function stateOf(talk: State): string {
 export const demo: Demo<World> = {
   about: {
     alt: {
-      en: "A pixel art beekeeper talks to a gatekeeper in a grey jacket in front of a shut wooden gate. The gatekeeper's bubble shows a lock; answer bubbles over the beekeeper show a question mark and an arrow that walks away. After asking, wasps appear in the gatekeeper's bubble and the question mark is gone. The beekeeper fetches a key from under a bush, comes back, a key answer appears, and the gate opens.",
-      de: "Eine Imkerin als Pixel Art spricht mit einer Torwächterin in grauer Jacke vor einem geschlossenen Holztor. Die Blase der Wächterin zeigt ein Schloss; Antwortblasen über der Imkerin zeigen ein Fragezeichen und einen Pfeil, der weggeht. Nach der Frage erscheinen Wespen in der Blase der Wächterin, und das Fragezeichen ist weg. Die Imkerin holt einen Schlüssel unter einem Busch, kommt zurück, eine Schlüssel-Antwort erscheint, und das Tor geht auf.",
+      en: "A pixel art beekeeper talks to a gatekeeper in grey before a shut wooden gate. The gatekeeper's bubble shows a lock; answer bubbles over the beekeeper show a question mark and an arrow that walks away. After asking, wasps appear in her bubble and the question mark is gone. While the beekeeper fetches a key from under a bush, three dots wait in her bubble. Back with her, a key answer appears and the gate opens.",
+      de: "Eine Imkerin als Pixel Art spricht mit einer Torwächterin in Grau vor einem geschlossenen Holztor. Die Blase der Wächterin zeigt ein Schloss; Antwortblasen über der Imkerin zeigen ein Fragezeichen und einen Pfeil, der weggeht. Nach der Frage zeigt ihre Blase Wespen, und das Fragezeichen ist weg. Während die Imkerin einen Schlüssel unter einem Busch holt, warten drei Punkte in der Blase. Zurück bei ihr erscheint eine Schlüssel-Antwort, und das Tor geht auf.",
     },
     caption: {
       en: "The blueprint's own example conversation, line by line. Asking why is offered once, then it is gone. The key answer is hidden until the game remembers that you have the key. Leaving is always on offer, so this conversation can never leave you with nothing to pick.",
       de: "Das eigene Beispielgespräch des Blueprints, Satz für Satz. Die Frage nach dem Warum gibt es einmal, dann ist sie weg. Die Schlüssel-Antwort bleibt verborgen, bis das Spiel sich merkt, dass du den Schlüssel hast. Gehen ist immer im Angebot, darum kann dich dieses Gespräch nie ohne Antwort stehen lassen.",
     },
     try: {
-      en: "Talk without the key: only the question mark and the arrow are there. Ask, and on the way back to the lock the question mark is gone. Fetch the key from the bush on the left and talk again: now the key is one of the answers, and it opens the gate.",
-      de: "Sprich ohne Schlüssel: Nur das Fragezeichen und der Pfeil sind da. Frag, und zurück beim Schloss ist das Fragezeichen weg. Hol den Schlüssel aus dem Busch links und sprich noch einmal: Jetzt ist der Schlüssel eine der Antworten, und er öffnet das Tor.",
+      en: "Talk without the key: only the question mark and the arrow are there. Ask, and on the way back to the lock the question mark is gone. Fetch the key from the bush on the left, walk back to the gatekeeper until her bubble gets a blue frame, and talk again: now the key is one of the answers, and it opens the gate.",
+      de: "Sprich ohne Schlüssel: Nur das Fragezeichen und der Pfeil sind da. Frag, und zurück beim Schloss ist das Fragezeichen weg. Hol den Schlüssel aus dem Busch links, geh zurück zur Torwächterin, bis ihre Blase einen blauen Rahmen bekommt, und sprich noch einmal: Jetzt ist der Schlüssel eine der Antworten, und er öffnet das Tor.",
     },
   },
   controls: [
@@ -128,12 +137,12 @@ export const demo: Demo<World> = {
       if (talk.node === null) talking = false;
     } else {
       const move = (input.held.right ? 1 : 0) - (input.held.left ? 1 : 0);
-      const limit = gateOpen ? W + 20 : GATE - 26;
+      const limit = gateOpen ? W + 20 : STOP;
       x = Math.max(8, Math.min(limit, x + move));
       if (move !== 0) facing = move;
       walk = stepPhase(walk, move);
       if (!hasKey && x <= BUSH + 8) hasKey = true;
-      if (input.pressed.a && Math.abs(x - TALK_AT) < 16 && !gateOpen) {
+      if (input.pressed.a && inReach(x) && !gateOpen) {
         // a new conversation: the game hands in what it remembers, the key among it
         const flags = [...new Set([...talk.flags, ...(hasKey ? ["has-key"] : [])])];
         talk = initialState(DEFAULT_PARAMS, EXAMPLE_GRAPH, flags);
@@ -184,7 +193,9 @@ export const demo: Demo<World> = {
         rect(s, KEEPER + 7, 73, 3, 1, "b");
         rect(s, KEEPER + 8, 74, 1, 1, "b");
       }
-      const left = w.x - Math.floor((offered.length * 22 - 2) / 2);
+      // over the beekeeper, and never over the gatekeeper's bubble
+      const wide = offered.length * 22 - 2;
+      const left = Math.min(w.x - Math.floor(wide / 2), KEEPER - 18 - wide);
       offered.forEach((c, i) => {
         const bx = left + i * 22;
         bubble(s, bx, 52, 20, 18, w.x);
@@ -194,6 +205,18 @@ export const demo: Demo<World> = {
           frame(s, bx - 1, 51, 22, 20, "b");
         }
       });
+    }
+
+    if (!w.talking && !w.gateOpen) {
+      // she can be talked to again: three dots in her bubble, and a blue frame around it, like the one
+      // around a chosen answer, as soon as a press would start the conversation
+      const near = inReach(w.x);
+      bubble(s, KEEPER - 10, 62, 20, 14, KEEPER - 2);
+      for (let i = 0; i < 3; i++) rect(s, KEEPER - 6 + i * 5, near && Math.floor(w.tick / 12) % 3 === i ? 67 : 68, 2, 2, near ? "b" : "m");
+      if (near) {
+        frame(s, KEEPER - 12, 60, 24, 18, "b");
+        frame(s, KEEPER - 11, 61, 22, 16, "b");
+      }
     }
 
     // the lines of this conversation so far, oldest first
@@ -225,7 +248,7 @@ export const demo: Demo<World> = {
     }
     if (!w.hasKey) return ["left"];
     if (!w.gateOpen) {
-      if (Math.abs(w.x - TALK_AT) > 0) return [w.x < TALK_AT ? "right" : "left"];
+      if (w.x !== START_X) return [w.x < START_X ? "right" : "left"];
       return w.tick % 2 === 0 ? ["a"] : [];
     }
     return ["right"];

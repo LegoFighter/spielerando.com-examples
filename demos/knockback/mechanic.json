@@ -117,7 +117,7 @@
     "edgeCases": [
       {
         "title": "The push adds to the speed",
-        "problem": "A push that adds to the current speed does nothing to a character running away from the hit and doubles for one running into it. Hits feel random.",
+        "problem": "A push that adds to the current speed is almost cancelled for a character running into the hit and comes out too strong for one running away from it. Hits feel random.",
         "fix": "Tell your AI: set the speed to the push, never add to it."
       },
       {

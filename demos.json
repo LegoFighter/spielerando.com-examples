@@ -895,7 +895,7 @@
     "slug": "dialogue-system",
     "name": "Dialogue System",
     "summary": "Dialogue lets the player talk to the world, and what they say and do changes what comes next.",
-    "try": "Talk without the key: only the question mark and the arrow are there. Ask, and on the way back to the lock the question mark is gone. Fetch the key from the bush on the left and talk again: now the key is one of the answers, and it opens the gate.",
+    "try": "Talk without the key: only the question mark and the arrow are there. Ask, and on the way back to the lock the question mark is gone. Fetch the key from the bush on the left, walk back to the gatekeeper until her bubble gets a blue frame, and talk again: now the key is one of the answers, and it opens the gate.",
     "controls": [
       {
         "buttons": [
