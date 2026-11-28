@@ -81,10 +81,10 @@ function house(s: Parameters<Demo<World>["draw"]>[1], x: number, w: number, h: n
   rect(s, x, top, w, 1, "k");
   rect(s, x, top, 1, h, "k");
   rect(s, x + w - 1, top, 1, h, "k");
-  // the roof: a triangle in rows
-  for (let r = 0; r < 12; r++) rect(s, x - 3 + r, top - 12 + r, w + 6 - 2 * r, 1, r === 0 || r === 11 ? "k" : roof);
-  for (let r = 0; r < 12; r++) rect(s, x - 3 + r - 1, top - 12 + r, 1, 1, "k");
-  for (let r = 0; r < 12; r++) rect(s, x + w + 2 - r, top - 12 + r, 1, 1, "k");
+  // the roof, a row at a time from the eaves up: widest where it hangs over the wall, narrowest at the ridge
+  for (let r = 0; r < 12; r++) rect(s, x - 3 + r, top - 1 - r, w + 6 - 2 * r, 1, r === 0 || r === 11 ? "k" : roof);
+  for (let r = 0; r < 12; r++) rect(s, x - 3 + r - 1, top - 1 - r, 1, 1, "k");
+  for (let r = 0; r < 12; r++) rect(s, x + w + 3 - r, top - 1 - r, 1, 1, "k");
   // a door and two windows
   rect(s, x + w / 2 - 4, GROUND - 14, 8, 14, "k");
   rect(s, x + w / 2 - 3, GROUND - 13, 6, 13, "h");
@@ -101,7 +101,8 @@ function well(s: Parameters<Demo<World>["draw"]>[1], x: number): void {
   for (let bx = x - 10; bx < x + 12; bx += 6) rect(s, bx, GROUND - 6, 1, 6, "n");
   rect(s, x - 10, GROUND - 30, 2, 20, "t");
   rect(s, x + 8, GROUND - 30, 2, 20, "t");
-  for (let r = 0; r < 6; r++) rect(s, x - 14 + r, GROUND - 36 + r, 28 - 2 * r, 1, r === 5 ? "k" : "h");
+  // its little roof, widest at the bottom, where it sits on the posts
+  for (let r = 0; r < 6; r++) rect(s, x - 14 + r, GROUND - 31 - r, 28 - 2 * r, 1, r === 0 ? "k" : "h");
   rect(s, x - 8, GROUND - 26, 16, 1, "h");
   line(s, x, GROUND - 25, x, GROUND - 19, "k");
   rect(s, x - 2, GROUND - 19, 5, 4, "n");
